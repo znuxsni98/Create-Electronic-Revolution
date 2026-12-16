@@ -1,0 +1,62 @@
+modLoader="javafml"
+loaderVersion="${loader_version_range}"
+license="${mod_license}"
+
+[[mods]]
+modId="${mod_id}"
+version="${mod_version}"
+displayName="${mod_name}"
+authors="${mod_authors}"
+description='''${mod_description}'''
+
+# ---------------------------------------------------------------------------
+# 依赖声明
+# ---------------------------------------------------------------------------
+
+[[dependencies."${mod_id}"]]
+    modId="forge"
+    mandatory=true
+    versionRange="${forge_version_range}"
+    ordering="NONE"
+    side="BOTH"
+
+[[dependencies."${mod_id}"]]
+    modId="minecraft"
+    mandatory=true
+    versionRange="${minecraft_version_range}"
+    ordering="NONE"
+    side="BOTH"
+
+# Create 是硬依赖：本模组是它的附属，所有内容都基于 Create 的注册与传输体系。
+[[dependencies."${mod_id}"]]
+    modId="create"
+    mandatory=true
+    versionRange="[6.0.8,6.1.0)"
+    ordering="NONE"
+    side="BOTH"
+
+# 机械动力：创想附加（Create Crafts & Additions）—— 电力体系上游
+[[dependencies."${mod_id}"]]
+    modId="createaddition"
+    mandatory=false
+    versionRange="[1.3.0,)"
+    ordering="AFTER"
+    side="BOTH"
+
+# GeckoLib —— 动画库
+[[dependencies."${mod_id}"]]
+    modId="geckolib"
+    mandatory=false
+    versionRange="[4.8.0,)"
+    ordering="AFTER"
+    side="BOTH"
+
+# JourneyMap（旅行地图）—— 纯客户端小地图，可选
+# 注意：JourneyMap 的 mod 版本号带 MC 前缀（实际为 "1.20.1-6.0.9"），
+# 所以下界也必须写成 1.20.1-6.0.0，写成 6.0.0 会判定为不兼容。
+[[dependencies."${mod_id}"]]
+    modId="journeymap"
+    mandatory=false
+    versionRange="[1.20.1-6.0.0,)"
+    ordering="NONE"
+    side="CLIENT"
