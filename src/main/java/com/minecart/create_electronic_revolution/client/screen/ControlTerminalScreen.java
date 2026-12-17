@@ -1,84 +1,520 @@
 package com.minecart.create_electronic_revolution.client.screen;
 
+import com.minecart.create_electronic_revolution.content.graph.GraphNode;
+import com.minecart.create_electronic_revolution.content.graph.GraphWire;
+import com.minecart.create_electronic_revolution.content.graph.NodeGraph;
+import com.minecart.create_electronic_revolution.content.graph.NodeType;
 import com.minecart.create_electronic_revolution.content.rack.ComputerState;
 import com.minecart.create_electronic_revolution.content.rack.ControlTerminalBlockEntity;
 import com.minecart.create_electronic_revolution.content.rack.RackClusterSnapshot;
 import com.minecart.create_electronic_revolution.content.rack.menu.ControlTerminalMenu;
 import com.minecart.create_electronic_revolution.network.ModMessages;
+import com.minecart.create_electronic_revolution.network.packet.SaveGraphPacket;
 import com.minecart.create_electronic_revolution.network.packet.TerminalActionPacket;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Inventory;
 
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+
 /**
- * 控制终端主界面：显示机柜模式、运行状态、开机自检进度、硬件规模、算力与电力消耗，并提供开机/停机/断电自启/重扫控制。
+ * 控制终端：机械动力蓝图风格的可视化节点图编辑器。
+ *
+ * <p>交互方式：
+ * <ul>
+ *   <li>左侧按 5 大分类点击添加节点；</li>
+ *   <li>拖拽节点标题栏移动位置，拖拽空白蓝图平移画布；</li>
+ *   <li>从右侧输出引脚拖拽到左侧输入引脚连线，右键输入引脚断开连线；</li>
+ *   <li>节点内直接调整常数/比较符号/延时/信道名，并实时回显服务端计算结果。</li>
+ * </ul></p>
  */
 public class ControlTerminalScreen extends AbstractContainerScreen<ControlTerminalMenu> {
 
+    private static final int TOP_BAR_H = 30;
+    private static final int PALETTE_W = 104;
+    private static final int NODE_W = 108;
+    private static final int HEADER_H = 15;
+    private static final int PIN_ROW_H = 14;
+    private static final int PARAM_ROW_H = 16;
+    private static final int FOOTER_H = 13;
+
+    private NodeGraph localGraph = new NodeGraph();
+    private NodeType.Category selectedCategory = NodeType.Category.IO;
+
+    private int panX = 20;
+    private int panY = 20;
+    private boolean panning = false;
+    private double panStartMouseX;
+    private double panStartMouseY;
+    private int panStartX;
+    private int panStartY;
+
+    private GraphNode draggingNode = null;
+    private int dragOffsetX;
+    private int dragOffsetY;
+
+    private int wiringFromNodeId = -1;
+    private int wiringFromPin = -1;
+
+    private GraphNode editingChannelNode = null;
+    private EditBox channelEditBox;
+    private Button channelApplyBtn;
+
     private Button powerButton;
     private Button autoBootButton;
-    private Button rescanButton;
+    private Button burnDiskButton;
+    private Button loadDiskButton;
+
+    private final List<Button> paletteButtons = new ArrayList<>();
+    private final List<Button> categoryButtons = new ArrayList<>();
+    private String statusToast = "";
+    private int statusToastTicks = 0;
 
     public ControlTerminalScreen(ControlTerminalMenu menu, Inventory playerInventory, Component title) {
         super(menu, playerInventory, title);
-        this.imageWidth = 248;
-        this.imageHeight = 196;
     }
 
     @Override
     protected void init() {
+        this.imageWidth = Math.min(this.width - 24, 460);
+        this.imageHeight = Math.min(this.height - 24, 290);
         super.init();
+
+        ControlTerminalBlockEntity be = menu.getBlockEntity();
+        if (be != null && localGraph.isEmpty() && !be.getNodeGraph().isEmpty()) {
+            this.localGraph = be.getNodeGraph().copy();
+        }
+
         int x = this.leftPos;
         int y = this.topPos;
 
-        this.powerButton = this.addRenderableWidget(Button.builder(
-                        Component.translatable("gui.create_electronic_revolution.button.boot"),
-                        btn -> {
-                            ControlTerminalBlockEntity be = menu.getBlockEntity();
-                            boolean active = be != null && be.getComputerState().isActive();
+        // 顶部黄铜控制栏按钮
+        int btnY = y + 5;
+        int rx = x + imageWidth - 6;
+
+        rx -= 44;
+        this.loadDiskButton = addRenderableWidget(Button.builder(
+                        Component.translatable("gui.create_electronic_revolution.button.load_disk"),
+                        b -> {
+                            ModMessages.sendToServer(new TerminalActionPacket(menu.getBlockPos(), TerminalActionPacket.Action.LOAD_FROM_DISK));
+                            showToast(Component.translatable("gui.create_electronic_revolution.toast.loading_disk").getString());
+                        })
+                .bounds(rx, btnY, 42, 18).build());
+
+        rx -= 46;
+        this.burnDiskButton = addRenderableWidget(Button.builder(
+                        Component.translatable("gui.create_electronic_revolution.button.burn_disk"),
+                        b -> {
+                            syncGraphToServer();
+                            ModMessages.sendToServer(new TerminalActionPacket(menu.getBlockPos(), TerminalActionPacket.Action.BURN_TO_DISK));
+                            showToast(Component.translatable("gui.create_electronic_revolution.toast.burning_disk").getString());
+                        })
+                .bounds(rx, btnY, 44, 18).build());
+
+        rx -= 58;
+        this.autoBootButton = addRenderableWidget(Button.builder(
+                        Component.translatable("gui.create_electronic_revolution.button.auto_boot_short_off"),
+                        b -> ModMessages.sendToServer(new TerminalActionPacket(menu.getBlockPos(), TerminalActionPacket.Action.TOGGLE_AUTO_BOOT)))
+                .bounds(rx, btnY, 56, 18).build());
+
+        rx -= 50;
+        this.powerButton = addRenderableWidget(Button.builder(
+                        Component.translatable("gui.create_electronic_revolution.button.boot_short"),
+                        b -> {
+                            syncGraphToServer();
+                            ControlTerminalBlockEntity terminal = menu.getBlockEntity();
+                            boolean active = terminal != null && terminal.getComputerState().isActive();
                             ModMessages.sendToServer(new TerminalActionPacket(
                                     menu.getBlockPos(),
-                                    active ? TerminalActionPacket.Action.SHUTDOWN : TerminalActionPacket.Action.BOOT
-                            ));
+                                    active ? TerminalActionPacket.Action.SHUTDOWN : TerminalActionPacket.Action.BOOT));
                         })
-                .bounds(x + 12, y + 166, 72, 20)
-                .build());
+                .bounds(rx, btnY, 48, 18).build());
 
-        this.autoBootButton = this.addRenderableWidget(Button.builder(
-                        Component.translatable("gui.create_electronic_revolution.button.auto_boot_off"),
-                        btn -> ModMessages.sendToServer(new TerminalActionPacket(
-                                menu.getBlockPos(),
-                                TerminalActionPacket.Action.TOGGLE_AUTO_BOOT
-                        )))
-                .bounds(x + 90, y + 166, 86, 20)
-                .build());
+        // 左侧分类切换按钮
+        categoryButtons.clear();
+        NodeType.Category[] cats = NodeType.Category.values();
+        int catY = y + TOP_BAR_H + 4;
+        for (int i = 0; i < cats.length; i++) {
+            NodeType.Category cat = cats[i];
+            int cx = x + 4 + (i % 2) * 48;
+            int cy = catY + (i / 2) * 18;
+            Button cb = addRenderableWidget(Button.builder(
+                            Component.translatable(cat.getTranslationKey()),
+                            b -> {
+                                selectedCategory = cat;
+                                rebuildPaletteButtons();
+                            })
+                    .bounds(cx, cy, 46, 16).build());
+            categoryButtons.add(cb);
+        }
 
-        this.rescanButton = this.addRenderableWidget(Button.builder(
-                        Component.translatable("gui.create_electronic_revolution.button.rescan"),
-                        btn -> ModMessages.sendToServer(new TerminalActionPacket(
-                                menu.getBlockPos(),
-                                TerminalActionPacket.Action.RESCAN
-                        )))
-                .bounds(x + 182, y + 166, 54, 20)
-                .build());
+        // 底部信道名编辑浮框（默认隐藏）
+        int editY = y + imageHeight - 24;
+        this.channelEditBox = new EditBox(this.font, x + PALETTE_W + 10, editY, 150, 16,
+                Component.translatable("gui.create_electronic_revolution.channel_hint"));
+        this.channelEditBox.setMaxLength(40);
+        this.channelEditBox.setVisible(false);
+        this.addRenderableWidget(this.channelEditBox);
+
+        this.channelApplyBtn = addRenderableWidget(Button.builder(
+                        Component.translatable("gui.create_electronic_revolution.button.apply"),
+                        b -> commitChannelEdit())
+                .bounds(x + PALETTE_W + 164, editY - 1, 40, 18).build());
+        this.channelApplyBtn.visible = false;
+
+        rebuildPaletteButtons();
+    }
+
+    private void rebuildPaletteButtons() {
+        for (Button btn : paletteButtons) {
+            this.removeWidget(btn);
+        }
+        paletteButtons.clear();
+
+        int x = this.leftPos + 4;
+        int startY = this.topPos + TOP_BAR_H + 62;
+        int idx = 0;
+        for (NodeType type : NodeType.values()) {
+            if (type.getCategory() != selectedCategory) {
+                continue;
+            }
+            int by = startY + idx * 20;
+            if (by + 18 > this.topPos + imageHeight - 6) {
+                break;
+            }
+            Button nb = addRenderableWidget(Button.builder(
+                            Component.translatable(type.getTranslationKey()),
+                            b -> addNodeToCanvas(type))
+                    .bounds(x, by, PALETTE_W - 8, 18).build());
+            paletteButtons.add(nb);
+            idx++;
+        }
+    }
+
+    private void addNodeToCanvas(NodeType type) {
+        ControlTerminalBlockEntity be = menu.getBlockEntity();
+        int maxNodes = be != null ? Math.max(1, be.getSnapshot().maxNodes) : 8;
+        if (localGraph.getNodeCount() >= maxNodes) {
+            showToast(Component.translatable("gui.create_electronic_revolution.toast.node_limit", maxNodes).getString());
+            return;
+        }
+        int canvasW = imageWidth - PALETTE_W;
+        int canvasH = imageHeight - TOP_BAR_H;
+        int spawnX = (canvasW / 2) - panX - NODE_W / 2 + (localGraph.getNodeCount() % 4) * 14;
+        int spawnY = (canvasH / 2) - panY - 30 + (localGraph.getNodeCount() % 3) * 14;
+        localGraph.addNode(type, spawnX, spawnY);
+        syncGraphToServer();
+    }
+
+    private void syncGraphToServer() {
+        ModMessages.sendToServer(new SaveGraphPacket(menu.getBlockPos(), localGraph));
+    }
+
+    private void showToast(String msg) {
+        this.statusToast = msg;
+        this.statusToastTicks = 60;
+    }
+
+    private void beginChannelEdit(GraphNode node) {
+        this.editingChannelNode = node;
+        this.channelEditBox.setValue(node.textParam == null ? "" : node.textParam);
+        this.channelEditBox.setVisible(true);
+        this.channelEditBox.setFocused(true);
+        this.channelApplyBtn.visible = true;
+    }
+
+    private void commitChannelEdit() {
+        if (editingChannelNode != null) {
+            editingChannelNode.textParam = channelEditBox.getValue().trim();
+            syncGraphToServer();
+        }
+        editingChannelNode = null;
+        channelEditBox.setVisible(false);
+        channelEditBox.setFocused(false);
+        channelApplyBtn.visible = false;
     }
 
     @Override
     protected void containerTick() {
         super.containerTick();
+        if (channelEditBox != null) {
+            channelEditBox.tick();
+        }
+        if (statusToastTicks > 0) {
+            statusToastTicks--;
+        }
         ControlTerminalBlockEntity be = menu.getBlockEntity();
         if (be == null) {
             return;
         }
+        // 当从磁盘加载新图时，若服务端节点数量变化且当前没在拖拽，自动同步最新图
+        if (draggingNode == null && wiringFromNodeId < 0 && editingChannelNode == null
+                && be.getNodeGraph().getNodeCount() != localGraph.getNodeCount()
+                && !be.getNodeGraph().isEmpty() && statusToastTicks > 40) {
+            this.localGraph = be.getNodeGraph().copy();
+        }
+
         boolean active = be.getComputerState().isActive();
         powerButton.setMessage(Component.translatable(active
-                ? "gui.create_electronic_revolution.button.shutdown"
-                : "gui.create_electronic_revolution.button.boot"));
+                ? "gui.create_electronic_revolution.button.shutdown_short"
+                : "gui.create_electronic_revolution.button.boot_short"));
         autoBootButton.setMessage(Component.translatable(be.isAutoBoot()
-                ? "gui.create_electronic_revolution.button.auto_boot_on"
-                : "gui.create_electronic_revolution.button.auto_boot_off"));
+                ? "gui.create_electronic_revolution.button.auto_boot_short_on"
+                : "gui.create_electronic_revolution.button.auto_boot_short_off"));
+    }
+
+    private int canvasLeft() {
+        return this.leftPos + PALETTE_W;
+    }
+
+    private int canvasTop() {
+        return this.topPos + TOP_BAR_H;
+    }
+
+    private int canvasRight() {
+        return this.leftPos + this.imageWidth - 2;
+    }
+
+    private int canvasBottom() {
+        return this.topPos + this.imageHeight - 2;
+    }
+
+    private int getNodeHeight(GraphNode node) {
+        int rows = Math.max(node.type.getInputCount(), node.type.getOutputCount());
+        int paramExtra = hasParamRow(node.type) ? PARAM_ROW_H : 0;
+        return HEADER_H + Math.max(1, rows) * PIN_ROW_H + paramExtra + FOOTER_H;
+    }
+
+    private boolean hasParamRow(NodeType type) {
+        return type == NodeType.CONSTANT || type == NodeType.COMPARE || type == NodeType.CLAMP
+                || type == NodeType.DELAY || type == NodeType.PULSE
+                || type == NodeType.CHANNEL_IN || type == NodeType.CHANNEL_OUT;
+    }
+
+    private int nodeScreenX(GraphNode node) {
+        return canvasLeft() + panX + node.x;
+    }
+
+    private int nodeScreenY(GraphNode node) {
+        return canvasTop() + panY + node.y;
+    }
+
+    private int inputPinX(GraphNode node) {
+        return nodeScreenX(node);
+    }
+
+    private int inputPinY(GraphNode node, int pinIdx) {
+        return nodeScreenY(node) + HEADER_H + pinIdx * PIN_ROW_H + 7;
+    }
+
+    private int outputPinX(GraphNode node) {
+        return nodeScreenX(node) + NODE_W;
+    }
+
+    private int outputPinY(GraphNode node, int pinIdx) {
+        return nodeScreenY(node) + HEADER_H + pinIdx * PIN_ROW_H + 7;
+    }
+
+    @Override
+    public boolean mouseClicked(double mouseX, double mouseY, int button) {
+        if (super.mouseClicked(mouseX, mouseY, button)) {
+            return true;
+        }
+        if (mouseX < canvasLeft() || mouseX > canvasRight() || mouseY < canvasTop() || mouseY > canvasBottom()) {
+            return false;
+        }
+
+        // 从后往前检查节点（后渲染的在上层）
+        List<GraphNode> nodes = localGraph.getNodes();
+        for (int i = nodes.size() - 1; i >= 0; i--) {
+            GraphNode node = nodes.get(i);
+            int nx = nodeScreenX(node);
+            int ny = nodeScreenY(node);
+            int nh = getNodeHeight(node);
+
+            // 1. 检查输出引脚（左键开始拖线）
+            for (int p = 0; p < node.type.getOutputCount(); p++) {
+                int px = outputPinX(node);
+                int py = outputPinY(node, p);
+                if (button == 0 && Math.abs(mouseX - px) <= 6 && Math.abs(mouseY - py) <= 6) {
+                    wiringFromNodeId = node.id;
+                    wiringFromPin = p;
+                    return true;
+                }
+            }
+
+            // 2. 检查输入引脚（右键断线）
+            for (int p = 0; p < node.type.getInputCount(); p++) {
+                int px = inputPinX(node);
+                int py = inputPinY(node, p);
+                if (button == 1 && Math.abs(mouseX - px) <= 6 && Math.abs(mouseY - py) <= 6) {
+                    localGraph.disconnectInput(node.id, p);
+                    syncGraphToServer();
+                    return true;
+                }
+            }
+
+            if (mouseX >= nx && mouseX <= nx + NODE_W && mouseY >= ny && mouseY <= ny + nh) {
+                // 3. 删除按钮 (右上角 ×)
+                if (button == 0 && mouseX >= nx + NODE_W - 13 && mouseY <= ny + HEADER_H) {
+                    localGraph.removeNode(node.id);
+                    if (editingChannelNode == node) {
+                        commitChannelEdit();
+                    }
+                    syncGraphToServer();
+                    return true;
+                }
+
+                // 4. 拖拽标题栏
+                if (button == 0 && mouseY <= ny + HEADER_H) {
+                    draggingNode = node;
+                    dragOffsetX = (int) mouseX - nx;
+                    dragOffsetY = (int) mouseY - ny;
+                    return true;
+                }
+
+                // 5. 节点内参数点击交互
+                if (button == 0 && hasParamRow(node.type)) {
+                    int rows = Math.max(1, Math.max(node.type.getInputCount(), node.type.getOutputCount()));
+                    int paramY = ny + HEADER_H + rows * PIN_ROW_H;
+                    if (mouseY >= paramY && mouseY <= paramY + PARAM_ROW_H) {
+                        handleNodeParamClick(node, mouseX - nx);
+                        return true;
+                    }
+                }
+                return true;
+            }
+        }
+
+        // 空白画布左键拖拽平移
+        if (button == 0) {
+            panning = true;
+            panStartMouseX = mouseX;
+            panStartMouseY = mouseY;
+            panStartX = panX;
+            panStartY = panY;
+            return true;
+        }
+        return false;
+    }
+
+    private void handleNodeParamClick(GraphNode node, double localX) {
+        double step = Screen.hasShiftDown() ? 10.0 : 1.0;
+        switch (node.type) {
+            case CONSTANT -> {
+                if (localX < NODE_W / 2.0) {
+                    node.paramA -= step;
+                } else {
+                    node.paramA += step;
+                }
+                syncGraphToServer();
+            }
+            case DELAY, PULSE -> {
+                if (localX < NODE_W / 2.0) {
+                    node.paramA = Math.max(1.0, node.paramA - step);
+                } else {
+                    node.paramA = Math.min(200.0, node.paramA + step);
+                }
+                syncGraphToServer();
+            }
+            case COMPARE -> {
+                node.paramA = (Math.floorMod((int) Math.round(node.paramA), 5) + 1) % 5;
+                syncGraphToServer();
+            }
+            case CLAMP -> {
+                // 在常用限幅范围间快速循环（基地红石 0..15 / 开关 0..1 / 百分比 0..100 / 转速 -256..256）
+                if (node.paramA == 0 && node.paramB == 15) {
+                    node.paramA = 0;
+                    node.paramB = 1;
+                } else if (node.paramA == 0 && node.paramB == 1) {
+                    node.paramA = 0;
+                    node.paramB = 100;
+                } else if (node.paramA == 0 && node.paramB == 100) {
+                    node.paramA = -256;
+                    node.paramB = 256;
+                } else {
+                    node.paramA = 0;
+                    node.paramB = 15;
+                }
+                syncGraphToServer();
+            }
+            case CHANNEL_IN, CHANNEL_OUT -> beginChannelEdit(node);
+            default -> {
+            }
+        }
+    }
+
+    @Override
+    public boolean mouseDragged(double mouseX, double mouseY, int button, double dragX, double dragY) {
+        if (draggingNode != null && button == 0) {
+            draggingNode.x = (int) mouseX - canvasLeft() - panX - dragOffsetX;
+            draggingNode.y = (int) mouseY - canvasTop() - panY - dragOffsetY;
+            return true;
+        }
+        if (panning && button == 0) {
+            panX = panStartX + (int) (mouseX - panStartMouseX);
+            panY = panStartY + (int) (mouseY - panStartMouseY);
+            return true;
+        }
+        return super.mouseDragged(mouseX, mouseY, button, dragX, dragY);
+    }
+
+    @Override
+    public boolean mouseReleased(double mouseX, double mouseY, int button) {
+        if (draggingNode != null && button == 0) {
+            draggingNode = null;
+            syncGraphToServer();
+            return true;
+        }
+        if (panning && button == 0) {
+            panning = false;
+            return true;
+        }
+        if (wiringFromNodeId >= 0 && button == 0) {
+            // 检查是否松手在某个输入引脚上
+            for (GraphNode node : localGraph.getNodes()) {
+                for (int p = 0; p < node.type.getInputCount(); p++) {
+                    int px = inputPinX(node);
+                    int py = inputPinY(node, p);
+                    if (Math.abs(mouseX - px) <= 8 && Math.abs(mouseY - py) <= 8) {
+                        if (localGraph.connect(wiringFromNodeId, wiringFromPin, node.id, p)) {
+                            syncGraphToServer();
+                        } else {
+                            showToast(Component.translatable("gui.create_electronic_revolution.toast.cycle_blocked").getString());
+                        }
+                        break;
+                    }
+                }
+            }
+            wiringFromNodeId = -1;
+            wiringFromPin = -1;
+            return true;
+        }
+        return super.mouseReleased(mouseX, mouseY, button);
+    }
+
+    @Override
+    public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+        if (channelEditBox != null && channelEditBox.isVisible() && channelEditBox.isFocused()) {
+            if (keyCode == 257 || keyCode == 335) { // Enter
+                commitChannelEdit();
+                return true;
+            }
+            if (keyCode == 256) { // ESC
+                editingChannelNode = null;
+                channelEditBox.setVisible(false);
+                channelApplyBtn.visible = false;
+                return true;
+            }
+            return channelEditBox.keyPressed(keyCode, scanCode, modifiers) || true;
+        }
+        return super.keyPressed(keyCode, scanCode, modifiers);
     }
 
     @Override
@@ -86,47 +522,165 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
         int x = this.leftPos;
         int y = this.topPos;
 
-        // 外框（工业深铁底 + 黄铜边）
-        gui.fill(x - 2, y - 2, x + imageWidth + 2, y + imageHeight + 2, 0xFF8C6B32);
-        gui.fill(x, y, x + imageWidth, y + imageHeight, 0xFF1A1D21);
-        gui.fill(x + 6, y + 22, x + imageWidth - 6, y + 160, 0xFF101317);
+        // 机械动力黄铜外框 + 深铁顶栏 + 左侧元件栏
+        gui.fill(x - 2, y - 2, x + imageWidth + 2, y + imageHeight + 2, 0xFFB69048);
+        gui.fill(x, y, x + imageWidth, y + imageHeight, 0xFF1C2026);
+        gui.fill(x, y + TOP_BAR_H - 1, x + imageWidth, y + TOP_BAR_H, 0xFF8C6B32);
+        gui.fill(x + PALETTE_W - 1, y + TOP_BAR_H, x + PALETTE_W, y + imageHeight, 0xFF8C6B32);
+
+        // 蓝图画布区域（带裁剪）
+        int cl = canvasLeft();
+        int ct = canvasTop();
+        int cr = canvasRight();
+        int cb = canvasBottom();
+
+        gui.enableScissor(cl, ct, cr, cb);
+        gui.fill(cl, ct, cr, cb, 0xFF1B4973);
+
+        // 蓝图网格线
+        int gridStep = 16;
+        int offsetX = Math.floorMod(panX, gridStep);
+        int offsetY = Math.floorMod(panY, gridStep);
+        for (int gx = cl + offsetX; gx < cr; gx += gridStep) {
+            gui.fill(gx, ct, gx + 1, cb, 0xFF245B8C);
+        }
+        for (int gy = ct + offsetY; gy < cb; gy += gridStep) {
+            gui.fill(cl, gy, cr, gy + 1, 0xFF245B8C);
+        }
 
         ControlTerminalBlockEntity be = menu.getBlockEntity();
-        if (be == null) {
-            return;
-        }
-        RackClusterSnapshot snap = be.getSnapshot();
+        Map<Integer, Double> live = be != null ? be.getLiveValues() : Map.of();
+        boolean timingUnlocked = be != null && be.getSnapshot().timingUnlocked;
 
-        // 电力进度条
-        int barX = x + 12;
-        int barY = y + 144;
-        int barW = imageWidth - 24;
-        int barH = 10;
-        gui.fill(barX, barY, barX + barW, barY + barH, 0xFF2B2F36);
-        if (snap.totalEnergyCapacity > 0) {
-            float ratio = Math.min(1.0f, Math.max(0.0f, (float) snap.totalEnergyStored / snap.totalEnergyCapacity));
-            int filled = Math.round(barW * ratio);
-            int barColor = ratio > 0.25f ? 0xFF38B6FF : 0xFFFF5555;
-            gui.fill(barX, barY, barX + filled, barY + barH, barColor);
+        // 绘制已连接的信号线
+        for (GraphWire wire : localGraph.getWires()) {
+            GraphNode from = localGraph.getNode(wire.fromNodeId);
+            GraphNode to = localGraph.getNode(wire.toNodeId);
+            if (from == null || to == null) {
+                continue;
+            }
+            double val = live.getOrDefault(from.id, 0.0);
+            int wireColor = Math.abs(val) > 1e-4 ? 0xFF55FFAA : 0xFFD9B46A;
+            drawSteppedWire(gui, outputPinX(from), outputPinY(from, wire.fromPin),
+                    inputPinX(to), inputPinY(to, wire.toPin), wireColor);
         }
 
-        // 启动进度条（仅 BOOTING 状态）
-        if (be.getComputerState() == ComputerState.BOOTING) {
-            int total = be.getBootDurationTicks();
-            int done = Math.max(0, total - be.getBootTicksRemaining());
-            float progress = Math.min(1.0f, (float) done / total);
-            int pX = x + 12;
-            int pY = y + 48;
-            int pW = imageWidth - 24;
-            gui.fill(pX, pY, pX + pW, pY + 5, 0xFF2B2F36);
-            gui.fill(pX, pY, pX + Math.round(pW * progress), pY + 5, 0xFFFFCC44);
+        // 正在拖拽的预览连线
+        if (wiringFromNodeId >= 0) {
+            GraphNode from = localGraph.getNode(wiringFromNodeId);
+            if (from != null) {
+                drawSteppedWire(gui, outputPinX(from), outputPinY(from, wiringFromPin),
+                        mouseX, mouseY, 0xFFFFFFFF);
+            }
         }
+
+        // 绘制全部节点
+        for (GraphNode node : localGraph.getNodes()) {
+            renderNode(gui, node, live.getOrDefault(node.id, 0.0), timingUnlocked);
+        }
+
+        gui.disableScissor();
+    }
+
+    private void renderNode(GuiGraphics gui, GraphNode node, double liveValue, boolean timingUnlocked) {
+        int nx = nodeScreenX(node);
+        int ny = nodeScreenY(node);
+        int nh = getNodeHeight(node);
+
+        // 节点阴影与黄铜描边
+        gui.fill(nx + 2, ny + 2, nx + NODE_W + 2, ny + nh + 2, 0x55000000);
+        gui.fill(nx - 1, ny - 1, nx + NODE_W + 1, ny + nh + 1, 0xFFB69048);
+        gui.fill(nx, ny, nx + NODE_W, ny + nh, 0xFF1F252E);
+
+        // 标题栏
+        gui.fill(nx, ny, nx + NODE_W, ny + HEADER_H, node.type.getCategory().getHeaderColor());
+        Component title = Component.translatable(node.type.getTranslationKey());
+        gui.drawString(this.font, title, nx + 4, ny + 4, 0xFFFFFFFF, false);
+        gui.drawString(this.font, "×", nx + NODE_W - 9, ny + 4, 0xFFFFB0B0, false);
+
+        // 输入引脚
+        String[] inNames = node.type.getInputNames();
+        for (int i = 0; i < inNames.length; i++) {
+            int py = inputPinY(node, i);
+            gui.fill(nx - 3, py - 3, nx + 4, py + 4, 0xFFB69048);
+            gui.fill(nx - 2, py - 2, nx + 3, py + 3, 0xFF283442);
+            gui.drawString(this.font, inNames[i], nx + 6, py - 4, 0xFFD0D8E0, false);
+        }
+
+        // 输出引脚
+        String[] outNames = node.type.getOutputNames();
+        for (int i = 0; i < outNames.length; i++) {
+            int py = outputPinY(node, i);
+            int px = outputPinX(node);
+            int pinColor = Math.abs(liveValue) > 1e-4 ? 0xFF55FFAA : 0xFFE6C27A;
+            gui.fill(px - 4, py - 3, px + 3, py + 4, 0xFF14181F);
+            gui.fill(px - 3, py - 2, px + 2, py + 3, pinColor);
+            int tw = this.font.width(outNames[i]);
+            gui.drawString(this.font, outNames[i], px - tw - 6, py - 4, 0xFFE8EEF5, false);
+        }
+
+        // 参数行
+        int rows = Math.max(1, Math.max(inNames.length, outNames.length));
+        int paramY = ny + HEADER_H + rows * PIN_ROW_H;
+        if (hasParamRow(node.type)) {
+            gui.fill(nx + 4, paramY + 1, nx + NODE_W - 4, paramY + PARAM_ROW_H - 1, 0xFF141920);
+            String paramText = switch (node.type) {
+                case CONSTANT -> String.format("-  %.1f  +", node.paramA);
+                case DELAY, PULSE -> String.format("-  %d刻  +", (int) Math.round(node.paramA));
+                case COMPARE -> "[ " + node.getCompareSymbol() + " ] (点击切换)";
+                case CLAMP -> String.format("[%.0f ~ %.0f]", node.paramA, node.paramB);
+                case CHANNEL_IN, CHANNEL_OUT -> {
+                    String ch = (node.textParam == null || node.textParam.isEmpty()) ? "(点击设信道)" : node.textParam;
+                    yield ch.length() > 12 ? ch.substring(0, 12) + ".." : ch;
+                }
+                default -> "";
+            };
+            int tw = this.font.width(paramText);
+            gui.drawString(this.font, paramText, nx + (NODE_W - tw) / 2, paramY + 4, 0xFF9AD8FF, false);
+        }
+
+        // 底部实时值回显 / 时序锁定提示
+        int footY = ny + nh - FOOTER_H;
+        gui.fill(nx, footY, nx + NODE_W, ny + nh, 0xFF14181F);
+        if (node.type.requiresTiming() && !timingUnlocked) {
+            gui.drawString(this.font, "需紫水晶晶体管", nx + 6, footY + 3, 0xFFD28EFF, false);
+        } else {
+            String valStr = (node.type == NodeType.PROBE ? "实时: " : "= ") + formatValue(liveValue);
+            int col = node.type == NodeType.PROBE
+                    ? (Math.abs(liveValue) > 1e-4 ? 0xFF55FF88 : 0xFFFF8866)
+                    : 0xFF98A6B5;
+            gui.drawString(this.font, valStr, nx + 5, footY + 3, col, false);
+        }
+    }
+
+    private void drawSteppedWire(GuiGraphics gui, int x1, int y1, int x2, int y2, int color) {
+        int midX = (x1 + x2) / 2;
+        drawHLine(gui, x1, midX, y1, color);
+        drawVLine(gui, midX, y1, y2, color);
+        drawHLine(gui, midX, x2, y2, color);
+    }
+
+    private void drawHLine(GuiGraphics gui, int x1, int x2, int y, int color) {
+        int lo = Math.min(x1, x2);
+        int hi = Math.max(x1, x2);
+        gui.fill(lo, y - 1, hi + 1, y + 1, color);
+    }
+
+    private void drawVLine(GuiGraphics gui, int x, int y1, int y2, int color) {
+        int lo = Math.min(y1, y2);
+        int hi = Math.max(y1, y2);
+        gui.fill(x - 1, lo, x + 1, hi + 1, color);
+    }
+
+    private static String formatValue(double v) {
+        if (Math.abs(v - Math.rint(v)) < 1e-3) {
+            return Long.toString(Math.round(v));
+        }
+        return String.format("%.2f", v);
     }
 
     @Override
     protected void renderLabels(GuiGraphics gui, int mouseX, int mouseY) {
-        gui.drawString(this.font, this.title, 10, 8, 0xFFE6C27A, false);
-
         ControlTerminalBlockEntity be = menu.getBlockEntity();
         if (be == null) {
             return;
@@ -134,54 +688,22 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
         RackClusterSnapshot snap = be.getSnapshot();
         ComputerState state = be.getComputerState();
 
-        // 模式与状态
-        Component modeText = Component.translatable(snap.mainframeMode
-                ? "gui.create_electronic_revolution.mode.mainframe"
-                : "gui.create_electronic_revolution.mode.mini");
-        gui.drawString(this.font, modeText, 12, 27, 0xFF7FD1FF, false);
+        // 顶部状态简报
+        Component stateText = Component.translatable(state.getTranslationKey());
+        String modeTag = snap.mainframeMode ? "大型机" : "迷你核";
+        String topLine = String.format("[%s] %s | 节点 %d/%d | %d/%d FE",
+                modeTag, stateText.getString(), localGraph.getNodeCount(), snap.maxNodes,
+                snap.totalEnergyStored, snap.totalEnergyCapacity);
+        gui.drawString(this.font, topLine, 8, 6, state.getColor(), false);
 
-        Component stateLabel = Component.translatable("gui.create_electronic_revolution.label.state")
-                .append(": ")
-                .append(Component.translatable(state.getTranslationKey()));
-        gui.drawString(this.font, stateLabel, 12, 38, state.getColor(), false);
+        String subLine = String.format("时钟 %.1fHz | 功耗 %d FE/t | 时序:%s",
+                snap.getClockHz(), snap.energyPerTick, snap.timingUnlocked ? "开" : "锁");
+        gui.drawString(this.font, subLine, 8, 17, 0xFFB8C4D0, false);
 
-        // 硬件汇总
-        int y = 58;
-        gui.drawString(this.font, Component.translatable("gui.create_electronic_revolution.label.hardware",
-                snap.processorRackCount, snap.storageRackCount, snap.powerSupplyCount, snap.diskWriterCount),
-                12, y, 0xFFD0D6DC, false);
-
-        y += 12;
-        gui.drawString(this.font, Component.translatable("gui.create_electronic_revolution.label.tubes",
-                snap.electronTubeCount, snap.amethystTransistorCount),
-                12, y, 0xFFD0D6DC, false);
-
-        // 算力与能力
-        y += 15;
-        gui.drawString(this.font, Component.translatable("gui.create_electronic_revolution.label.capacity",
-                snap.maxNodes, snap.maxChannels, snap.maxPrograms),
-                12, y, 0xFF9BE5A8, false);
-
-        y += 12;
-        String hzText = String.format("%.1f Hz (%d tick)", snap.getClockHz(), snap.tickInterval);
-        Component timingStatus = Component.translatable(snap.timingUnlocked
-                ? "gui.create_electronic_revolution.yes"
-                : "gui.create_electronic_revolution.no");
-        gui.drawString(this.font, Component.translatable("gui.create_electronic_revolution.label.clock",
-                hzText, timingStatus),
-                12, y, 0xFFD9A7FF, false);
-
-        // 引导盘状态
-        y += 12;
-        Component bootDiskText = snap.hasBootDisk
-                ? Component.translatable("gui.create_electronic_revolution.label.boot_disk_ready", snap.bootDiskName)
-                : Component.translatable("gui.create_electronic_revolution.label.boot_disk_none");
-        gui.drawString(this.font, bootDiskText, 12, y, snap.hasBootDisk ? 0xFF77EE99 : 0xFF888F99, false);
-
-        // 电力文本
-        gui.drawString(this.font, Component.translatable("gui.create_electronic_revolution.label.energy",
-                snap.totalEnergyStored, snap.totalEnergyCapacity, snap.energyPerTick),
-                12, 132, 0xFF9AD8FF, false);
+        // 底部短暂提示
+        if (statusToastTicks > 0 && !statusToast.isEmpty()) {
+            gui.drawString(this.font, statusToast, PALETTE_W + 8, imageHeight - 14, 0xFFFFDD66, false);
+        }
     }
 
     @Override

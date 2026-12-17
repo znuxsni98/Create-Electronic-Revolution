@@ -1,7 +1,9 @@
 package com.minecart.create_electronic_revolution.network.packet;
 
-import com.minecart.create_electronic_revolution.content.rack.DiskWriterBlockEntity;
+import com.minecart.create_electronic_revolution.content.graph.NodeGraph;
+import com.minecart.create_electronic_revolution.content.rack.ControlTerminalBlockEntity;
 import net.minecraft.core.BlockPos;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.Level;
@@ -10,30 +12,27 @@ import net.minecraftforge.network.NetworkEvent;
 import java.util.function.Supplier;
 
 /**
- * 客户端 -> 服务端：写入磁盘名称与引导盘标记。
+ * 客户端 -> 服务端：提交蓝图节点编辑器中修改后的节点图。
  */
-public class DiskWriterActionPacket {
+public class SaveGraphPacket {
 
     private final BlockPos pos;
-    private final String programName;
-    private final boolean bootable;
+    private final CompoundTag graphNbt;
 
-    public DiskWriterActionPacket(BlockPos pos, String programName, boolean bootable) {
+    public SaveGraphPacket(BlockPos pos, NodeGraph graph) {
         this.pos = pos;
-        this.programName = programName == null ? "" : programName;
-        this.bootable = bootable;
+        this.graphNbt = graph == null ? new CompoundTag() : graph.toNbt();
     }
 
-    public DiskWriterActionPacket(FriendlyByteBuf buf) {
+    public SaveGraphPacket(FriendlyByteBuf buf) {
         this.pos = buf.readBlockPos();
-        this.programName = buf.readUtf(64);
-        this.bootable = buf.readBoolean();
+        CompoundTag tag = buf.readNbt();
+        this.graphNbt = tag == null ? new CompoundTag() : tag;
     }
 
     public void toBytes(FriendlyByteBuf buf) {
         buf.writeBlockPos(pos);
-        buf.writeUtf(programName, 64);
-        buf.writeBoolean(bootable);
+        buf.writeNbt(graphNbt);
     }
 
     public void handle(Supplier<NetworkEvent.Context> ctxSupplier) {
@@ -47,8 +46,8 @@ public class DiskWriterActionPacket {
             if (!level.isLoaded(pos) || player.distanceToSqr(pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5) > 64.0) {
                 return;
             }
-            if (level.getBlockEntity(pos) instanceof DiskWriterBlockEntity writer) {
-                writer.updateDiskMetadata(programName, bootable);
+            if (level.getBlockEntity(pos) instanceof ControlTerminalBlockEntity terminal) {
+                terminal.resolvePrimaryTerminal().updateGraph(NodeGraph.fromNbt(graphNbt));
             }
         });
         ctx.setPacketHandled(true);

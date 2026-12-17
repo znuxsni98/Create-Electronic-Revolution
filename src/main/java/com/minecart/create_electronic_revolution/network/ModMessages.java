@@ -1,7 +1,7 @@
 package com.minecart.create_electronic_revolution.network;
 
 import com.minecart.create_electronic_revolution.CreateElectronicRevolution;
-import com.minecart.create_electronic_revolution.network.packet.DiskWriterActionPacket;
+import com.minecart.create_electronic_revolution.network.packet.SaveGraphPacket;
 import com.minecart.create_electronic_revolution.network.packet.TerminalActionPacket;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
@@ -37,10 +37,10 @@ public class ModMessages {
                 .consumerMainThread(TerminalActionPacket::handle)
                 .add();
 
-        INSTANCE.messageBuilder(DiskWriterActionPacket.class, nextId(), NetworkDirection.PLAY_TO_SERVER)
-                .decoder(DiskWriterActionPacket::new)
-                .encoder(DiskWriterActionPacket::toBytes)
-                .consumerMainThread(DiskWriterActionPacket::handle)
+        INSTANCE.messageBuilder(SaveGraphPacket.class, nextId(), NetworkDirection.PLAY_TO_SERVER)
+                .decoder(SaveGraphPacket::new)
+                .encoder(SaveGraphPacket::toBytes)
+                .consumerMainThread(SaveGraphPacket::handle)
                 .add();
     }
 

@@ -1,19 +1,23 @@
 package com.minecart.create_electronic_revolution.content.rack;
 
+import com.minecart.create_electronic_revolution.content.item.ProgramDiskItem;
+import com.minecart.create_electronic_revolution.init.item.ModItems;
 import net.minecraft.core.BlockPos;
-import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.network.chat.Component;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.BlockHitResult;
-import net.minecraftforge.network.NetworkHooks;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * 磁盘写入器方块：插入程序磁盘进行命名、设置引导盘标记，并作为大型机的引导盘槽位。
+ * 磁盘写入器方块：无容器 GUI，世界中直接插盘、退盘；潜行右键可切换引导盘状态。
  */
 public class DiskWriterBlock extends AbstractRackBlock {
 
@@ -30,10 +34,61 @@ public class DiskWriterBlock extends AbstractRackBlock {
     @Override
     public InteractionResult use(BlockState state, Level level, BlockPos pos, Player player,
                                  InteractionHand hand, BlockHitResult hit) {
-        if (!level.isClientSide && player instanceof ServerPlayer serverPlayer
-                && level.getBlockEntity(pos) instanceof DiskWriterBlockEntity be) {
-            NetworkHooks.openScreen(serverPlayer, be, pos);
+        if (!(level.getBlockEntity(pos) instanceof DiskWriterBlockEntity writer)) {
+            return InteractionResult.PASS;
         }
-        return InteractionResult.sidedSuccess(level.isClientSide);
+
+        ItemStack held = player.getItemInHand(hand);
+        ItemStack existing = writer.getDisk();
+
+        // 槽位为空且手持程序磁盘 -> 插入
+        if (existing.isEmpty()) {
+            if (held.is(ModItems.PROGRAM_DISK.get())) {
+                if (!level.isClientSide) {
+                    writer.getInventory().setStackInSlot(0, held.copyWithCount(1));
+                    if (!player.getAbilities().instabuild) {
+                        held.shrink(1);
+                    }
+                    level.playSound(null, pos, SoundEvents.CHISELED_BOOKSHELF_INSERT,
+                            SoundSource.BLOCKS, 0.9F, 0.95F);
+                }
+                return InteractionResult.sidedSuccess(level.isClientSide);
+            }
+            return InteractionResult.PASS;
+        }
+
+        // 潜行右键 -> 切换引导盘标记
+        if (player.isShiftKeyDown()) {
+            if (!level.isClientSide) {
+                boolean nextBootable = !ProgramDiskItem.isBootable(existing);
+                String name = ProgramDiskItem.getProgramName(existing);
+                if (name.isEmpty() && existing.hasCustomHoverName()) {
+                    name = existing.getHoverName().getString();
+                }
+                writer.updateDiskMetadata(name, nextBootable);
+                level.playSound(null, pos, SoundEvents.LEVER_CLICK, SoundSource.BLOCKS, 0.7F, nextBootable ? 1.2F : 0.8F);
+                player.displayClientMessage(Component.translatable(nextBootable
+                        ? "message.create_electronic_revolution.disk_writer.bootable_on"
+                        : "message.create_electronic_revolution.disk_writer.bootable_off"), true);
+            }
+            return InteractionResult.sidedSuccess(level.isClientSide);
+        }
+
+        // 空手右键 -> 退盘
+        if (held.isEmpty()) {
+            if (!level.isClientSide) {
+                ItemStack extracted = writer.getInventory().extractItem(0, 1, false);
+                if (!extracted.isEmpty()) {
+                    if (!player.getInventory().add(extracted)) {
+                        player.drop(extracted, false);
+                    }
+                    level.playSound(null, pos, SoundEvents.CHISELED_BOOKSHELF_PICKUP,
+                            SoundSource.BLOCKS, 0.9F, 0.95F);
+                }
+            }
+            return InteractionResult.sidedSuccess(level.isClientSide);
+        }
+
+        return InteractionResult.PASS;
     }
 }

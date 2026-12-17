@@ -2,9 +2,12 @@ package com.minecart.create_electronic_revolution.content.rack;
 
 import com.minecart.create_electronic_revolution.Config;
 import com.minecart.create_electronic_revolution.init.ModBlockEntities;
+import com.simibubi.create.api.equipment.goggles.IHaveGoggleInformation;
+import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.game.ClientGamePacketListener;
 import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
@@ -18,11 +21,13 @@ import net.minecraftforge.energy.IEnergyStorage;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.List;
+
 /**
  * 机柜供电器方块实体：通过 ForgeCapabilities.ENERGY 接收外部 FE（CC&A 等模组），
- * 为所属大型机集群供电。
+ * 为所属大型机集群供电，并支持机械动力工程师护目镜信息。
  */
-public class PowerSupplyBlockEntity extends BlockEntity {
+public class PowerSupplyBlockEntity extends BlockEntity implements IHaveGoggleInformation {
 
     private final ClusterEnergyStorage energyStorage;
     private LazyOptional<IEnergyStorage> energyCap;
@@ -44,9 +49,6 @@ public class PowerSupplyBlockEntity extends BlockEntity {
         return energyStorage.getMaxEnergyStored();
     }
 
-    /**
-     * 供大型机主控终端内部扣电使用（外部导线无法反向抽走电力）。
-     */
     public int consumeForCluster(int amount, boolean simulate) {
         if (amount <= 0) {
             return 0;
@@ -56,6 +58,17 @@ public class PowerSupplyBlockEntity extends BlockEntity {
             setChanged();
         }
         return extracted;
+    }
+
+    @Override
+    public boolean addToGoggleTooltip(List<Component> tooltip, boolean isPlayerSneaking) {
+        tooltip.add(Component.literal("    ").append(
+                Component.translatable("block.create_electronic_revolution.power_supply")
+                        .withStyle(ChatFormatting.GOLD)));
+        tooltip.add(Component.literal("    ").append(
+                Component.translatable("message.create_electronic_revolution.power_supply.status",
+                        getEnergyStored(), getMaxEnergyStored()).withStyle(ChatFormatting.AQUA)));
+        return true;
     }
 
     @Override

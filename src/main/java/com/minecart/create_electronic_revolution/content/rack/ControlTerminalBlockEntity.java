@@ -1,8 +1,12 @@
 package com.minecart.create_electronic_revolution.content.rack;
 
 import com.minecart.create_electronic_revolution.Config;
+import com.minecart.create_electronic_revolution.content.graph.GraphEvaluator;
+import com.minecart.create_electronic_revolution.content.graph.NodeGraph;
 import com.minecart.create_electronic_revolution.content.rack.menu.ControlTerminalMenu;
 import com.minecart.create_electronic_revolution.init.ModBlockEntities;
+import com.simibubi.create.api.equipment.goggles.IHaveGoggleInformation;
+import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
@@ -27,19 +31,15 @@ import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
- * 控制终端方块实体：负责「以小启大」的开机引导状态机、机柜集群能耗管理与周期调度。
- *
- * <p>针对结构/基地防御系统场景：
- * <ul>
- *   <li>加载区块或通过结构生成后会自动重扫相邻机柜并恢复集群拓扑；</li>
- *   <li>支持 {@code autoBoot}（断电自启），适合预建防御基地在恢复供电后自动拉起主机；</li>
- *   <li>支持红石上升沿开机与比较器状态输出（运行=15，启动中=7，停机/故障=0）。</li>
- * </ul></p>
+ * 控制终端方块实体：负责「以小启大」的开机引导状态机、机柜集群能耗管理、
+ * M3 节点图求值引擎运行、磁盘读写与机械动力工程师护目镜状态展示。
  */
-public class ControlTerminalBlockEntity extends BlockEntity implements MenuProvider {
+public class ControlTerminalBlockEntity extends BlockEntity implements MenuProvider, IHaveGoggleInformation {
 
     private ComputerState computerState = ComputerState.OFFLINE;
     private boolean autoBoot = false;
@@ -48,12 +48,19 @@ public class ControlTerminalBlockEntity extends BlockEntity implements MenuProvi
     private int runTickCounter = 0;
     private int syncTickCounter = 0;
     private boolean lastRedstonePowered = false;
+    private int redstoneOutputSignal = 0;
 
     private boolean dirtyTopology = true;
     private BlockPos primaryTerminalPos;
     private List<BlockPos> allRackPositions = Collections.emptyList();
     private List<BlockPos> powerSupplyPositions = Collections.emptyList();
+    private List<BlockPos> diskWriterPositions = Collections.emptyList();
     private RackClusterSnapshot snapshot = new RackClusterSnapshot();
+
+    // M3 节点图与运行态
+    private NodeGraph nodeGraph = new NodeGraph();
+    private final GraphEvaluator evaluator = new GraphEvaluator();
+    private Map<Integer, Double> clientLiveValues = new HashMap<>();
 
     private final MiniEnergyStorage miniEnergy;
     private LazyOptional<IEnergyStorage> energyCap;
@@ -61,7 +68,8 @@ public class ControlTerminalBlockEntity extends BlockEntity implements MenuProvi
     public ControlTerminalBlockEntity(BlockPos pos, BlockState state) {
         super(ModBlockEntities.CONTROL_TERMINAL.get(), pos, state);
         this.primaryTerminalPos = pos;
-        this.miniEnergy = new MiniEnergyStorage(Config.SPEC.isLoaded() ? Config.MINI_ENERGY_CAPACITY.get() : 8000, 1000);
+        this.miniEnergy = new MiniEnergyStorage(
+                Config.SPEC.isLoaded() ? Config.MINI_ENERGY_CAPACITY.get() : 8000, 1000);
         this.energyCap = LazyOptional.of(() -> this.miniEnergy);
     }
 
@@ -87,6 +95,18 @@ public class ControlTerminalBlockEntity extends BlockEntity implements MenuProvi
 
     public RackClusterSnapshot getSnapshot() {
         return snapshot;
+    }
+
+    public NodeGraph getNodeGraph() {
+        return nodeGraph;
+    }
+
+    public Map<Integer, Double> getLiveValues() {
+        return (level != null && level.isClientSide) ? clientLiveValues : evaluator.getLastOutputs();
+    }
+
+    public int getRedstoneOutputSignal() {
+        return redstoneOutputSignal;
     }
 
     public int getMiniEnergyStored() {
@@ -123,15 +143,80 @@ public class ControlTerminalBlockEntity extends BlockEntity implements MenuProvi
         this.primaryTerminalPos = result.primaryTerminalPos;
         this.allRackPositions = result.allRackPositions;
         this.powerSupplyPositions = result.powerSupplyPositions;
+        this.diskWriterPositions = result.diskWriterPositions;
         this.snapshot = result.snapshot;
         this.dirtyTopology = false;
 
-        // 如果当前终端降级为从属终端，关闭自身独立运行态，交由主控端统一调度
         if (!isPrimaryTerminal() && this.computerState != ComputerState.OFFLINE) {
             this.computerState = ComputerState.OFFLINE;
             this.bootTicksRemaining = 0;
+            updateRedstoneOutput(0);
         }
         syncToClients();
+    }
+
+    public void updateGraph(NodeGraph newGraph) {
+        if (level == null || level.isClientSide) {
+            return;
+        }
+        ControlTerminalBlockEntity primary = resolvePrimaryTerminal();
+        if (primary != this) {
+            primary.updateGraph(newGraph);
+            return;
+        }
+        if (newGraph == null || newGraph.compileTopologicalOrder() == null) {
+            return;
+        }
+        // 截断超过算力上限的节点（保底校验）
+        if (newGraph.getNodeCount() > Math.max(1, snapshot.maxNodes)) {
+            return;
+        }
+        this.nodeGraph = newGraph.copy();
+        this.evaluator.recompile(this.nodeGraph);
+        setChanged();
+        syncToClients();
+    }
+
+    public boolean burnGraphToConnectedDisk() {
+        if (level == null || level.isClientSide) {
+            return false;
+        }
+        ControlTerminalBlockEntity primary = resolvePrimaryTerminal();
+        if (primary != this) {
+            return primary.burnGraphToConnectedDisk();
+        }
+        for (BlockPos dwPos : diskWriterPositions) {
+            if (level.isLoaded(dwPos) && level.getBlockEntity(dwPos) instanceof DiskWriterBlockEntity writer && writer.hasDisk()) {
+                return writer.writeGraphToDisk(nodeGraph.toNbt(), "DEFENSE_PROG");
+            }
+        }
+        return false;
+    }
+
+    public boolean loadGraphFromConnectedDisk() {
+        if (level == null || level.isClientSide) {
+            return false;
+        }
+        ControlTerminalBlockEntity primary = resolvePrimaryTerminal();
+        if (primary != this) {
+            return primary.loadGraphFromConnectedDisk();
+        }
+        for (BlockPos dwPos : diskWriterPositions) {
+            if (level.isLoaded(dwPos) && level.getBlockEntity(dwPos) instanceof DiskWriterBlockEntity writer) {
+                CompoundTag data = writer.readGraphFromDisk();
+                if (data != null) {
+                    NodeGraph loaded = NodeGraph.fromNbt(data);
+                    if (loaded.compileTopologicalOrder() != null) {
+                        this.nodeGraph = loaded;
+                        this.evaluator.recompile(this.nodeGraph);
+                        setChanged();
+                        syncToClients();
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
     }
 
     public void requestBoot() {
@@ -154,6 +239,10 @@ public class ControlTerminalBlockEntity extends BlockEntity implements MenuProvi
             setComputerState(ComputerState.FAULT_NO_POWER);
             return;
         }
+        // 若主机图为空且插有带数据的引导盘，开机时自动从引导盘载入
+        if (this.nodeGraph.isEmpty()) {
+            loadGraphFromConnectedDisk();
+        }
         if (this.computerState != ComputerState.RUNNING && this.computerState != ComputerState.BOOTING) {
             this.bootTicksRemaining = getBootDurationTicks();
             setComputerState(ComputerState.BOOTING);
@@ -171,6 +260,8 @@ public class ControlTerminalBlockEntity extends BlockEntity implements MenuProvi
         }
         this.desiredRunning = false;
         this.bootTicksRemaining = 0;
+        this.evaluator.resetRuntime();
+        updateRedstoneOutput(0);
         setComputerState(ComputerState.OFFLINE);
     }
 
@@ -206,7 +297,6 @@ public class ControlTerminalBlockEntity extends BlockEntity implements MenuProvi
 
         refreshEnergySnapshot();
 
-        // 断电自启或结构加载后自动恢复运行
         if ((autoBoot || desiredRunning)
                 && (computerState == ComputerState.OFFLINE || computerState == ComputerState.FAULT_NO_POWER || computerState == ComputerState.FAULT_NO_CPU)) {
             int resumeThreshold = Math.max(snapshot.energyPerTick, snapshot.energyPerTick * 5);
@@ -229,14 +319,19 @@ public class ControlTerminalBlockEntity extends BlockEntity implements MenuProvi
                     if (bootTicksRemaining <= 0) {
                         bootTicksRemaining = 0;
                         runTickCounter = 0;
+                        evaluator.recompile(nodeGraph);
                         setComputerState(ComputerState.RUNNING);
                     }
                 }
             }
             case RUNNING -> {
                 if (!hasValidCpu()) {
+                    evaluator.resetRuntime();
+                    updateRedstoneOutput(0);
                     setComputerState(ComputerState.FAULT_NO_CPU);
                 } else if (!consumeClusterEnergy(snapshot.energyPerTick)) {
+                    evaluator.resetRuntime();
+                    updateRedstoneOutput(0);
                     setComputerState(ComputerState.FAULT_NO_POWER);
                 } else {
                     runTickCounter++;
@@ -248,23 +343,79 @@ public class ControlTerminalBlockEntity extends BlockEntity implements MenuProvi
                 }
             }
             default -> {
-                // OFFLINE / FAULT 不扣电
+                if (redstoneOutputSignal != 0) {
+                    updateRedstoneOutput(0);
+                }
             }
         }
 
-        // 定期向客户端同步状态（每 10 tick 一次，保证终端界面电量与开机进度条平滑刷新）
         syncTickCounter++;
-        if (syncTickCounter >= 10) {
+        if (syncTickCounter >= 5) {
             syncTickCounter = 0;
             syncToClients();
         }
     }
 
-    /**
-     * 主机计算周期钩子：供后续 M2/M3 接入信道轮询与节点图求值引擎。
-     */
     protected void onComputerCycle() {
-        // M1 阶段占位：机柜处于 RUNNING 状态并按 tickInterval 稳定心跳
+        if (level == null || level.isClientSide) {
+            return;
+        }
+        int incoming = getIncomingRedstoneExcludingSelf();
+        evaluator.evaluate(level, nodeGraph, incoming, snapshot.timingUnlocked);
+        updateRedstoneOutput(evaluator.getLastRedstoneOutput());
+    }
+
+    private int getIncomingRedstoneExcludingSelf() {
+        if (level == null) {
+            return 0;
+        }
+        int maxSignal = 0;
+        for (Direction dir : Direction.values()) {
+            BlockPos neighbor = worldPosition.relative(dir);
+            if (level.isLoaded(neighbor)) {
+                int sig = level.getSignal(neighbor, dir);
+                if (sig > maxSignal) {
+                    maxSignal = sig;
+                }
+            }
+        }
+        return maxSignal;
+    }
+
+    private void updateRedstoneOutput(int nextSignal) {
+        int clamped = Math.max(0, Math.min(15, nextSignal));
+        if (this.redstoneOutputSignal != clamped) {
+            this.redstoneOutputSignal = clamped;
+            if (level != null && !level.isClientSide) {
+                level.updateNeighborsAt(worldPosition, getBlockState().getBlock());
+            }
+        }
+    }
+
+    @Override
+    public boolean addToGoggleTooltip(List<Component> tooltip, boolean isPlayerSneaking) {
+        tooltip.add(Component.literal("    ").append(
+                Component.translatable("block.create_electronic_revolution.control_terminal")
+                        .withStyle(ChatFormatting.GOLD)));
+        tooltip.add(Component.literal("    ").append(
+                Component.translatable(snapshot.mainframeMode
+                        ? "gui.create_electronic_revolution.mode.mainframe"
+                        : "gui.create_electronic_revolution.mode.mini").withStyle(ChatFormatting.AQUA)));
+        tooltip.add(Component.literal("    ").append(
+                Component.translatable("gui.create_electronic_revolution.label.state")
+                        .append(": ")
+                        .append(Component.translatable(computerState.getTranslationKey()))
+                        .withStyle(computerState.isActive() ? ChatFormatting.GREEN : ChatFormatting.RED)));
+        tooltip.add(Component.literal("    ").append(
+                Component.translatable("gui.create_electronic_revolution.label.capacity",
+                        nodeGraph.getNodeCount() + "/" + snapshot.maxNodes,
+                        snapshot.maxChannels,
+                        snapshot.maxPrograms).withStyle(ChatFormatting.GRAY)));
+        tooltip.add(Component.literal("    ").append(
+                Component.translatable("gui.create_electronic_revolution.label.energy",
+                        snapshot.totalEnergyStored, snapshot.totalEnergyCapacity, snapshot.energyPerTick)
+                        .withStyle(ChatFormatting.YELLOW)));
+        return true;
     }
 
     private boolean hasValidCpu() {
@@ -376,6 +527,8 @@ public class ControlTerminalBlockEntity extends BlockEntity implements MenuProvi
         buf.writeBoolean(autoBoot);
         buf.writeVarInt(bootTicksRemaining);
         snapshot.toBytes(buf);
+        buf.writeNbt(nodeGraph.toNbt());
+        buf.writeNbt(evaluator.serializeLiveValues());
     }
 
     public void readSyncData(FriendlyByteBuf buf) {
@@ -383,6 +536,8 @@ public class ControlTerminalBlockEntity extends BlockEntity implements MenuProvi
         this.autoBoot = buf.readBoolean();
         this.bootTicksRemaining = buf.readVarInt();
         this.snapshot = RackClusterSnapshot.fromBytes(buf);
+        this.nodeGraph = NodeGraph.fromNbt(buf.readNbt());
+        this.clientLiveValues = GraphEvaluator.deserializeLiveValues(buf.readNbt());
     }
 
     @Override
@@ -413,7 +568,10 @@ public class ControlTerminalBlockEntity extends BlockEntity implements MenuProvi
         tag.putBoolean("DesiredRunning", desiredRunning);
         tag.putInt("BootTicksRemaining", bootTicksRemaining);
         tag.putInt("MiniEnergy", miniEnergy.getEnergyStored());
+        tag.putInt("RedstoneOut", redstoneOutputSignal);
         tag.put("Snapshot", snapshot.toNbt());
+        tag.put("NodeGraph", nodeGraph.toNbt());
+        tag.put("LiveValues", evaluator.serializeLiveValues());
     }
 
     @Override
@@ -424,10 +582,17 @@ public class ControlTerminalBlockEntity extends BlockEntity implements MenuProvi
         this.desiredRunning = tag.getBoolean("DesiredRunning");
         this.bootTicksRemaining = tag.getInt("BootTicksRemaining");
         this.miniEnergy.setEnergy(tag.getInt("MiniEnergy"));
+        this.redstoneOutputSignal = tag.getInt("RedstoneOut");
         if (tag.contains("Snapshot", CompoundTag.TAG_COMPOUND)) {
             this.snapshot = RackClusterSnapshot.fromNbt(tag.getCompound("Snapshot"));
         }
-        // 加载存档或结构生成后强制重扫一次拓扑
+        if (tag.contains("NodeGraph", CompoundTag.TAG_COMPOUND)) {
+            this.nodeGraph = NodeGraph.fromNbt(tag.getCompound("NodeGraph"));
+            this.evaluator.recompile(this.nodeGraph);
+        }
+        if (tag.contains("LiveValues", CompoundTag.TAG_COMPOUND)) {
+            this.clientLiveValues = GraphEvaluator.deserializeLiveValues(tag.getCompound("LiveValues"));
+        }
         this.dirtyTopology = true;
     }
 

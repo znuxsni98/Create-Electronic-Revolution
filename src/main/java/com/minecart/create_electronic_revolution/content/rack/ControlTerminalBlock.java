@@ -2,10 +2,15 @@ package com.minecart.create_electronic_revolution.content.rack;
 
 import com.minecart.create_electronic_revolution.init.ModBlockEntities;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntity;
@@ -17,7 +22,10 @@ import net.minecraftforge.network.NetworkHooks;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * 控制终端方块：独立放置时为迷你核心计算机；连接机柜集群后作为大型机的引导、监控与编程终端。
+ * 控制终端方块：
+ * - 右键打开机械动力蓝图风格的可视化节点图编辑器；
+ * - 潜行空手右键快速开关机（无需打开界面）；
+ * - 支持节点图直接输出红石信号（0~15），并支持红石上升沿开机与比较器状态输出。
  */
 public class ControlTerminalBlock extends AbstractRackBlock {
 
@@ -49,6 +57,22 @@ public class ControlTerminalBlock extends AbstractRackBlock {
                 && level.getBlockEntity(pos) instanceof ControlTerminalBlockEntity terminal) {
             ControlTerminalBlockEntity primary = terminal.resolvePrimaryTerminal();
             primary.forceRescanNow();
+
+            // 潜行空手右键：世界中直接切换开机/关机
+            if (player.isShiftKeyDown() && player.getItemInHand(hand).isEmpty()) {
+                if (primary.getComputerState().isActive()) {
+                    primary.requestShutdown();
+                    level.playSound(null, pos, SoundEvents.LEVER_CLICK, SoundSource.BLOCKS, 0.8F, 0.7F);
+                } else {
+                    primary.requestBoot();
+                    level.playSound(null, pos, SoundEvents.LEVER_CLICK, SoundSource.BLOCKS, 0.8F, 1.2F);
+                }
+                player.displayClientMessage(Component.translatable("gui.create_electronic_revolution.label.state")
+                        .append(": ")
+                        .append(Component.translatable(primary.getComputerState().getTranslationKey())), true);
+                return InteractionResult.SUCCESS;
+            }
+
             NetworkHooks.openScreen(serverPlayer, primary, buf -> {
                 buf.writeBlockPos(primary.getBlockPos());
                 primary.writeSyncData(buf);
@@ -65,6 +89,19 @@ public class ControlTerminalBlock extends AbstractRackBlock {
             boolean powered = level.hasNeighborSignal(pos);
             terminal.onRedstoneSignalChanged(powered);
         }
+    }
+
+    @Override
+    public boolean isSignalSource(BlockState state) {
+        return true;
+    }
+
+    @Override
+    public int getSignal(BlockState state, BlockGetter level, BlockPos pos, Direction direction) {
+        if (level.getBlockEntity(pos) instanceof ControlTerminalBlockEntity terminal) {
+            return terminal.getRedstoneOutputSignal();
+        }
+        return 0;
     }
 
     @Override

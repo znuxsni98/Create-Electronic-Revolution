@@ -1,9 +1,10 @@
 package com.minecart.create_electronic_revolution.content.rack;
 
 import com.minecart.create_electronic_revolution.content.item.ProgramDiskItem;
-import com.minecart.create_electronic_revolution.content.rack.menu.DiskWriterMenu;
 import com.minecart.create_electronic_revolution.init.ModBlockEntities;
 import com.minecart.create_electronic_revolution.init.item.ModItems;
+import com.simibubi.create.api.equipment.goggles.IHaveGoggleInformation;
+import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
@@ -12,11 +13,7 @@ import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.game.ClientGamePacketListener;
 import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
 import net.minecraft.world.Containers;
-import net.minecraft.world.MenuProvider;
 import net.minecraft.world.SimpleContainer;
-import net.minecraft.world.entity.player.Inventory;
-import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
@@ -29,10 +26,12 @@ import net.minecraftforge.items.ItemStackHandler;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.List;
+
 /**
- * 磁盘写入器方块实体：管理单槽位 {@link ProgramDiskItem}，支持元数据编辑与集群引导盘读取。
+ * 磁盘写入器方块实体：无容器 GUI，支持 3D 磁盘实体渲染、终端读写节点图及工程师护目镜提示。
  */
-public class DiskWriterBlockEntity extends BlockEntity implements MenuProvider, IRackInventoryDropper {
+public class DiskWriterBlockEntity extends BlockEntity implements IRackInventoryDropper, IHaveGoggleInformation {
 
     private final ItemStackHandler inventory = new ItemStackHandler(1) {
         @Override
@@ -69,6 +68,11 @@ public class DiskWriterBlockEntity extends BlockEntity implements MenuProvider, 
         return inventory.getStackInSlot(0);
     }
 
+    public boolean hasDisk() {
+        ItemStack disk = getDisk();
+        return !disk.isEmpty() && disk.is(ModItems.PROGRAM_DISK.get());
+    }
+
     public boolean hasBootableDisk() {
         ItemStack disk = getDisk();
         return !disk.isEmpty() && disk.is(ModItems.PROGRAM_DISK.get()) && ProgramDiskItem.isBootable(disk);
@@ -80,6 +84,9 @@ public class DiskWriterBlockEntity extends BlockEntity implements MenuProvider, 
             return "";
         }
         String name = ProgramDiskItem.getProgramName(disk);
+        if (name.isEmpty() && disk.hasCustomHoverName()) {
+            name = disk.getHoverName().getString();
+        }
         return name.isEmpty() ? "BOOT_DISK" : name;
     }
 
@@ -95,6 +102,59 @@ public class DiskWriterBlockEntity extends BlockEntity implements MenuProvider, 
             RackClusterHelper.notifyClusterDirty(level, worldPosition);
             level.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(), 3);
         }
+    }
+
+    public boolean writeGraphToDisk(CompoundTag graphNbt, String defaultName) {
+        ItemStack disk = getDisk();
+        if (disk.isEmpty() || !disk.is(ModItems.PROGRAM_DISK.get())) {
+            return false;
+        }
+        ProgramDiskItem.setGraphData(disk, graphNbt);
+        if (ProgramDiskItem.getProgramName(disk).isEmpty()) {
+            ProgramDiskItem.setProgramName(disk, defaultName);
+        }
+        setChanged();
+        if (level != null && !level.isClientSide) {
+            RackClusterHelper.notifyClusterDirty(level, worldPosition);
+            level.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(), 3);
+        }
+        return true;
+    }
+
+    @Nullable
+    public CompoundTag readGraphFromDisk() {
+        ItemStack disk = getDisk();
+        if (disk.isEmpty() || !disk.is(ModItems.PROGRAM_DISK.get()) || !ProgramDiskItem.hasGraphData(disk)) {
+            return null;
+        }
+        return ProgramDiskItem.getGraphData(disk);
+    }
+
+    @Override
+    public boolean addToGoggleTooltip(List<Component> tooltip, boolean isPlayerSneaking) {
+        tooltip.add(Component.literal("    ").append(
+                Component.translatable("block.create_electronic_revolution.disk_writer")
+                        .withStyle(ChatFormatting.GOLD)));
+        if (!hasDisk()) {
+            tooltip.add(Component.literal("    ").append(
+                    Component.translatable("tooltip.create_electronic_revolution.program_disk.empty")
+                            .withStyle(ChatFormatting.DARK_GRAY)));
+        } else {
+            tooltip.add(Component.literal("    ").append(
+                    Component.translatable("tooltip.create_electronic_revolution.program_disk.name", getBootDiskName())
+                            .withStyle(ChatFormatting.AQUA)));
+            if (hasBootableDisk()) {
+                tooltip.add(Component.literal("    ").append(
+                        Component.translatable("tooltip.create_electronic_revolution.program_disk.bootable")
+                                .withStyle(ChatFormatting.GREEN)));
+            }
+            if (ProgramDiskItem.hasGraphData(getDisk())) {
+                tooltip.add(Component.literal("    ").append(
+                        Component.translatable("tooltip.create_electronic_revolution.program_disk.has_data")
+                                .withStyle(ChatFormatting.GRAY)));
+            }
+        }
+        return true;
     }
 
     @Override
@@ -147,16 +207,5 @@ public class DiskWriterBlockEntity extends BlockEntity implements MenuProvider, 
     @Override
     public Packet<ClientGamePacketListener> getUpdatePacket() {
         return ClientboundBlockEntityDataPacket.create(this);
-    }
-
-    @Override
-    public Component getDisplayName() {
-        return Component.translatable("block.create_electronic_revolution.disk_writer");
-    }
-
-    @Nullable
-    @Override
-    public AbstractContainerMenu createMenu(int containerId, Inventory playerInventory, Player player) {
-        return new DiskWriterMenu(containerId, playerInventory, this);
     }
 }

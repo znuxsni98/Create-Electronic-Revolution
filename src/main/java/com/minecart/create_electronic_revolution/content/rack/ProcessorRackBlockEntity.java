@@ -1,9 +1,11 @@
 package com.minecart.create_electronic_revolution.content.rack;
 
-import com.minecart.create_electronic_revolution.content.rack.menu.ProcessorRackMenu;
+import com.minecart.create_electronic_revolution.Config;
 import com.minecart.create_electronic_revolution.init.ModBlockEntities;
 import com.minecart.create_electronic_revolution.init.item.ModItems;
 import com.simibubi.create.AllItems;
+import com.simibubi.create.api.equipment.goggles.IHaveGoggleInformation;
+import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
@@ -12,11 +14,7 @@ import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.game.ClientGamePacketListener;
 import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
 import net.minecraft.world.Containers;
-import net.minecraft.world.MenuProvider;
 import net.minecraft.world.SimpleContainer;
-import net.minecraft.world.entity.player.Inventory;
-import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
@@ -29,10 +27,12 @@ import net.minecraftforge.items.ItemStackHandler;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.List;
+
 /**
- * 处理器架方块实体：拥有 6 个电子管插槽，仅接受 Create 原版电子管与本模组紫水晶晶体管。
+ * 处理器架方块实体：无容器界面，6 格槽位支持世界中直接插拔与 3D 渲染，并支持机械动力工程师护目镜信息。
  */
-public class ProcessorRackBlockEntity extends BlockEntity implements MenuProvider, IRackInventoryDropper {
+public class ProcessorRackBlockEntity extends BlockEntity implements IRackInventoryDropper, IHaveGoggleInformation {
 
     public static final int SLOT_COUNT = 6;
 
@@ -97,6 +97,27 @@ public class ProcessorRackBlockEntity extends BlockEntity implements MenuProvide
     }
 
     @Override
+    public boolean addToGoggleTooltip(List<Component> tooltip, boolean isPlayerSneaking) {
+        int tubes = countElectronTubes();
+        int transistors = countAmethystTransistors();
+        int nodes = tubes * Config.NODES_PER_ELECTRON_TUBE.get()
+                + transistors * Config.NODES_PER_AMETHYST_TRANSISTOR.get();
+        int fe = tubes * Config.ENERGY_PER_ELECTRON_TUBE.get()
+                + transistors * Config.ENERGY_PER_AMETHYST_TRANSISTOR.get();
+
+        tooltip.add(Component.literal("    ").append(
+                Component.translatable("block.create_electronic_revolution.processor_rack")
+                        .withStyle(ChatFormatting.GOLD)));
+        tooltip.add(Component.literal("    ").append(
+                Component.translatable("gui.create_electronic_revolution.label.tubes", tubes, transistors)
+                        .withStyle(ChatFormatting.GRAY)));
+        tooltip.add(Component.literal("    ").append(
+                Component.translatable("gui.create_electronic_revolution.processor_rack.stats", nodes, fe)
+                        .withStyle(ChatFormatting.GREEN)));
+        return true;
+    }
+
+    @Override
     public void dropContents(Level level, BlockPos pos) {
         SimpleContainer container = new SimpleContainer(SLOT_COUNT);
         for (int i = 0; i < SLOT_COUNT; i++) {
@@ -148,16 +169,5 @@ public class ProcessorRackBlockEntity extends BlockEntity implements MenuProvide
     @Override
     public Packet<ClientGamePacketListener> getUpdatePacket() {
         return ClientboundBlockEntityDataPacket.create(this);
-    }
-
-    @Override
-    public Component getDisplayName() {
-        return Component.translatable("block.create_electronic_revolution.processor_rack");
-    }
-
-    @Nullable
-    @Override
-    public AbstractContainerMenu createMenu(int containerId, Inventory playerInventory, Player player) {
-        return new ProcessorRackMenu(containerId, playerInventory, this);
     }
 }
