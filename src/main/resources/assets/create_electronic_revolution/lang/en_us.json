@@ -1,3 +1,54 @@
 {
-  "itemGroup.create_electronic_revolution.main_tab": "Create: Electronic Revolution"
+  "itemGroup.create_electronic_revolution.main_tab": "Create: Electronic Revolution",
+
+  "item.create_electronic_revolution.amethyst_transistor": "Amethyst Transistor",
+  "item.create_electronic_revolution.program_disk": "Program Disk",
+
+  "block.create_electronic_revolution.control_terminal": "Control Terminal",
+  "block.create_electronic_revolution.power_supply": "Rack Power Supply",
+  "block.create_electronic_revolution.processor_rack": "Processor Rack",
+  "block.create_electronic_revolution.storage_rack": "Storage Rack",
+  "block.create_electronic_revolution.disk_writer": "Disk Writer",
+
+  "tooltip.create_electronic_revolution.amethyst_transistor.line1": "Resonant Timing Element: Unlocks sequential/time nodes",
+  "tooltip.create_electronic_revolution.amethyst_transistor.line2": "Install in a Processor Rack to accelerate clock rate (up to 20Hz)",
+  "tooltip.create_electronic_revolution.program_disk.empty": "Empty Disk (Unnamed)",
+  "tooltip.create_electronic_revolution.program_disk.name": "Program: %s",
+  "tooltip.create_electronic_revolution.program_disk.bootable": "[Mainframe Boot Disk]",
+  "tooltip.create_electronic_revolution.program_disk.has_data": "Contains Node Graph Data",
+
+  "message.create_electronic_revolution.power_supply.status": "Power Supply Energy: %s / %s FE",
+  "message.create_electronic_revolution.storage_rack.status": "Storage Rack Bonus: +%s Programs | +%s Channels | +%s Memory Slots",
+
+  "gui.create_electronic_revolution.mode.mini": "Mode: Mini Core (Standalone Terminal)",
+  "gui.create_electronic_revolution.mode.mainframe": "Mode: Mainframe Cluster",
+  "gui.create_electronic_revolution.label.state": "State",
+  "gui.create_electronic_revolution.state.offline": "Offline",
+  "gui.create_electronic_revolution.state.booting": "Booting...",
+  "gui.create_electronic_revolution.state.running": "Running",
+  "gui.create_electronic_revolution.state.fault_no_power": "Fault: Insufficient Power",
+  "gui.create_electronic_revolution.state.fault_no_cpu": "Fault: No CPU Tubes Installed",
+
+  "gui.create_electronic_revolution.label.hardware": "Racks: CPUx%s | Memx%s | Pwrx%s | Diskx%s",
+  "gui.create_electronic_revolution.label.tubes": "Elements: Tubesx%s | Amethyst Transistorsx%s",
+  "gui.create_electronic_revolution.label.capacity": "Quota: %s Nodes | %s Channels | %s Programs",
+  "gui.create_electronic_revolution.label.clock": "Clock: %s | Timing: %s",
+  "gui.create_electronic_revolution.label.boot_disk_ready": "Boot Disk: Ready (%s)",
+  "gui.create_electronic_revolution.label.boot_disk_none": "Boot Disk: None (Internal Boot)",
+  "gui.create_electronic_revolution.label.energy": "Cluster Power: %s / %s FE (Draw %s FE/t)",
+
+  "gui.create_electronic_revolution.yes": "Yes",
+  "gui.create_electronic_revolution.no": "No",
+  "gui.create_electronic_revolution.button.boot": "Boot",
+  "gui.create_electronic_revolution.button.shutdown": "Shutdown",
+  "gui.create_electronic_revolution.button.auto_boot_on": "Auto-Boot: ON",
+  "gui.create_electronic_revolution.button.auto_boot_off": "Auto-Boot: OFF",
+  "gui.create_electronic_revolution.button.rescan": "Rescan",
+
+  "gui.create_electronic_revolution.processor_rack.stats": "Rack Output: +%s Nodes | Full Draw: %s FE/t",
+
+  "gui.create_electronic_revolution.disk_writer.name_hint": "Program name...",
+  "gui.create_electronic_revolution.disk_writer.bootable_on": "Bootable: Yes",
+  "gui.create_electronic_revolution.disk_writer.bootable_off": "Bootable: No",
+  "gui.create_electronic_revolution.disk_writer.write": "Write"
 }

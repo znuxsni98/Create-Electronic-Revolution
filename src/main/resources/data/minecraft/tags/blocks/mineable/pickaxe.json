@@ -1,0 +1,10 @@
+{
+  "replace": false,
+  "values": [
+    "create_electronic_revolution:control_terminal",
+    "create_electronic_revolution:power_supply",
+    "create_electronic_revolution:processor_rack",
+    "create_electronic_revolution:storage_rack",
+    "create_electronic_revolution:disk_writer"
+  ]
+}

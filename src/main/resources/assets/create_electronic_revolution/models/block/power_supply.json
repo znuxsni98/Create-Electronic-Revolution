@@ -1,0 +1,9 @@
+{
+  "parent": "minecraft:block/orientable",
+  "textures": {
+    "top": "create_electronic_revolution:block/rack_top",
+    "bottom": "create_electronic_revolution:block/rack_top",
+    "side": "create_electronic_revolution:block/rack_side",
+    "front": "create_electronic_revolution:block/power_supply_front"
+  }
+}

@@ -1,3 +1,54 @@
 {
-  "itemGroup.create_electronic_revolution.main_tab": "机械动力：电子革命"
+  "itemGroup.create_electronic_revolution.main_tab": "机械动力：电子革新",
+
+  "item.create_electronic_revolution.amethyst_transistor": "紫水晶晶体管",
+  "item.create_electronic_revolution.program_disk": "程序磁盘",
+
+  "block.create_electronic_revolution.control_terminal": "控制终端",
+  "block.create_electronic_revolution.power_supply": "机柜供电器",
+  "block.create_electronic_revolution.processor_rack": "处理器架",
+  "block.create_electronic_revolution.storage_rack": "储存器架",
+  "block.create_electronic_revolution.disk_writer": "磁盘写入器",
+
+  "tooltip.create_electronic_revolution.amethyst_transistor.line1": "谐振时序元件：解锁时间/时序类节点",
+  "tooltip.create_electronic_revolution.amethyst_transistor.line2": "插入处理器架可缩短大型机求值周期（最高 20Hz）",
+  "tooltip.create_electronic_revolution.program_disk.empty": "空磁盘（未命名）",
+  "tooltip.create_electronic_revolution.program_disk.name": "程序: %s",
+  "tooltip.create_electronic_revolution.program_disk.bootable": "[大型机引导盘]",
+  "tooltip.create_electronic_revolution.program_disk.has_data": "已写入节点图数据",
+
+  "message.create_electronic_revolution.power_supply.status": "机柜供电器储电: %s / %s FE",
+  "message.create_electronic_revolution.storage_rack.status": "储存器架扩展: +%s 程序槽 | +%s 信道 | +%s 变量槽",
+
+  "gui.create_electronic_revolution.mode.mini": "运行模式: 迷你核心（独立终端）",
+  "gui.create_electronic_revolution.mode.mainframe": "运行模式: 大型机集群",
+  "gui.create_electronic_revolution.label.state": "当前状态",
+  "gui.create_electronic_revolution.state.offline": "离线",
+  "gui.create_electronic_revolution.state.booting": "引导自检中...",
+  "gui.create_electronic_revolution.state.running": "运行中",
+  "gui.create_electronic_revolution.state.fault_no_power": "故障：电力不足",
+  "gui.create_electronic_revolution.state.fault_no_cpu": "故障：缺少处理器电子管",
+
+  "gui.create_electronic_revolution.label.hardware": "机柜: 处理器×%s | 储存×%s | 供电×%s | 磁盘×%s",
+  "gui.create_electronic_revolution.label.tubes": "元件: 电子管×%s | 紫水晶晶体管×%s",
+  "gui.create_electronic_revolution.label.capacity": "配额: 节点 %s | 信道 %s | 程序 %s",
+  "gui.create_electronic_revolution.label.clock": "时钟: %s | 时序解锁: %s",
+  "gui.create_electronic_revolution.label.boot_disk_ready": "引导盘: 已就绪 (%s)",
+  "gui.create_electronic_revolution.label.boot_disk_none": "引导盘: 未插入（使用内置引导）",
+  "gui.create_electronic_revolution.label.energy": "集群电力: %s / %s FE（消耗 %s FE/t）",
+
+  "gui.create_electronic_revolution.yes": "是",
+  "gui.create_electronic_revolution.no": "否",
+  "gui.create_electronic_revolution.button.boot": "启动主机",
+  "gui.create_electronic_revolution.button.shutdown": "停止运行",
+  "gui.create_electronic_revolution.button.auto_boot_on": "断电自启: 开",
+  "gui.create_electronic_revolution.button.auto_boot_off": "断电自启: 关",
+  "gui.create_electronic_revolution.button.rescan": "重扫",
+
+  "gui.create_electronic_revolution.processor_rack.stats": "本架算力: +%s 节点 | 满载功耗: %s FE/t",
+
+  "gui.create_electronic_revolution.disk_writer.name_hint": "输入程序名称...",
+  "gui.create_electronic_revolution.disk_writer.bootable_on": "引导盘: 是",
+  "gui.create_electronic_revolution.disk_writer.bootable_off": "引导盘: 否",
+  "gui.create_electronic_revolution.disk_writer.write": "写入"
 }
