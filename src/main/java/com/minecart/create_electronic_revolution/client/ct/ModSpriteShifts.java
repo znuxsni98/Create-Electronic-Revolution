@@ -20,8 +20,8 @@ public final class ModSpriteShifts {
     private static CTSpriteShiftEntry omni(String name) {
         return CTSpriteShifter.getCT(
                 AllCTTypes.OMNIDIRECTIONAL,
-                new ResourceLocation(CreateElectronicRevolution.MOD_ID, "block/" + name),
-                new ResourceLocation(CreateElectronicRevolution.MOD_ID, "block/" + name + "_connected")
+                ResourceLocation.fromNamespaceAndPath(CreateElectronicRevolution.MOD_ID, "block/" + name),
+                ResourceLocation.fromNamespaceAndPath(CreateElectronicRevolution.MOD_ID, "block/" + name + "_connected")
         );
     }
 

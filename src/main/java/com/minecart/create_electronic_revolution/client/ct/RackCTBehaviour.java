@@ -26,9 +26,9 @@ public class RackCTBehaviour extends ConnectedTextureBehaviour.Base {
     private static final int MAX_WALK = 128;
 
     private static final ResourceLocation RACK_TOP_LOC =
-            new ResourceLocation(CreateElectronicRevolution.MOD_ID, "block/rack_top");
+            ResourceLocation.fromNamespaceAndPath(CreateElectronicRevolution.MOD_ID, "block/rack_top");
     private static final ResourceLocation RACK_SIDE_LOC =
-            new ResourceLocation(CreateElectronicRevolution.MOD_ID, "block/rack_side");
+            ResourceLocation.fromNamespaceAndPath(CreateElectronicRevolution.MOD_ID, "block/rack_side");
 
     @Nullable
     @Override

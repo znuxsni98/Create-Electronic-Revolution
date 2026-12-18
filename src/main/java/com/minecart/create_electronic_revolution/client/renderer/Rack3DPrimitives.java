@@ -15,7 +15,7 @@ import org.joml.Matrix4f;
 public final class Rack3DPrimitives {
 
     private static final ResourceLocation WHITE_TEX =
-            new ResourceLocation(CreateElectronicRevolution.MOD_ID, "textures/misc/white.png");
+            ResourceLocation.fromNamespaceAndPath(CreateElectronicRevolution.MOD_ID, "textures/misc/white.png");
 
     private Rack3DPrimitives() {
     }

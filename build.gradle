@@ -280,4 +280,6 @@ tasks.named('jar', Jar).configure {
 
 tasks.withType(JavaCompile).configureEach {
     options.encoding = 'UTF-8' // Use the UTF-8 charset for Java compilation
+    // 屏蔽 Forge 1.20.1 中 ResourceLocation(String, String) 等标记 forRemoval 的过时警告/报错
+    options.compilerArgs << '-Xlint:-removal'
 }

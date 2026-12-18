@@ -27,9 +27,9 @@ import net.minecraft.world.level.block.state.BlockState;
 public class ProcessorRackRenderer implements BlockEntityRenderer<ProcessorRackBlockEntity> {
 
     private static final ResourceLocation TEX_ELECTRON =
-            new ResourceLocation(CreateElectronicRevolution.MOD_ID, "textures/block/tube_electron_3d.png");
+            ResourceLocation.fromNamespaceAndPath(CreateElectronicRevolution.MOD_ID, "textures/block/tube_electron_3d.png");
     private static final ResourceLocation TEX_AMETHYST =
-            new ResourceLocation(CreateElectronicRevolution.MOD_ID, "textures/block/tube_amethyst_3d.png");
+            ResourceLocation.fromNamespaceAndPath(CreateElectronicRevolution.MOD_ID, "textures/block/tube_amethyst_3d.png");
 
     public ProcessorRackRenderer(BlockEntityRendererProvider.Context ctx) {
     }
