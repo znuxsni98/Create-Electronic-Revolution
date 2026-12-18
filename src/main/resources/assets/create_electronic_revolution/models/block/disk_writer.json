@@ -1,9 +1,69 @@
 {
-  "parent": "minecraft:block/orientable",
+  "parent": "minecraft:block/block",
   "textures": {
+    "particle": "create_electronic_revolution:block/rack_side",
     "top": "create_electronic_revolution:block/rack_top",
-    "bottom": "create_electronic_revolution:block/rack_top",
     "side": "create_electronic_revolution:block/rack_side",
+    "inner": "create_electronic_revolution:block/rack_inner",
     "front": "create_electronic_revolution:block/disk_writer_front"
-  }
+  },
+  "elements": [
+    {
+      "name": "body_back",
+      "from": [0, 0, 2],
+      "to": [16, 16, 16],
+      "faces": {
+        "north": {"uv": [0, 0, 16, 16], "texture": "#front"},
+        "south": {"uv": [0, 0, 16, 16], "texture": "#side", "cullface": "south"},
+        "east":  {"uv": [0, 0, 14, 16], "texture": "#side", "cullface": "east"},
+        "west":  {"uv": [2, 0, 16, 16], "texture": "#side", "cullface": "west"},
+        "up":    {"uv": [0, 2, 16, 16], "texture": "#top", "cullface": "up"},
+        "down":  {"uv": [0, 0, 16, 14], "texture": "#top", "cullface": "down"}
+      }
+    },
+    {
+      "name": "front_top_panel",
+      "from": [0, 10, 0],
+      "to": [16, 16, 2],
+      "faces": {
+        "north": {"uv": [0, 0, 16, 6], "texture": "#front", "cullface": "north"},
+        "east":  {"uv": [14, 0, 16, 6], "texture": "#side", "cullface": "east"},
+        "west":  {"uv": [0, 0, 2, 6], "texture": "#side", "cullface": "west"},
+        "up":    {"uv": [0, 0, 16, 2], "texture": "#top", "cullface": "up"},
+        "down":  {"uv": [0, 0, 16, 2], "texture": "#inner"}
+      }
+    },
+    {
+      "name": "front_bottom_panel",
+      "from": [0, 0, 0],
+      "to": [16, 7, 2],
+      "faces": {
+        "north": {"uv": [0, 9, 16, 16], "texture": "#front", "cullface": "north"},
+        "east":  {"uv": [14, 9, 16, 16], "texture": "#side", "cullface": "east"},
+        "west":  {"uv": [0, 9, 2, 16], "texture": "#side", "cullface": "west"},
+        "up":    {"uv": [0, 0, 16, 2], "texture": "#inner"},
+        "down":  {"uv": [0, 14, 16, 16], "texture": "#top", "cullface": "down"}
+      }
+    },
+    {
+      "name": "slot_left_pillar",
+      "from": [0, 7, 0],
+      "to": [3, 10, 2],
+      "faces": {
+        "north": {"uv": [13, 6, 16, 9], "texture": "#front", "cullface": "north"},
+        "east":  {"uv": [0, 6, 2, 9], "texture": "#inner"},
+        "west":  {"uv": [0, 6, 2, 9], "texture": "#side", "cullface": "west"}
+      }
+    },
+    {
+      "name": "slot_right_pillar",
+      "from": [13, 7, 0],
+      "to": [16, 10, 2],
+      "faces": {
+        "north": {"uv": [0, 6, 3, 9], "texture": "#front", "cullface": "north"},
+        "east":  {"uv": [14, 6, 16, 9], "texture": "#side", "cullface": "east"},
+        "west":  {"uv": [0, 6, 2, 9], "texture": "#inner"}
+      }
+    }
+  ]
 }

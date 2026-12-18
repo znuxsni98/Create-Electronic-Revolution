@@ -1,9 +1,6 @@
 {
-  "parent": "minecraft:block/orientable",
+  "parent": "create_electronic_revolution:block/processor_rack",
   "textures": {
-    "top": "create_electronic_revolution:block/rack_top",
-    "bottom": "create_electronic_revolution:block/rack_top",
-    "side": "create_electronic_revolution:block/rack_side",
     "front": "create_electronic_revolution:block/processor_rack_front_active"
   }
 }

@@ -5,6 +5,7 @@ import com.minecart.create_electronic_revolution.content.rack.DiskWriterBlockEnt
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.blockentity.BlockEntityRenderer;
@@ -16,7 +17,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.state.BlockState;
 
 /**
- * 磁盘写入器 3D 渲染器：当插入程序磁盘时，在正面驱动器口渲染平插微露的实体磁盘。
+ * 磁盘写入器 3D 渲染器：当插入程序磁盘时，在正面内凹驱动器口渲染平插微露的实体磁盘。
  */
 public class DiskWriterRenderer implements BlockEntityRenderer<DiskWriterBlockEntity> {
 
@@ -37,7 +38,15 @@ public class DiskWriterRenderer implements BlockEntityRenderer<DiskWriterBlockEn
         BlockState state = be.getBlockState();
         Direction facing = state.getValue(AbstractRackBlock.FACING);
         boolean active = state.getValue(AbstractRackBlock.ACTIVE);
-        int light = active ? LightTexture.FULL_BRIGHT : packedLight;
+
+        int light;
+        if (active) {
+            light = LightTexture.FULL_BRIGHT;
+        } else if (be.getLevel() != null) {
+            light = LevelRenderer.getLightColor(be.getLevel(), be.getBlockPos().relative(facing));
+        } else {
+            light = packedLight;
+        }
 
         poseStack.pushPose();
         poseStack.translate(0.5, 0.5, 0.5);
@@ -50,10 +59,10 @@ public class DiskWriterRenderer implements BlockEntityRenderer<DiskWriterBlockEn
         };
         poseStack.mulPose(Axis.YP.rotationDegrees(yRot));
 
-        // 平插在驱动器口，微露出一截方便玩家一眼看到有盘
-        poseStack.translate(0.0, 0.04, 0.52);
+        // 对齐 3D 内凹驱动器槽口（y=7..9 -> 中心 y=8/16 - 0.5 = 0.0），平插微露出
+        poseStack.translate(0.0, 0.03, 0.50);
         poseStack.mulPose(Axis.XP.rotationDegrees(90.0F));
-        poseStack.scale(0.42F, 0.42F, 0.42F);
+        poseStack.scale(0.45F, 0.45F, 0.45F);
         itemRenderer.renderStatic(disk, ItemDisplayContext.FIXED, light, packedOverlay,
                 poseStack, buffer, be.getLevel(), 0);
 
