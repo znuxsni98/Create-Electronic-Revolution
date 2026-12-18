@@ -174,6 +174,9 @@ public class ControlTerminalBlockEntity extends BlockEntity implements MenuProvi
         NodeGraph previous = this.nodeGraph;
         this.nodeGraph = newGraph.copy();
         this.evaluator.updateGraphIncremental(previous, this.nodeGraph);
+        if (this.computerState == ComputerState.RUNNING) {
+            onComputerCycle();
+        }
         setChanged();
         syncToClients();
     }

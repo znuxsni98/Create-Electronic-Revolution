@@ -99,5 +99,11 @@
   "gui.create_electronic_revolution.button.new_module": "+ 新建封装",
   "gui.create_electronic_revolution.button.edit_short": "改",
   "gui.create_electronic_revolution.toast.module_saved": "封装模块已保存至左侧【封装】栏",
-  "gui.create_electronic_revolution.toast.editing_module": "正在编辑封装内部结构（点击完成保存）"
+  "gui.create_electronic_revolution.toast.editing_module": "正在编辑封装内部结构（点击完成保存）",
+  "gui.create_electronic_revolution.node.var_get": "读取变量",
+  "gui.create_electronic_revolution.node.var_set": "写入变量",
+  "gui.create_electronic_revolution.button.mode_edit": "编辑",
+  "gui.create_electronic_revolution.button.mode_route": "布线",
+  "gui.create_electronic_revolution.toast.const_fused": "常数已融合进运算节点",
+  "gui.create_electronic_revolution.toast.route_hint": "布线模式：点线加折点，拖折点整理，右键删折点"
 }

@@ -21,6 +21,11 @@ public class GraphNode {
     public double paramB;
     /** 无线频段名、封装端口名或封装模块自定义名称。 */
     public String textParam = "";
+    /** 常数拖动融合到二元运算引脚 A/B（如 X+Y 融合为 X+3）。 */
+    public boolean inlineConstA = false;
+    public double inlineValA = 0.0;
+    public boolean inlineConstB = false;
+    public double inlineValB = 0.0;
 
     // ===== 封装模块（SUBGRAPH）专属数据 =====
     /** 关联的封装模块库唯一 ID（用于选择栏修改后同步刷新画布上的所有实例）。 */
@@ -58,6 +63,7 @@ public class GraphNode {
             case CLOCK -> paramA = 20.0;
             case SMOOTH -> paramA = 0.25;
             case CHANNEL_IN, CHANNEL_OUT -> textParam = "基地.警报";
+            case VAR_GET, VAR_SET -> textParam = "变量1";
             case SUB_INPUT -> textParam = "输入";
             case SUB_OUTPUT -> textParam = "输出";
             case SUBGRAPH -> {
@@ -113,15 +119,15 @@ public class GraphNode {
 
     public static int scopeWidth(int tier) {
         return switch (Math.max(0, Math.min(2, tier))) {
-            case 0 -> 280;
-            case 2 -> 640;
-            default -> 440;
+            case 0 -> 440;
+            case 2 -> 960;
+            default -> 680;
         };
     }
 
     public static int scopeHeight(int tier) {
         return switch (Math.max(0, Math.min(2, tier))) {
-            case 0 -> 190;
+            case 0 -> 210;
             case 2 -> 420;
             default -> 300;
         };
@@ -139,7 +145,44 @@ public class GraphNode {
         if (type == NodeType.SUBGRAPH) {
             return subInputNames.toArray(new String[0]);
         }
-        return type.getInputNames();
+        String[] base = type.getInputNames();
+        if (!inlineConstA && !inlineConstB) {
+            return base;
+        }
+        String[] copy = base.clone();
+        if (inlineConstA && copy.length > 0) {
+            copy[0] = "常:" + formatShort(inlineValA);
+        }
+        if (inlineConstB && copy.length > 1) {
+            copy[1] = "常:" + formatShort(inlineValB);
+        }
+        return copy;
+    }
+
+    public boolean hasFusedConstant() {
+        return inlineConstA || inlineConstB;
+    }
+
+    public String getFusedDisplayTitle() {
+        String a = inlineConstA ? formatShort(inlineValA) : "X";
+        String b = inlineConstB ? formatShort(inlineValB) : "Y";
+        return switch (type) {
+            case ADD -> a + " + " + b + " = Z";
+            case SUB -> a + " - " + b + " = Z";
+            case MUL -> a + " × " + b + " = Z";
+            case DIV -> a + " ÷ " + b + " = Z";
+            case MIN -> "min(" + a + "," + b + ")";
+            case MAX -> "max(" + a + "," + b + ")";
+            case COMPARE -> a + " " + getCompareSymbol() + " " + b;
+            default -> "";
+        };
+    }
+
+    private static String formatShort(double v) {
+        if (Math.abs(v - Math.rint(v)) < 1e-3) {
+            return Long.toString(Math.round(v));
+        }
+        return String.format("%.1f", v);
     }
 
     public String[] getOutputNames() {
@@ -186,6 +229,14 @@ public class GraphNode {
         tag.putDouble("ParamA", paramA);
         tag.putDouble("ParamB", paramB);
         tag.putString("TextParam", textParam == null ? "" : textParam);
+        if (inlineConstA) {
+            tag.putBoolean("InlineA", true);
+            tag.putDouble("InlineValA", inlineValA);
+        }
+        if (inlineConstB) {
+            tag.putBoolean("InlineB", true);
+            tag.putDouble("InlineValB", inlineValB);
+        }
         if (moduleId != null && !moduleId.isEmpty()) {
             tag.putString("ModuleId", moduleId);
         }
@@ -223,6 +274,10 @@ public class GraphNode {
         node.paramA = tag.getDouble("ParamA");
         node.paramB = tag.getDouble("ParamB");
         node.textParam = tag.getString("TextParam");
+        node.inlineConstA = tag.getBoolean("InlineA");
+        node.inlineValA = tag.getDouble("InlineValA");
+        node.inlineConstB = tag.getBoolean("InlineB");
+        node.inlineValB = tag.getDouble("InlineValB");
         node.moduleId = tag.getString("ModuleId");
 
         if (type == NodeType.SUBGRAPH && tag.contains("SubGraph", Tag.TAG_COMPOUND)) {

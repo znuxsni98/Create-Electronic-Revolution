@@ -1,12 +1,14 @@
 package com.minecart.create_electronic_revolution.content.graph;
 
 /**
- * 节点类型目录：覆盖基础、进阶、调试与封装子图节点（含封装专属输入/输出端口）。
+ * 节点类型目录：覆盖 I/O（含局部变量读写）、数学、逻辑、时序、调试与封装子图节点。
  */
 public enum NodeType {
 
-    // ===== 1. 输入 / 输出 (I/O) =====
+    // ===== 1. 输入 / 输出与变量 (I/O) =====
     CONSTANT("constant", Category.IO, false, new String[]{}, new String[]{"输出"}),
+    VAR_GET("var_get", Category.IO, false, new String[]{}, new String[]{"值"}),
+    VAR_SET("var_set", Category.IO, false, new String[]{"值"}, new String[]{"透传"}),
     REDSTONE_IN("redstone_in", Category.IO, false, new String[]{}, new String[]{"强度"}),
     REDSTONE_OUT("redstone_out", Category.IO, false, new String[]{"强度"}, new String[]{}),
     CHANNEL_IN("channel_in", Category.IO, false, new String[]{}, new String[]{"信号"}),
@@ -49,19 +51,21 @@ public enum NodeType {
     SUBGRAPH("subgraph", Category.MODULE, false, new String[]{}, new String[]{});
 
     public enum Category {
-        IO("io", 0xFF4A6B82),
-        MATH("math", 0xFF9E7B3B),
-        LOGIC("logic", 0xFF517552),
-        TIMING("timing", 0xFF795694),
-        DEBUG("debug", 0xFF6B5344),
-        MODULE("module", 0xFF8C5B38);
+        IO("io", 0xFF4A6B82, 0xFF3E8EE0),
+        MATH("math", 0xFF9E7B3B, 0xFF46B85E),
+        LOGIC("logic", 0xFF517552, 0xFFE6982E),
+        TIMING("timing", 0xFF795694, 0xFF9A5CE6),
+        DEBUG("debug", 0xFF6B5344, 0xFF52A6B8),
+        MODULE("module", 0xFF8C5B38, 0xFFE05A78);
 
         private final String id;
         private final int headerColor;
+        private final int scratchColor;
 
-        Category(String id, int headerColor) {
+        Category(String id, int headerColor, int scratchColor) {
             this.id = id;
             this.headerColor = headerColor;
+            this.scratchColor = scratchColor;
         }
 
         public String getId() {
@@ -70,6 +74,10 @@ public enum NodeType {
 
         public int getHeaderColor() {
             return headerColor;
+        }
+
+        public int getScratchColor() {
+            return scratchColor;
         }
 
         public String getTranslationKey() {
@@ -101,6 +109,13 @@ public enum NodeType {
 
     public boolean requiresTiming() {
         return requiresTiming;
+    }
+
+    public boolean supportsConstantFusion() {
+        return switch (this) {
+            case ADD, SUB, MUL, DIV, MIN, MAX, COMPARE -> true;
+            default -> false;
+        };
     }
 
     public String[] getInputNames() {

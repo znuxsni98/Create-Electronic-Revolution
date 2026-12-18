@@ -39,6 +39,8 @@ public class GraphEvaluator {
     private int lastIncomingRedstone = Integer.MIN_VALUE;
     private boolean lastTimingUnlocked = false;
     private final Map<Integer, Double> lastChannelReads = new HashMap<>();
+    private final Map<String, Double> variables = new HashMap<>();
+    private final Map<Integer, Double> lastVarReads = new HashMap<>();
     private final Map<Long, Double> lastInjectedInputs = new HashMap<>();
     private Map<Long, Double> currentInjectedInputs = Collections.emptyMap();
 
@@ -122,6 +124,10 @@ public class GraphEvaluator {
         if (Math.abs(a.paramA - b.paramA) > EPS || Math.abs(a.paramB - b.paramB) > EPS) {
             return true;
         }
+        if (a.inlineConstA != b.inlineConstA || Math.abs(a.inlineValA - b.inlineValA) > EPS
+                || a.inlineConstB != b.inlineConstB || Math.abs(a.inlineValB - b.inlineValB) > EPS) {
+            return true;
+        }
         if (!Objects.equals(a.textParam, b.textParam)) {
             return true;
         }
@@ -156,6 +162,7 @@ public class GraphEvaluator {
         lastRedstoneByNode.keySet().retainAll(liveIds);
         subEvaluators.keySet().retainAll(liveIds);
         lastChannelReads.keySet().retainAll(liveIds);
+        lastVarReads.keySet().retainAll(liveIds);
         delayBuffers.keySet().retainAll(liveIds);
         latchStates.keySet().retainAll(liveIds);
         hystStates.keySet().retainAll(liveIds);
@@ -195,6 +202,8 @@ public class GraphEvaluator {
         subEvaluators.clear();
         pendingDirtyNodes.clear();
         lastChannelReads.clear();
+        lastVarReads.clear();
+        variables.clear();
         lastInjectedInputs.clear();
         delayBuffers.clear();
         latchStates.clear();
@@ -273,8 +282,23 @@ public class GraphEvaluator {
                     }
                 }
             }
-            // 检查红石/频段/时序节点是否需要本刻求值
+            // 检查常数/变量/红石/频段/时序节点是否需要本刻求值
             switch (node.type) {
+                case CONSTANT -> {
+                    Double prevOut = lastOutputs.get(node.id);
+                    if (prevOut == null || Math.abs(prevOut - node.paramA) > EPS) {
+                        dirty.add(node.id);
+                    }
+                }
+                case VAR_GET -> {
+                    String vk = normalizeVarName(node.textParam);
+                    double cur = variables.getOrDefault(vk, 0.0);
+                    Double prev = lastVarReads.get(node.id);
+                    if (prev == null || Math.abs(cur - prev) > EPS) {
+                        lastVarReads.put(node.id, cur);
+                        dirty.add(node.id);
+                    }
+                }
                 case REDSTONE_IN -> {
                     if (redstoneChanged) {
                         dirty.add(node.id);
@@ -294,8 +318,19 @@ public class GraphEvaluator {
             }
         }
 
-        // 若本刻存在拓扑标脏的节点，先用当前上游已缓存输出刷新其输入数组（防止新连线拿到旧值 0）
+        // 若本刻存在拓扑标脏的节点，先清零其非注入输入并用当前上游已缓存输出刷新（防止断线残留或新连线拿到旧值 0）
         if (!dirty.isEmpty() && !fullPass) {
+            for (GraphNode node : compiledOrder) {
+                if (dirty.contains(node.id)) {
+                    double[] targetIn = nodeInputs.get(node.id);
+                    if (targetIn != null) {
+                        for (int i = 0; i < targetIn.length; i++) {
+                            long key = (((long) node.id) << 32) | (i & 0xFFFFFFFFL);
+                            targetIn[i] = injectedInputs.getOrDefault(key, 0.0);
+                        }
+                    }
+                }
+            }
             for (GraphNode node : compiledOrder) {
                 List<GraphWire> outgoing = wiresBySource.get(node.id);
                 if (outgoing == null) {
@@ -356,6 +391,12 @@ public class GraphEvaluator {
                 if (node.type.requiresTiming() && !timingUnlocked) {
                     out = 0.0;
                 } else {
+                    if (node.inlineConstA && in.length > 0) {
+                        in[0] = node.inlineValA;
+                    }
+                    if (node.inlineConstB && in.length > 1) {
+                        in[1] = node.inlineValB;
+                    }
                     out = computeNode(level, node, in, incomingRedstone);
                 }
                 if (!Double.isFinite(out)) {
@@ -410,6 +451,11 @@ public class GraphEvaluator {
     private double computeNode(Level level, GraphNode node, double[] in, int incomingRedstone) {
         return switch (node.type) {
             case CONSTANT -> node.paramA;
+            case VAR_GET -> variables.getOrDefault(normalizeVarName(node.textParam), 0.0);
+            case VAR_SET -> {
+                variables.put(normalizeVarName(node.textParam), in[0]);
+                yield in[0];
+            }
             case REDSTONE_IN -> incomingRedstone;
             case REDSTONE_OUT -> in[0];
             case CHANNEL_IN -> lastChannelReads.getOrDefault(node.id, SimpleChannelBus.read(level, node.textParam));
@@ -535,6 +581,10 @@ public class GraphEvaluator {
             case SUB_OUTPUT -> in[0];
             case SUBGRAPH -> 0.0;
         };
+    }
+
+    private static String normalizeVarName(String name) {
+        return (name == null || name.isBlank()) ? "变量1" : name.trim();
     }
 
     private static boolean isTruthy(double v) {

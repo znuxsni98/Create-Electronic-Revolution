@@ -21,6 +21,9 @@ public class Config {
 
     public static final ForgeConfigSpec.BooleanValue DEBUG_LOGGING;
     public static final ForgeConfigSpec.BooleanValue EDITOR_LEFT_DRAG_PANS;
+    public static final ForgeConfigSpec.BooleanValue EDITOR_SCRATCH_STYLE;
+    public static final ForgeConfigSpec.BooleanValue EDITOR_AUTO_FUSE_CONSTANT;
+    public static final ForgeConfigSpec.BooleanValue EDITOR_OVERLAP_WIRE_COLOR;
 
     // ==================== 机器参数 ====================
 
@@ -62,6 +65,15 @@ public class Config {
         EDITOR_LEFT_DRAG_PANS = BUILDER
                 .comment("控制终端节点图操作方式：true = 左键拖拽平移、右键框选/选择（默认）；false = 左键框选/选择、右键平移")
                 .define("leftDragPansRightSelects", true);
+        EDITOR_SCRATCH_STYLE = BUILDER
+                .comment("节点图外观风格：false = 机械动力蓝图风格（默认）；true = Scratch 直白积木风格")
+                .define("scratchBlockStyle", false);
+        EDITOR_AUTO_FUSE_CONSTANT = BUILDER
+                .comment("将常数节点拖拽到二元运算节点上时是否自动融合（如 X+Y 变为 X+3）")
+                .define("autoFuseConstant", true);
+        EDITOR_OVERLAP_WIRE_COLOR = BUILDER
+                .comment("多条连线发生重叠时是否自动为重叠线切换区分颜色")
+                .define("overlapWireAutoColor", true);
         BUILDER.pop();
 
         BUILDER.push("machines");
