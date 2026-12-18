@@ -56,7 +56,7 @@ public class DiskWriterRenderer implements BlockEntityRenderer<DiskWriterBlockEn
 
         // 1. 3D 磁盘本体（微露于驱动器槽口外）
         Rack3DPrimitives.drawBox(solid, poseStack,
-                -0.28F, 0.00F, 0.38F,
+                -0.28F, 0.00F, 0.22F,
                 0.28F, 0.075F, 0.58F,
                 0.24F, 0.27F, 0.32F, 1.0F, ambientLight, packedOverlay);
 

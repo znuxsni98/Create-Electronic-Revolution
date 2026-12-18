@@ -171,8 +171,9 @@ public class ControlTerminalBlockEntity extends BlockEntity implements MenuProvi
         if (newGraph.getNodeCount() > Math.max(1, snapshot.maxNodes)) {
             return;
         }
+        NodeGraph previous = this.nodeGraph;
         this.nodeGraph = newGraph.copy();
-        this.evaluator.recompile(this.nodeGraph);
+        this.evaluator.updateGraphIncremental(previous, this.nodeGraph);
         setChanged();
         syncToClients();
     }

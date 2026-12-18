@@ -49,8 +49,8 @@ public class ProcessorRackRenderer implements BlockEntityRenderer<ProcessorRackB
 
         // 3×2 隔舱底座位置（每根电子管立在隔舱底板上）
         float[] colX = {-0.265F, 0.0F, 0.265F};
-        float[] rowBaseY = {0.032F, -0.405F};
-        float centerZ = 0.365F; // 处于内凹舱 z=0.25..0.50 中央
+        float[] rowBaseY = {0.082F, -0.356F};
+        float centerZ = 0.33F; // 对齐深化后的 z=1.2..4.2 电子管底座槽位
 
         VertexConsumer solid = Rack3DPrimitives.solidConsumer(buffer);
         VertexConsumer glass = Rack3DPrimitives.translucentConsumer(buffer);
@@ -66,40 +66,40 @@ public class ProcessorRackRenderer implements BlockEntityRenderer<ProcessorRackB
             float cx = colX[col];
             float by = rowBaseY[row];
 
-            // 1. 铁质底座（3.2×1.3×3.2 px）
+            // 1. 铁质卡座（插在机柜底座槽位上方，总高 0.315F 严格贴合隔板净空）
             Rack3DPrimitives.drawBox(solid, poseStack,
-                    cx - 0.10F, by, centerZ - 0.10F,
-                    cx + 0.10F, by + 0.08F, centerZ + 0.10F,
+                    cx - 0.088F, by, centerZ - 0.088F,
+                    cx + 0.088F, by + 0.045F, centerZ + 0.088F,
                     0.26F, 0.28F, 0.32F, 1.0F, ambientLight, packedOverlay);
 
-            // 2. 黄铜卡环（3.4×0.6×3.4 px）
+            // 2. 黄铜卡环
             Rack3DPrimitives.drawBox(solid, poseStack,
-                    cx - 0.106F, by + 0.08F, centerZ - 0.106F,
-                    cx + 0.106F, by + 0.115F, centerZ + 0.106F,
+                    cx - 0.096F, by + 0.045F, centerZ - 0.096F,
+                    cx + 0.096F, by + 0.075F, centerZ + 0.096F,
                     0.78F, 0.62F, 0.30F, 1.0F, ambientLight, packedOverlay);
 
-            // 3. 内部发光灯丝芯（1.2×3.6×1.2 px）
+            // 3. 内部发光灯丝芯
             float fr = isAmethyst ? (active ? 0.90F : 0.52F) : (active ? 1.00F : 0.62F);
             float fg = isAmethyst ? (active ? 0.45F : 0.24F) : (active ? 0.42F : 0.18F);
             float fb = isAmethyst ? (active ? 1.00F : 0.72F) : (active ? 0.56F : 0.28F);
             Rack3DPrimitives.drawBox(solid, poseStack,
-                    cx - 0.036F, by + 0.115F, centerZ - 0.036F,
-                    cx + 0.036F, by + 0.33F, centerZ + 0.036F,
+                    cx - 0.034F, by + 0.075F, centerZ - 0.034F,
+                    cx + 0.034F, by + 0.265F, centerZ + 0.034F,
                     fr, fg, fb, 1.0F, bulbLight, packedOverlay);
 
-            // 4. 半透明玫瑰石英 / 紫水晶 3D 玻璃管罩（3.0×4.3×3.0 px，参考电子管阵列.bbmodel 比例）
+            // 4. 半透明玫瑰石英 / 紫水晶 3D 玻璃管罩
             float gr = isAmethyst ? 0.68F : 0.92F;
             float gg = isAmethyst ? 0.32F : 0.26F;
             float gb = isAmethyst ? 0.95F : 0.46F;
             Rack3DPrimitives.drawBox(glass, poseStack,
-                    cx - 0.092F, by + 0.115F, centerZ - 0.092F,
-                    cx + 0.092F, by + 0.365F, centerZ + 0.092F,
+                    cx - 0.086F, by + 0.075F, centerZ - 0.086F,
+                    cx + 0.086F, by + 0.292F, centerZ + 0.086F,
                     gr, gg, gb, active ? 0.72F : 0.58F, bulbLight, packedOverlay);
 
-            // 5. 顶部金属封口帽（1.4×0.4×1.4 px）
+            // 5. 顶部金属封口帽
             Rack3DPrimitives.drawBox(solid, poseStack,
-                    cx - 0.045F, by + 0.365F, centerZ - 0.045F,
-                    cx + 0.045F, by + 0.39F, centerZ + 0.045F,
+                    cx - 0.042F, by + 0.292F, centerZ - 0.042F,
+                    cx + 0.042F, by + 0.314F, centerZ + 0.042F,
                     0.76F, 0.60F, 0.32F, 1.0F, ambientLight, packedOverlay);
         }
 

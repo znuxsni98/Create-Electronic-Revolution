@@ -33,14 +33,16 @@ public class RackCTBehaviour extends ConnectedTextureBehaviour.Base {
     @Nullable
     @Override
     public CTSpriteShiftEntry getShift(BlockState state, Direction direction, @Nullable TextureAtlasSprite sprite) {
-        if (sprite == null) {
+        if (direction == Direction.UP || direction == Direction.DOWN) {
+            if (sprite == null || RACK_TOP_LOC.equals(sprite.contents().name())) {
+                return ModSpriteShifts.RACK_TOP;
+            }
             return null;
         }
-        ResourceLocation name = sprite.contents().name();
-        if (RACK_TOP_LOC.equals(name)) {
-            return ModSpriteShifts.RACK_TOP;
+        if (state.getBlock() instanceof AbstractRackBlock && direction == state.getValue(AbstractRackBlock.FACING)) {
+            return null;
         }
-        if (RACK_SIDE_LOC.equals(name)) {
+        if (sprite == null || RACK_SIDE_LOC.equals(sprite.contents().name())) {
             return ModSpriteShifts.RACK_SIDE;
         }
         return null;

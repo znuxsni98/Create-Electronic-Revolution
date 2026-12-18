@@ -12,7 +12,6 @@ import com.minecart.create_electronic_revolution.network.ModMessages;
 import com.minecart.create_electronic_revolution.network.packet.SaveGraphPacket;
 import com.minecart.create_electronic_revolution.network.packet.TerminalActionPacket;
 import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.components.events.GuiEventListener;
 import net.minecraft.client.gui.screens.Screen;
@@ -93,17 +92,19 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
     // 文本编辑（频段名 / 封装模块名）
     private GraphNode editingTextNode = null;
     private EditBox textEditBox;
-    private Button textApplyBtn;
+    private CreateStyleButton textApplyBtn;
 
-    private Button powerButton;
-    private Button autoBootButton;
-    private Button burnDiskButton;
-    private Button loadDiskButton;
-    private Button packButton;
-    private Button resetViewButton;
+    private CreateStyleButton powerButton;
+    private CreateStyleButton autoBootButton;
+    private CreateStyleButton burnDiskButton;
+    private CreateStyleButton loadDiskButton;
+    private CreateStyleButton packButton;
+    private CreateStyleButton resetViewButton;
 
-    private final List<Button> paletteButtons = new ArrayList<>();
-    private final List<Button> categoryButtons = new ArrayList<>();
+    private final List<CreateStyleButton> paletteButtons = new ArrayList<>();
+    private final List<CreateStyleButton> categoryButtons = new ArrayList<>();
+    private double paletteScroll = 0.0;
+    private int paletteContentHeight = 0;
     private String statusToast = "";
     private int statusToastTicks = 0;
 
@@ -128,60 +129,66 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
         int rx = x + imageWidth - 6;
 
         rx -= 20;
-        this.resetViewButton = addRenderableWidget(Button.builder(
-                        Component.literal("⌂"),
-                        b -> {
-                            panX = 24.0;
-                            panY = 24.0;
-                            zoom = 1.0F;
-                        })
-                .bounds(rx, btnY, 18, 18).build());
+        this.resetViewButton = addRenderableWidget(new CreateStyleButton(
+                rx, btnY, 18, 18,
+                Component.literal("⌂"),
+                b -> {
+                    panX = 24.0;
+                    panY = 24.0;
+                    zoom = 1.0F;
+                },
+                CreateStyleButton.Style.WOOD));
 
         rx -= 38;
-        this.packButton = addRenderableWidget(Button.builder(
-                        Component.translatable("gui.create_electronic_revolution.button.pack"),
-                        b -> handlePackOrUnpack())
-                .bounds(rx, btnY, 36, 18).build());
+        this.packButton = addRenderableWidget(new CreateStyleButton(
+                rx, btnY, 36, 18,
+                Component.translatable("gui.create_electronic_revolution.button.pack"),
+                b -> handlePackOrUnpack(),
+                CreateStyleButton.Style.WOOD));
 
         rx -= 36;
-        this.loadDiskButton = addRenderableWidget(Button.builder(
-                        Component.translatable("gui.create_electronic_revolution.button.load_disk"),
-                        b -> {
-                            ModMessages.sendToServer(new TerminalActionPacket(menu.getBlockPos(), TerminalActionPacket.Action.LOAD_FROM_DISK));
-                            showToast(Component.translatable("gui.create_electronic_revolution.toast.loading_disk").getString());
-                        })
-                .bounds(rx, btnY, 34, 18).build());
+        this.loadDiskButton = addRenderableWidget(new CreateStyleButton(
+                rx, btnY, 34, 18,
+                Component.translatable("gui.create_electronic_revolution.button.load_disk"),
+                b -> {
+                    ModMessages.sendToServer(new TerminalActionPacket(menu.getBlockPos(), TerminalActionPacket.Action.LOAD_FROM_DISK));
+                    showToast(Component.translatable("gui.create_electronic_revolution.toast.loading_disk").getString());
+                },
+                CreateStyleButton.Style.WOOD));
 
         rx -= 36;
-        this.burnDiskButton = addRenderableWidget(Button.builder(
-                        Component.translatable("gui.create_electronic_revolution.button.burn_disk"),
-                        b -> {
-                            syncGraphToServer();
-                            ModMessages.sendToServer(new TerminalActionPacket(menu.getBlockPos(), TerminalActionPacket.Action.BURN_TO_DISK));
-                            showToast(Component.translatable("gui.create_electronic_revolution.toast.burning_disk").getString());
-                        })
-                .bounds(rx, btnY, 34, 18).build());
+        this.burnDiskButton = addRenderableWidget(new CreateStyleButton(
+                rx, btnY, 34, 18,
+                Component.translatable("gui.create_electronic_revolution.button.burn_disk"),
+                b -> {
+                    syncGraphToServer();
+                    ModMessages.sendToServer(new TerminalActionPacket(menu.getBlockPos(), TerminalActionPacket.Action.BURN_TO_DISK));
+                    showToast(Component.translatable("gui.create_electronic_revolution.toast.burning_disk").getString());
+                },
+                CreateStyleButton.Style.WOOD));
 
         rx -= 50;
-        this.autoBootButton = addRenderableWidget(Button.builder(
-                        Component.translatable("gui.create_electronic_revolution.button.auto_boot_short_off"),
-                        b -> ModMessages.sendToServer(new TerminalActionPacket(menu.getBlockPos(), TerminalActionPacket.Action.TOGGLE_AUTO_BOOT)))
-                .bounds(rx, btnY, 48, 18).build());
+        this.autoBootButton = addRenderableWidget(new CreateStyleButton(
+                rx, btnY, 48, 18,
+                Component.translatable("gui.create_electronic_revolution.button.auto_boot_short_off"),
+                b -> ModMessages.sendToServer(new TerminalActionPacket(menu.getBlockPos(), TerminalActionPacket.Action.TOGGLE_AUTO_BOOT)),
+                CreateStyleButton.Style.WOOD));
 
         rx -= 38;
-        this.powerButton = addRenderableWidget(Button.builder(
-                        Component.translatable("gui.create_electronic_revolution.button.boot_short"),
-                        b -> {
-                            syncGraphToServer();
-                            ControlTerminalBlockEntity terminal = menu.getBlockEntity();
-                            boolean active = terminal != null && terminal.getComputerState().isActive();
-                            ModMessages.sendToServer(new TerminalActionPacket(
-                                    menu.getBlockPos(),
-                                    active ? TerminalActionPacket.Action.SHUTDOWN : TerminalActionPacket.Action.BOOT));
-                        })
-                .bounds(rx, btnY, 36, 18).build());
+        this.powerButton = addRenderableWidget(new CreateStyleButton(
+                rx, btnY, 36, 18,
+                Component.translatable("gui.create_electronic_revolution.button.boot_short"),
+                b -> {
+                    syncGraphToServer();
+                    ControlTerminalBlockEntity terminal = menu.getBlockEntity();
+                    boolean active = terminal != null && terminal.getComputerState().isActive();
+                    ModMessages.sendToServer(new TerminalActionPacket(
+                            menu.getBlockPos(),
+                            active ? TerminalActionPacket.Action.SHUTDOWN : TerminalActionPacket.Action.BOOT));
+                },
+                CreateStyleButton.Style.BRASS));
 
-        // 左侧 5 大分类按钮
+        // 左侧 5 大分类按钮（机械动力木质标签 + 选中黄铜高亮）
         categoryButtons.clear();
         NodeType.Category[] cats = NodeType.Category.values();
         int catY = y + TOP_BAR_H + 6;
@@ -189,13 +196,17 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
             NodeType.Category cat = cats[i];
             int cx = x + 5 + (i % 2) * 53;
             int cy = catY + (i / 2) * 17;
-            Button cb = addRenderableWidget(Button.builder(
-                            Component.translatable(cat.getTranslationKey()),
-                            b -> {
-                                selectedCategory = cat;
-                                rebuildPaletteButtons();
-                            })
-                    .bounds(cx, cy, 51, 15).build());
+            CreateStyleButton cb = addRenderableWidget(new CreateStyleButton(
+                    cx, cy, 51, 15,
+                    Component.translatable(cat.getTranslationKey()),
+                    b -> {
+                        selectedCategory = cat;
+                        paletteScroll = 0.0;
+                        updateCategorySelection();
+                        rebuildPaletteButtons();
+                    },
+                    CreateStyleButton.Style.WOOD));
+            cb.setSelected(cat == selectedCategory);
             categoryButtons.add(cb);
         }
 
@@ -207,19 +218,62 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
         this.textEditBox.setVisible(false);
         this.addRenderableWidget(this.textEditBox);
 
-        this.textApplyBtn = addRenderableWidget(Button.builder(
-                        Component.translatable("gui.create_electronic_revolution.button.apply"),
-                        b -> commitTextEdit())
-                .bounds(x + PALETTE_W + 170, editY - 1, 40, 18).build());
+        this.textApplyBtn = addRenderableWidget(new CreateStyleButton(
+                x + PALETTE_W + 170, editY - 1, 40, 18,
+                Component.translatable("gui.create_electronic_revolution.button.apply"),
+                b -> commitTextEdit(),
+                CreateStyleButton.Style.BRASS));
         this.textApplyBtn.visible = false;
 
         rebuildPaletteButtons();
     }
 
-    private void rebuildPaletteButtons() {
-        for (Button btn : paletteButtons) {
-            this.removeWidget(btn);
+    private void updateCategorySelection() {
+        NodeType.Category[] cats = NodeType.Category.values();
+        for (int i = 0; i < categoryButtons.size() && i < cats.length; i++) {
+            categoryButtons.get(i).setSelected(cats[i] == selectedCategory);
         }
+    }
+
+    private int paletteListLeft() {
+        return this.leftPos + 4;
+    }
+
+    private int paletteListRight() {
+        return this.leftPos + PALETTE_W - 3;
+    }
+
+    private int paletteDividerY() {
+        return this.topPos + TOP_BAR_H + 59;
+    }
+
+    private int paletteListTop() {
+        return this.topPos + TOP_BAR_H + 65;
+    }
+
+    private int paletteListBottom() {
+        return this.topPos + this.imageHeight - 6;
+    }
+
+    private boolean insidePaletteList(double mx, double my) {
+        return mx >= paletteListLeft() && mx <= paletteListRight()
+                && my >= paletteListTop() && my <= paletteListBottom();
+    }
+
+    private double maxPaletteScroll() {
+        int viewH = Math.max(1, paletteListBottom() - paletteListTop());
+        return Math.max(0.0, paletteContentHeight - viewH);
+    }
+
+    private void updatePaletteButtonPositions() {
+        int startY = paletteListTop() + 2 - (int) Math.round(paletteScroll);
+        int step = 21;
+        for (int i = 0; i < paletteButtons.size(); i++) {
+            paletteButtons.get(i).setY(startY + i * step);
+        }
+    }
+
+    private void rebuildPaletteButtons() {
         paletteButtons.clear();
 
         List<NodeType> matching = new ArrayList<>();
@@ -232,22 +286,23 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
             }
         }
 
-        int startY = this.topPos + TOP_BAR_H + 62;
-        int btnH = matching.size() > 7 ? 17 : 19;
-        int step = matching.size() > 7 ? 19 : 21;
+        int btnH = 19;
+        int step = 21;
+        int btnW = PALETTE_W - 15; // 右侧留 4px 给滚动条
+        paletteContentHeight = matching.isEmpty() ? 0 : (matching.size() * step + 2);
+        paletteScroll = Math.max(0.0, Math.min(paletteScroll, maxPaletteScroll()));
 
         for (int idx = 0; idx < matching.size(); idx++) {
             NodeType type = matching.get(idx);
-            int by = startY + idx * step;
-            if (by + btnH > this.topPos + imageHeight - 6) {
-                break;
-            }
-            Button nb = addRenderableWidget(Button.builder(
-                            Component.translatable(type.getTranslationKey()),
-                            b -> addNodeToCanvas(type))
-                    .bounds(this.leftPos + 5, by, PALETTE_W - 10, btnH).build());
+            CreateStyleButton nb = new CreateStyleButton(
+                    this.leftPos + 5, paletteListTop() + 2 + idx * step, btnW, btnH,
+                    Component.translatable(type.getTranslationKey()),
+                    b -> addNodeToCanvas(type),
+                    CreateStyleButton.Style.PALETTE_ITEM)
+                    .withAccent(type.getCategory().getHeaderColor());
             paletteButtons.add(nb);
         }
+        updatePaletteButtonPositions();
     }
 
     private void handlePackOrUnpack() {
@@ -348,9 +403,11 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
         powerButton.setMessage(Component.translatable(active
                 ? "gui.create_electronic_revolution.button.shutdown_short"
                 : "gui.create_electronic_revolution.button.boot_short"));
+        powerButton.setStyle(active ? CreateStyleButton.Style.WOOD : CreateStyleButton.Style.BRASS);
         autoBootButton.setMessage(Component.translatable(be.isAutoBoot()
                 ? "gui.create_electronic_revolution.button.auto_boot_short_on"
                 : "gui.create_electronic_revolution.button.auto_boot_short_off"));
+        autoBootButton.setSelected(be.isAutoBoot());
 
         // 根据当前选区动态切换“封装 / 解封”按钮文字
         boolean canUnpack = false;
@@ -442,6 +499,15 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
 
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double delta) {
+        if (insidePaletteList(mouseX, mouseY)) {
+            double maxScroll = maxPaletteScroll();
+            if (maxScroll > 0.0) {
+                paletteScroll = Math.max(0.0, Math.min(maxScroll, paletteScroll - delta * 18.0));
+                updatePaletteButtonPositions();
+                return true;
+            }
+            return true;
+        }
         if (insideCanvas(mouseX, mouseY)) {
             double wxBefore = screenToWorldX(mouseX);
             double wyBefore = screenToWorldY(mouseY);
@@ -457,6 +523,14 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
 
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
+        if (insidePaletteList(mouseX, mouseY)) {
+            for (CreateStyleButton pb : paletteButtons) {
+                if (pb.mouseClicked(mouseX, mouseY, button)) {
+                    return true;
+                }
+            }
+            return true;
+        }
         for (GuiEventListener child : this.children()) {
             if (child.mouseClicked(mouseX, mouseY, button)) {
                 this.setFocused(child);
@@ -803,9 +877,41 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
         gui.fill(x, y + 2, x + 2, y + 4, COL_BRASS_ACCENT);
         gui.fill(x + imageWidth - 2, y + 2, x + imageWidth, y + 4, COL_BRASS_ACCENT);
 
-        // 3. 左侧元件栏内嵌木槽
+        // 3. 左侧元件栏内嵌木槽（上部为分类区，中部为黄铜分隔线，下部为可滚轮滚动的节点区）
         gui.fill(x + 2, y + TOP_BAR_H + 2, x + PALETTE_W - 1, y + imageHeight - 3, COL_WOOD_OUTER);
         gui.fill(x + 3, y + TOP_BAR_H + 3, x + PALETTE_W - 2, y + imageHeight - 4, COL_WOOD_WELL);
+
+        // 分类与节点模块之间的机械动力黄铜分隔线
+        int divY = paletteDividerY();
+        gui.fill(x + 4, divY, x + PALETTE_W - 3, divY + 1, COL_WOOD_OUTER);
+        gui.fill(x + 6, divY + 1, x + PALETTE_W - 5, divY + 2, COL_BRASS_ACCENT);
+        gui.fill(x + 4, divY + 2, x + PALETTE_W - 3, divY + 3, COL_WOOD_LIGHT);
+
+        // 可滚轮滚动的元件按钮区（裁剪在分隔线以下）
+        int plLeft = paletteListLeft();
+        int plTop = paletteListTop();
+        int plRight = paletteListRight();
+        int plBottom = paletteListBottom();
+        gui.fill(plLeft, plTop, plRight, plBottom, 0xFF3A271D);
+        gui.enableScissor(plLeft, plTop, plRight, plBottom);
+        boolean mouseInPalette = insidePaletteList(mouseX, mouseY);
+        for (CreateStyleButton pb : paletteButtons) {
+            pb.render(gui, mouseInPalette ? mouseX : -9999, mouseInPalette ? mouseY : -9999, partialTick);
+        }
+        gui.disableScissor();
+
+        // 左侧元件栏滚动条（当节点数超出可视高度时显示黄铜滑块）
+        double maxScroll = maxPaletteScroll();
+        int trackX = plRight - 4;
+        gui.fill(trackX, plTop + 2, trackX + 3, plBottom - 2, 0xFF281A12);
+        if (maxScroll > 0.0) {
+            int trackH = Math.max(8, (plBottom - 2) - (plTop + 2));
+            int viewH = Math.max(1, plBottom - plTop);
+            int thumbH = Math.max(14, (int) Math.round(trackH * (viewH / (double) Math.max(viewH, paletteContentHeight))));
+            int thumbY = plTop + 2 + (int) Math.round((trackH - thumbH) * (paletteScroll / maxScroll));
+            gui.fill(trackX, thumbY, trackX + 3, thumbY + thumbH, COL_BRASS_ACCENT);
+            gui.fill(trackX, thumbY, trackX + 2, thumbY + 1, 0xFFF2D272);
+        }
 
         // 4. 右侧工程点阵工作区（参考能工智人深灰点阵画布）
         int cl = canvasLeft();
