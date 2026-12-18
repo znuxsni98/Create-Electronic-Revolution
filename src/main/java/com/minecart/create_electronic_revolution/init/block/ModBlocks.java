@@ -21,7 +21,7 @@ import net.minecraftforge.registries.RegistryObject;
 import java.util.function.Supplier;
 
 /**
- * 方块注册中心。
+ * 方块注册中心。所有机柜均为立体内凹/凸出 3D 模型，统一启用 noOcclusion 避免暗面。
  */
 public class ModBlocks {
 
@@ -30,36 +30,33 @@ public class ModBlocks {
 
     public static final RegistryObject<Block> CONTROL_TERMINAL = registryBlock(
             "control_terminal",
-            () -> new ControlTerminalBlock(rackProperties(7, false)));
+            () -> new ControlTerminalBlock(rackProperties(7)));
 
     public static final RegistryObject<Block> POWER_SUPPLY = registryBlock(
             "power_supply",
-            () -> new PowerSupplyBlock(rackProperties(6, false)));
+            () -> new PowerSupplyBlock(rackProperties(6)));
 
     public static final RegistryObject<Block> PROCESSOR_RACK = registryBlock(
             "processor_rack",
-            () -> new ProcessorRackBlock(rackProperties(8, true)));
+            () -> new ProcessorRackBlock(rackProperties(8)));
 
     public static final RegistryObject<Block> STORAGE_RACK = registryBlock(
             "storage_rack",
-            () -> new StorageRackBlock(rackProperties(4, false)));
+            () -> new StorageRackBlock(rackProperties(4)));
 
     public static final RegistryObject<Block> DISK_WRITER = registryBlock(
             "disk_writer",
-            () -> new DiskWriterBlock(rackProperties(5, true)));
+            () -> new DiskWriterBlock(rackProperties(5)));
 
-    private static BlockBehaviour.Properties rackProperties(int activeLightLevel, boolean recessed) {
-        BlockBehaviour.Properties props = BlockBehaviour.Properties.of()
+    private static BlockBehaviour.Properties rackProperties(int activeLightLevel) {
+        return BlockBehaviour.Properties.of()
                 .mapColor(MapColor.METAL)
                 .strength(3.5F, 6.0F)
                 .sound(SoundType.METAL)
                 .requiresCorrectToolForDrops()
+                .noOcclusion()
                 .lightLevel(state -> state.hasProperty(AbstractRackBlock.ACTIVE)
                         && state.getValue(AbstractRackBlock.ACTIVE) ? activeLightLevel : 0);
-        if (recessed) {
-            props.noOcclusion();
-        }
-        return props;
     }
 
     private static <T extends Block> RegistryObject<T> registryBlock(String name, Supplier<T> block) {

@@ -29,6 +29,7 @@ public class ModCreativeModeTabs {
                         output.accept(ModBlocks.STORAGE_RACK.get());
                         output.accept(ModBlocks.DISK_WRITER.get());
                         output.accept(ModItems.AMETHYST_TRANSISTOR.get());
+                        output.accept(ModItems.STORAGE_DRIVE.get());
                         output.accept(ModItems.PROGRAM_DISK.get());
                     })
                     .build());

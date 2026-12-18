@@ -3,6 +3,7 @@ package com.minecart.create_electronic_revolution.init.item;
 import com.minecart.create_electronic_revolution.CreateElectronicRevolution;
 import com.minecart.create_electronic_revolution.content.item.AmethystTransistorItem;
 import com.minecart.create_electronic_revolution.content.item.ProgramDiskItem;
+import com.minecart.create_electronic_revolution.content.item.StorageDriveItem;
 import net.minecraft.world.item.Item;
 import net.minecraftforge.eventbus.api.IEventBus;
 import net.minecraftforge.registries.DeferredRegister;
@@ -24,6 +25,10 @@ public class ModItems {
     public static final RegistryObject<Item> PROGRAM_DISK = ITEMS.register(
             "program_disk",
             () -> new ProgramDiskItem(new Item.Properties()));
+
+    public static final RegistryObject<Item> STORAGE_DRIVE = ITEMS.register(
+            "storage_drive",
+            () -> new StorageDriveItem(new Item.Properties().stacksTo(16)));
 
     public static void register(IEventBus eventBus) {
         ITEMS.register(eventBus);

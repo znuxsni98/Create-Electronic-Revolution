@@ -11,11 +11,11 @@ public class GraphNode {
     public NodeType type;
     public int x;
     public int y;
-    /** 通用数值参数 A：常数/延时周期/脉冲长度/限幅下限/比较模式索引(0:>, 1:>=, 2:<, 3:<=, 4:=)。 */
+    /** 通用数值参数 A：常数/延时/脉冲/节拍周期/下限/比较模式/映射模式/平滑系数。 */
     public double paramA;
-    /** 通用数值参数 B：限幅上限。 */
+    /** 通用数值参数 B：上限。 */
     public double paramB;
-    /** 通用文本参数：信道名等。 */
+    /** 通用文本参数：无线频段名等。 */
     public String textParam = "";
 
     public GraphNode(int id, NodeType type, int x, int y) {
@@ -33,8 +33,15 @@ public class GraphNode {
                 paramA = 0.0;
                 paramB = 15.0;
             }
+            case HYSTERESIS -> {
+                paramA = 4.0;  // 低于 4 断开
+                paramB = 10.0; // 高于 10 闭合
+            }
+            case MAP -> paramA = 0.0; // 0: 0..15 -> 0..100, 1: 0..100 -> 0..15, 2: 0..1 -> 0..15
             case COMPARE -> paramA = 0.0; // 0: >
             case DELAY, PULSE -> paramA = 5.0;
+            case CLOCK -> paramA = 20.0; // 默认 20 周期翻转一次
+            case SMOOTH -> paramA = 0.25; // 平滑系数 alpha
             case CHANNEL_IN, CHANNEL_OUT -> textParam = "基地.警报";
             default -> {
                 paramA = 0.0;
@@ -51,6 +58,15 @@ public class GraphNode {
             case 2 -> "<";
             case 3 -> "<=";
             default -> "=";
+        };
+    }
+
+    public String getMapLabel() {
+        int mode = Math.floorMod((int) Math.round(paramA), 3);
+        return switch (mode) {
+            case 0 -> "0~15 → 0~100";
+            case 1 -> "0~100 → 0~15";
+            default -> "0~1 → 0~15";
         };
     }
 

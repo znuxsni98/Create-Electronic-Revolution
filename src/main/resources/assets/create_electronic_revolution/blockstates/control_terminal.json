@@ -1,34 +1,160 @@
 {
-  "variants": {
-    "facing=north,active=false": {
-      "model": "create_electronic_revolution:block/control_terminal"
+  "multipart": [
+    {
+      "when": {
+        "facing": "north",
+        "active": "false"
+      },
+      "apply": {
+        "model": "create_electronic_revolution:block/control_terminal"
+      }
     },
-    "facing=north,active=true": {
-      "model": "create_electronic_revolution:block/control_terminal_active"
+    {
+      "when": {
+        "facing": "north",
+        "active": "true"
+      },
+      "apply": {
+        "model": "create_electronic_revolution:block/control_terminal_active"
+      }
     },
-    "facing=east,active=false": {
-      "model": "create_electronic_revolution:block/control_terminal",
-      "y": 90
+    {
+      "when": {
+        "facing": "north",
+        "left": "false"
+      },
+      "apply": {
+        "model": "create_electronic_revolution:block/rack_seam_left"
+      }
     },
-    "facing=east,active=true": {
-      "model": "create_electronic_revolution:block/control_terminal_active",
-      "y": 90
+    {
+      "when": {
+        "facing": "north",
+        "right": "false"
+      },
+      "apply": {
+        "model": "create_electronic_revolution:block/rack_seam_right"
+      }
     },
-    "facing=south,active=false": {
-      "model": "create_electronic_revolution:block/control_terminal",
-      "y": 180
+    {
+      "when": {
+        "facing": "east",
+        "active": "false"
+      },
+      "apply": {
+        "model": "create_electronic_revolution:block/control_terminal",
+        "y": 90
+      }
     },
-    "facing=south,active=true": {
-      "model": "create_electronic_revolution:block/control_terminal_active",
-      "y": 180
+    {
+      "when": {
+        "facing": "east",
+        "active": "true"
+      },
+      "apply": {
+        "model": "create_electronic_revolution:block/control_terminal_active",
+        "y": 90
+      }
     },
-    "facing=west,active=false": {
-      "model": "create_electronic_revolution:block/control_terminal",
-      "y": 270
+    {
+      "when": {
+        "facing": "east",
+        "left": "false"
+      },
+      "apply": {
+        "model": "create_electronic_revolution:block/rack_seam_left",
+        "y": 90
+      }
     },
-    "facing=west,active=true": {
-      "model": "create_electronic_revolution:block/control_terminal_active",
-      "y": 270
+    {
+      "when": {
+        "facing": "east",
+        "right": "false"
+      },
+      "apply": {
+        "model": "create_electronic_revolution:block/rack_seam_right",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "facing": "south",
+        "active": "false"
+      },
+      "apply": {
+        "model": "create_electronic_revolution:block/control_terminal",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "facing": "south",
+        "active": "true"
+      },
+      "apply": {
+        "model": "create_electronic_revolution:block/control_terminal_active",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "facing": "south",
+        "left": "false"
+      },
+      "apply": {
+        "model": "create_electronic_revolution:block/rack_seam_left",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "facing": "south",
+        "right": "false"
+      },
+      "apply": {
+        "model": "create_electronic_revolution:block/rack_seam_right",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "facing": "west",
+        "active": "false"
+      },
+      "apply": {
+        "model": "create_electronic_revolution:block/control_terminal",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "facing": "west",
+        "active": "true"
+      },
+      "apply": {
+        "model": "create_electronic_revolution:block/control_terminal_active",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "facing": "west",
+        "left": "false"
+      },
+      "apply": {
+        "model": "create_electronic_revolution:block/rack_seam_left",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "facing": "west",
+        "right": "false"
+      },
+      "apply": {
+        "model": "create_electronic_revolution:block/rack_seam_right",
+        "y": 270
+      }
     }
-  }
+  ]
 }

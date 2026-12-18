@@ -1,6 +1,7 @@
 package com.minecart.create_electronic_revolution.content.rack;
 
 import com.minecart.create_electronic_revolution.Config;
+import com.minecart.create_electronic_revolution.content.item.StorageDriveItem;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.level.Level;
@@ -18,8 +19,7 @@ import java.util.Set;
  * 机柜多方块集群的邻接发现与拓扑汇总工具。
  *
  * <p>相邻 6 方向紧贴的 {@link AbstractRackBlock} 自动组成一台大型机集群。
- * 当集群内存在多个控制终端时，按坐标字典序最小的终端作为主控端，
- * 其余终端作为从属访问端，避免重复扣电或重复求值。</p>
+ * 储存器架内插入的 {@link StorageDriveItem}（储存盘）会动态叠加程序、频段与变量容量。</p>
  */
 public final class RackClusterHelper {
 
@@ -49,9 +49,6 @@ public final class RackClusterHelper {
         }
     }
 
-    /**
-     * 当某个机柜方块被放置、破坏或内部元件变化时调用，通知周边连通集群内的所有控制终端重扫。
-     */
     public static void notifyClusterDirty(Level level, BlockPos origin) {
         if (level.isClientSide) {
             return;
@@ -92,9 +89,6 @@ public final class RackClusterHelper {
         }
     }
 
-    /**
-     * 从控制终端出发，扫描完整机柜集群并计算算力、容量、时钟频率与功耗。
-     */
     public static ClusterScanResult scanCluster(Level level, BlockPos startPos) {
         int maxBlocks = Config.MAX_CLUSTER_BLOCKS.get();
         Set<BlockPos> visited = new HashSet<>();
@@ -107,6 +101,7 @@ public final class RackClusterHelper {
 
         RackClusterSnapshot snap = new RackClusterSnapshot();
         BlockPos primaryTerminal = startPos;
+        int installedDrives = 0;
 
         visited.add(startPos);
         queue.add(startPos);
@@ -136,8 +131,9 @@ public final class RackClusterHelper {
                 snap.processorRackCount++;
                 snap.electronTubeCount += processorRack.countElectronTubes();
                 snap.amethystTransistorCount += processorRack.countAmethystTransistors();
-            } else if (be instanceof StorageRackBlockEntity) {
+            } else if (be instanceof StorageRackBlockEntity storageRack) {
                 snap.storageRackCount++;
+                installedDrives += storageRack.countInstalledDrives();
                 storageRackPositions.add(current);
             } else if (be instanceof DiskWriterBlockEntity diskWriter) {
                 snap.diskWriterCount++;
@@ -158,12 +154,10 @@ public final class RackClusterHelper {
         }
 
         snap.totalBlocks = Math.max(1, allRackPositions.size());
-        // 只要连接了任意非终端机柜模块，即视为大型机模式
         snap.mainframeMode = (snap.powerSupplyCount + snap.processorRackCount
                 + snap.storageRackCount + snap.diskWriterCount) > 0;
 
         if (!snap.mainframeMode) {
-            // 迷你核心计算机模式（单机控制终端）
             snap.maxNodes = Config.MINI_MAX_NODES.get();
             snap.maxChannels = Config.MINI_MAX_CHANNELS.get();
             snap.maxPrograms = 1;
@@ -178,13 +172,17 @@ public final class RackClusterHelper {
                 snap.totalEnergyCapacity = terminal.getMiniEnergyCapacity();
             }
         } else {
-            // 大型机集群模式：由机柜模块决定全部算力、容量与功耗
             snap.maxNodes = snap.electronTubeCount * Config.NODES_PER_ELECTRON_TUBE.get()
                     + snap.amethystTransistorCount * Config.NODES_PER_AMETHYST_TRANSISTOR.get();
             snap.maxChannels = Config.MINI_MAX_CHANNELS.get()
-                    + snap.storageRackCount * Config.CHANNELS_PER_STORAGE_RACK.get();
-            snap.maxPrograms = 1 + snap.storageRackCount * Config.PROGRAMS_PER_STORAGE_RACK.get();
-            snap.memorySlots = 4 + snap.storageRackCount * Config.MEMORY_SLOTS_PER_STORAGE_RACK.get();
+                    + snap.storageRackCount * Config.CHANNELS_PER_STORAGE_RACK.get()
+                    + installedDrives * StorageDriveItem.BONUS_FREQUENCIES;
+            snap.maxPrograms = 1
+                    + snap.storageRackCount * Config.PROGRAMS_PER_STORAGE_RACK.get()
+                    + installedDrives * StorageDriveItem.BONUS_PROGRAMS;
+            snap.memorySlots = 4
+                    + snap.storageRackCount * Config.MEMORY_SLOTS_PER_STORAGE_RACK.get()
+                    + installedDrives * StorageDriveItem.BONUS_MEMORY_SLOTS;
             snap.timingUnlocked = snap.amethystTransistorCount > 0;
 
             int baseInterval = Config.BASE_MAINFRAME_TICK_INTERVAL.get();

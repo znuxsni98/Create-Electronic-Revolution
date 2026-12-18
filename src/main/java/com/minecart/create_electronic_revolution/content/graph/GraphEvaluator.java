@@ -11,7 +11,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 服务端权威节点图求值器：按拓扑顺序逐节点计算输出，维护时序节点状态并缓存实时结果供客户端回显。
+ * 服务端权威节点图求值器：按拓扑顺序逐节点计算输出，维护时序与迟滞防抖节点状态。
  */
 public class GraphEvaluator {
 
@@ -19,31 +19,36 @@ public class GraphEvaluator {
     private final Map<Integer, double[]> nodeInputs = new HashMap<>();
     private final Map<Integer, Double> lastOutputs = new HashMap<>();
 
-    // 时序节点运行态
+    // 时序与状态节点运行态
     private final Map<Integer, Deque<Double>> delayBuffers = new HashMap<>();
     private final Map<Integer, Boolean> latchStates = new HashMap<>();
+    private final Map<Integer, Boolean> hystStates = new HashMap<>();
     private final Map<Integer, Integer> pulseCounters = new HashMap<>();
     private final Map<Integer, Boolean> pulsePrevInputs = new HashMap<>();
+    private final Map<Integer, Integer> counters = new HashMap<>();
+    private final Map<Integer, Boolean> counterPrevInputs = new HashMap<>();
+    private final Map<Integer, Integer> clockTimers = new HashMap<>();
+    private final Map<Integer, Double> smoothStates = new HashMap<>();
 
     private int lastRedstoneOutput = 0;
 
     public void recompile(NodeGraph graph) {
         List<GraphNode> order = graph.compileTopologicalOrder();
         this.compiledOrder = order == null ? Collections.emptyList() : order;
-        lastOutputs.clear();
-        delayBuffers.clear();
-        latchStates.clear();
-        pulseCounters.clear();
-        pulsePrevInputs.clear();
-        lastRedstoneOutput = 0;
+        resetRuntime();
     }
 
     public void resetRuntime() {
         lastOutputs.clear();
         delayBuffers.clear();
         latchStates.clear();
+        hystStates.clear();
         pulseCounters.clear();
         pulsePrevInputs.clear();
+        counters.clear();
+        counterPrevInputs.clear();
+        clockTimers.clear();
+        smoothStates.clear();
         lastRedstoneOutput = 0;
     }
 
@@ -64,7 +69,6 @@ public class GraphEvaluator {
             return;
         }
 
-        // 清空上一轮输入缓存
         for (GraphNode node : compiledOrder) {
             int inCount = node.type.getInputCount();
             double[] arr = nodeInputs.computeIfAbsent(node.id, k -> new double[inCount]);
@@ -77,7 +81,6 @@ public class GraphEvaluator {
             }
         }
 
-        // 按节点 ID 建立连线索引，便于 O(1) 分发输出
         Map<Integer, List<GraphWire>> wiresBySource = new HashMap<>();
         for (GraphWire wire : graph.getWires()) {
             wiresBySource.computeIfAbsent(wire.fromNodeId, k -> new java.util.ArrayList<>()).add(wire);
@@ -87,10 +90,9 @@ public class GraphEvaluator {
 
         for (GraphNode node : compiledOrder) {
             double[] in = nodeInputs.get(node.id);
-            double out = 0.0;
+            double out;
 
             if (node.type.requiresTiming() && !timingUnlocked) {
-                // 未安装紫水晶晶体管时，时序节点输出 0
                 out = 0.0;
             } else {
                 out = computeNode(level, node, in, incomingRedstone);
@@ -133,10 +135,22 @@ public class GraphEvaluator {
             case SUB -> in[0] - in[1];
             case MUL -> in[0] * in[1];
             case DIV -> Math.abs(in[1]) < 1e-6 ? 0.0 : in[0] / in[1];
+            case ABS -> Math.abs(in[0]);
+            case MIN -> Math.min(in[0], in[1]);
+            case MAX -> Math.max(in[0], in[1]);
             case CLAMP -> {
                 double lo = Math.min(node.paramA, node.paramB);
                 double hi = Math.max(node.paramA, node.paramB);
                 yield Math.max(lo, Math.min(hi, in[0]));
+            }
+            case MAP -> {
+                int mode = Math.floorMod((int) Math.round(node.paramA), 3);
+                double val = switch (mode) {
+                    case 0 -> (in[0] / 15.0) * 100.0;
+                    case 1 -> (in[0] / 100.0) * 15.0;
+                    default -> (isTruthy(in[0]) ? 15.0 : 0.0);
+                };
+                yield val;
             }
             case COMPARE -> {
                 int mode = Math.floorMod((int) Math.round(node.paramA), 5);
@@ -151,8 +165,21 @@ public class GraphEvaluator {
             }
             case AND -> (isTruthy(in[0]) && isTruthy(in[1])) ? 1.0 : 0.0;
             case OR -> (isTruthy(in[0]) || isTruthy(in[1])) ? 1.0 : 0.0;
+            case XOR -> (isTruthy(in[0]) ^ isTruthy(in[1])) ? 1.0 : 0.0;
             case NOT -> isTruthy(in[0]) ? 0.0 : 1.0;
             case SWITCH -> isTruthy(in[0]) ? in[1] : in[2];
+            case HYSTERESIS -> {
+                double lo = Math.min(node.paramA, node.paramB);
+                double hi = Math.max(node.paramA, node.paramB);
+                boolean cur = hystStates.getOrDefault(node.id, false);
+                if (in[0] >= hi) {
+                    cur = true;
+                } else if (in[0] <= lo) {
+                    cur = false;
+                }
+                hystStates.put(node.id, cur);
+                yield cur ? 1.0 : 0.0;
+            }
             case DELAY -> {
                 int steps = Math.max(1, Math.min(200, (int) Math.round(node.paramA)));
                 Deque<Double> buf = delayBuffers.computeIfAbsent(node.id, k -> new ArrayDeque<>());
@@ -187,6 +214,39 @@ public class GraphEvaluator {
                     yield 1.0;
                 }
                 yield 0.0;
+            }
+            case COUNTER -> {
+                boolean inc = isTruthy(in[0]);
+                boolean reset = isTruthy(in[1]);
+                boolean prev = counterPrevInputs.getOrDefault(node.id, false);
+                counterPrevInputs.put(node.id, inc);
+                int count = counters.getOrDefault(node.id, 0);
+                if (reset) {
+                    count = 0;
+                } else if (inc && !prev) {
+                    count++;
+                }
+                counters.put(node.id, count);
+                yield count;
+            }
+            case CLOCK -> {
+                if (!isTruthy(in[0])) {
+                    yield 0.0;
+                }
+                int period = Math.max(2, Math.min(200, (int) Math.round(node.paramA)));
+                int t = clockTimers.getOrDefault(node.id, 0) + 1;
+                if (t >= period) {
+                    t = 0;
+                }
+                clockTimers.put(node.id, t);
+                yield t < (period / 2) ? 1.0 : 0.0;
+            }
+            case SMOOTH -> {
+                double alpha = Math.max(0.05, Math.min(1.0, node.paramA));
+                double prev = smoothStates.getOrDefault(node.id, in[0]);
+                double next = prev + alpha * (in[0] - prev);
+                smoothStates.put(node.id, next);
+                yield next;
             }
             case PROBE -> in[0];
         };
