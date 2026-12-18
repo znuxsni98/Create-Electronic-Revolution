@@ -5,10 +5,11 @@ import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 
 /**
- * 节点图中的单个节点实例（支持普通节点与封装子图节点 {@link NodeType#SUBGRAPH}）。
+ * 节点图中的单个节点实例（支持普通节点、封装端口节点与可复用封装模块 {@link NodeType#SUBGRAPH}）。
  */
 public class GraphNode {
 
@@ -18,10 +19,12 @@ public class GraphNode {
     public int y;
     public double paramA;
     public double paramB;
-    /** 无线频段名，或封装模块自定义名称。 */
+    /** 无线频段名、封装端口名或封装模块自定义名称。 */
     public String textParam = "";
 
     // ===== 封装模块（SUBGRAPH）专属数据 =====
+    /** 关联的封装模块库唯一 ID（用于选择栏修改后同步刷新画布上的所有实例）。 */
+    public String moduleId = "";
     public NodeGraph subGraph = null;
     public final List<String> subInputNames = new ArrayList<>();
     /** 每个外部输入引脚映射到内部 [innerNodeId, innerPin]。 */
@@ -55,12 +58,81 @@ public class GraphNode {
             case CLOCK -> paramA = 20.0;
             case SMOOTH -> paramA = 0.25;
             case CHANNEL_IN, CHANNEL_OUT -> textParam = "基地.警报";
-            case SUBGRAPH -> textParam = "封装模块";
+            case SUB_INPUT -> textParam = "输入";
+            case SUB_OUTPUT -> textParam = "输出";
+            case SUBGRAPH -> {
+                textParam = "封装模块";
+                paramA = 1.0; // 默认中等封装范围（0=小 260×180, 1=中 420×280, 2=大 620×400）
+            }
             default -> {
                 paramA = 0.0;
                 paramB = 0.0;
             }
         }
+    }
+
+    /**
+     * 根据子图内部的 {@link NodeType#SUB_INPUT} 与 {@link NodeType#SUB_OUTPUT} 节点，
+     * 按纵坐标从上到下重建封装模块的外部输入/输出引脚列表与显示名称。
+     */
+    public void rebuildSubgraphPortsFromInner() {
+        if (type != NodeType.SUBGRAPH || subGraph == null) {
+            return;
+        }
+        List<GraphNode> ins = new ArrayList<>();
+        List<GraphNode> outs = new ArrayList<>();
+        for (GraphNode inner : subGraph.getNodes()) {
+            if (inner.type == NodeType.SUB_INPUT) {
+                ins.add(inner);
+            } else if (inner.type == NodeType.SUB_OUTPUT) {
+                outs.add(inner);
+            }
+        }
+        Comparator<GraphNode> byY = Comparator.comparingInt((GraphNode n) -> n.y).thenComparingInt(n -> n.id);
+        ins.sort(byY);
+        outs.sort(byY);
+
+        subInputNames.clear();
+        subInputBindings.clear();
+        for (int i = 0; i < ins.size(); i++) {
+            GraphNode port = ins.get(i);
+            String label = (port.textParam == null || port.textParam.isBlank()) ? ("输入" + (i + 1)) : port.textParam.trim();
+            subInputNames.add(label);
+            subInputBindings.add(new int[]{port.id, 0});
+        }
+
+        subOutputNames.clear();
+        subOutputBindings.clear();
+        for (int i = 0; i < outs.size(); i++) {
+            GraphNode port = outs.get(i);
+            String label = (port.textParam == null || port.textParam.isBlank()) ? ("输出" + (i + 1)) : port.textParam.trim();
+            subOutputNames.add(label);
+            subOutputBindings.add(new int[]{port.id, 0});
+        }
+    }
+
+    public static int scopeWidth(int tier) {
+        return switch (Math.max(0, Math.min(2, tier))) {
+            case 0 -> 280;
+            case 2 -> 640;
+            default -> 440;
+        };
+    }
+
+    public static int scopeHeight(int tier) {
+        return switch (Math.max(0, Math.min(2, tier))) {
+            case 0 -> 190;
+            case 2 -> 420;
+            default -> 300;
+        };
+    }
+
+    public static String scopeTierLabel(int tier) {
+        return switch (Math.max(0, Math.min(2, tier))) {
+            case 0 -> "小";
+            case 2 -> "大";
+            default -> "中";
+        };
     }
 
     public String[] getInputNames() {
@@ -114,6 +186,9 @@ public class GraphNode {
         tag.putDouble("ParamA", paramA);
         tag.putDouble("ParamB", paramB);
         tag.putString("TextParam", textParam == null ? "" : textParam);
+        if (moduleId != null && !moduleId.isEmpty()) {
+            tag.putString("ModuleId", moduleId);
+        }
 
         if (type == NodeType.SUBGRAPH && subGraph != null) {
             tag.put("SubGraph", subGraph.toNbt());
@@ -148,6 +223,7 @@ public class GraphNode {
         node.paramA = tag.getDouble("ParamA");
         node.paramB = tag.getDouble("ParamB");
         node.textParam = tag.getString("TextParam");
+        node.moduleId = tag.getString("ModuleId");
 
         if (type == NodeType.SUBGRAPH && tag.contains("SubGraph", Tag.TAG_COMPOUND)) {
             node.subGraph = NodeGraph.fromNbt(tag.getCompound("SubGraph"));

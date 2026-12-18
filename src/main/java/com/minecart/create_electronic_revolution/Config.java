@@ -20,6 +20,7 @@ public class Config {
     // ==================== 调试 ====================
 
     public static final ForgeConfigSpec.BooleanValue DEBUG_LOGGING;
+    public static final ForgeConfigSpec.BooleanValue EDITOR_LEFT_DRAG_PANS;
 
     // ==================== 机器参数 ====================
 
@@ -55,6 +56,12 @@ public class Config {
         DEBUG_LOGGING = BUILDER
                 .comment("是否输出详细调试日志，正式游玩建议关闭")
                 .define("debugLogging", false);
+        BUILDER.pop();
+
+        BUILDER.push("editor");
+        EDITOR_LEFT_DRAG_PANS = BUILDER
+                .comment("控制终端节点图操作方式：true = 左键拖拽平移、右键框选/选择（默认）；false = 左键框选/选择、右键平移")
+                .define("leftDragPansRightSelects", true);
         BUILDER.pop();
 
         BUILDER.push("machines");

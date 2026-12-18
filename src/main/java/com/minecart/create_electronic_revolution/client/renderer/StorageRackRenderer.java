@@ -58,7 +58,7 @@ public class StorageRackRenderer implements BlockEntityRenderer<StorageRackBlock
 
             // 1. 储存盘主体（12×2.1×3.0 px，严丝合缝滑入内凹隔舱）
             Rack3DPrimitives.drawBox(solid, poseStack,
-                    -0.36F, cy - 0.065F, 0.20F,
+                    -0.36F, cy - 0.065F, 0.05F,
                     0.36F, cy + 0.065F, 0.49F,
                     0.30F, 0.32F, 0.37F, 1.0F, ambientLight, packedOverlay);
 

@@ -1,16 +1,13 @@
 {
   "itemGroup.create_electronic_revolution.main_tab": "机械动力：电子革新",
-
   "item.create_electronic_revolution.amethyst_transistor": "紫水晶晶体管",
   "item.create_electronic_revolution.storage_drive": "储存盘",
   "item.create_electronic_revolution.program_disk": "程序磁盘",
-
   "block.create_electronic_revolution.control_terminal": "控制终端",
   "block.create_electronic_revolution.power_supply": "机柜供电器",
   "block.create_electronic_revolution.processor_rack": "处理器架",
   "block.create_electronic_revolution.storage_rack": "储存器架",
   "block.create_electronic_revolution.disk_writer": "磁盘写入器",
-
   "tooltip.create_electronic_revolution.amethyst_transistor.line1": "谐振时序元件：解锁延时/锁存/脉冲/计数/节拍/平滑节点",
   "tooltip.create_electronic_revolution.amethyst_transistor.line2": "对着处理器架正面空槽右键直插，可加速时钟频率至 20Hz",
   "tooltip.create_electronic_revolution.storage_drive.line1": "磁鼓储存模块：每盘 +%s 程序槽 | +%s 频段 | +%s 变量槽",
@@ -19,7 +16,6 @@
   "tooltip.create_electronic_revolution.program_disk.name": "程序: %s",
   "tooltip.create_electronic_revolution.program_disk.bootable": "[大型机引导盘]",
   "tooltip.create_electronic_revolution.program_disk.has_data": "已写入节点图数据",
-
   "message.create_electronic_revolution.power_supply.status": "机柜供电器储电: %s / %s FE",
   "message.create_electronic_revolution.storage_rack.status": "储存器架加成: +%s 程序槽 | +%s 频段 | +%s 变量槽",
   "message.create_electronic_revolution.processor_rack.status": "处理器架已插: 电子管×%s | 紫水晶晶体管×%s（对着正面槽位右键插拔）",
@@ -29,7 +25,6 @@
   "message.create_electronic_revolution.disk_burn.fail": "未检测到已插盘的磁盘写入器",
   "message.create_electronic_revolution.disk_load.ok": "已从磁盘加载节点图",
   "message.create_electronic_revolution.disk_load.fail": "未检测到包含程序数据的磁盘",
-
   "gui.create_electronic_revolution.mode.mini": "运行模式: 迷你核心（独立终端）",
   "gui.create_electronic_revolution.mode.mainframe": "运行模式: 大型机集群",
   "gui.create_electronic_revolution.label.state": "当前状态",
@@ -38,7 +33,6 @@
   "gui.create_electronic_revolution.state.running": "运行中",
   "gui.create_electronic_revolution.state.fault_no_power": "故障：电力不足",
   "gui.create_electronic_revolution.state.fault_no_cpu": "故障：缺少处理器电子管",
-
   "gui.create_electronic_revolution.label.hardware": "机柜: 处理器×%s | 储存×%s | 供电×%s | 磁盘×%s",
   "gui.create_electronic_revolution.label.tubes": "元件: 电子管×%s | 紫水晶晶体管×%s",
   "gui.create_electronic_revolution.label.drives": "已插储存盘: %s / %s",
@@ -46,7 +40,6 @@
   "gui.create_electronic_revolution.label.clock": "时钟: %s | 时序解锁: %s",
   "gui.create_electronic_revolution.label.energy": "集群电力: %s / %s FE（消耗 %s FE/t）",
   "gui.create_electronic_revolution.processor_rack.stats": "本架算力: +%s 节点 | 满载功耗: %s FE/t",
-
   "gui.create_electronic_revolution.button.boot_short": "启动",
   "gui.create_electronic_revolution.button.shutdown_short": "停机",
   "gui.create_electronic_revolution.button.auto_boot_short_on": "自启:开",
@@ -57,7 +50,6 @@
   "gui.create_electronic_revolution.button.unpack": "解封",
   "gui.create_electronic_revolution.button.apply": "确定",
   "gui.create_electronic_revolution.channel_hint": "输入名称（频段或模块名）",
-
   "gui.create_electronic_revolution.toast.node_limit": "已达当前算力上限（最多 %s 个节点）",
   "gui.create_electronic_revolution.toast.cycle_blocked": "禁止连成死循环回路",
   "gui.create_electronic_revolution.toast.burning_disk": "正在写入磁盘...",
@@ -65,13 +57,11 @@
   "gui.create_electronic_revolution.toast.packed": "已封装为独立模块",
   "gui.create_electronic_revolution.toast.unpacked": "已解封展开模块",
   "gui.create_electronic_revolution.toast.pack_need_two": "请先框选或按住 Ctrl 选中至少 2 个节点",
-
   "gui.create_electronic_revolution.node_cat.io": "输入输出",
   "gui.create_electronic_revolution.node_cat.math": "数学",
   "gui.create_electronic_revolution.node_cat.logic": "逻辑",
   "gui.create_electronic_revolution.node_cat.timing": "时序",
   "gui.create_electronic_revolution.node_cat.debug": "调试",
-
   "gui.create_electronic_revolution.node.constant": "常数",
   "gui.create_electronic_revolution.node.redstone_in": "红石输入",
   "gui.create_electronic_revolution.node.redstone_out": "红石输出",
@@ -100,5 +90,14 @@
   "gui.create_electronic_revolution.node.clock": "节拍器",
   "gui.create_electronic_revolution.node.smooth": "平滑滤波",
   "gui.create_electronic_revolution.node.probe": "实时探针",
-  "gui.create_electronic_revolution.node.subgraph": "封装模块"
+  "gui.create_electronic_revolution.node.subgraph": "封装模块",
+  "gui.create_electronic_revolution.node_cat.module": "封装",
+  "gui.create_electronic_revolution.node.sub_input": "封装输入",
+  "gui.create_electronic_revolution.node.sub_output": "封装输出",
+  "gui.create_electronic_revolution.button.finish_pack": "完成",
+  "gui.create_electronic_revolution.button.cancel_pack": "取消",
+  "gui.create_electronic_revolution.button.new_module": "+ 新建封装",
+  "gui.create_electronic_revolution.button.edit_short": "改",
+  "gui.create_electronic_revolution.toast.module_saved": "封装模块已保存至左侧【封装】栏",
+  "gui.create_electronic_revolution.toast.editing_module": "正在编辑封装内部结构（点击完成保存）"
 }

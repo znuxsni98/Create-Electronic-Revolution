@@ -1,7 +1,7 @@
 package com.minecart.create_electronic_revolution.content.graph;
 
 /**
- * 节点类型目录：覆盖基础、进阶与封装子图节点。
+ * 节点类型目录：覆盖基础、进阶、调试与封装子图节点（含封装专属输入/输出端口）。
  */
 public enum NodeType {
 
@@ -40,16 +40,21 @@ public enum NodeType {
     CLOCK("clock", Category.TIMING, true, new String[]{"启用"}, new String[]{"节拍"}),
     SMOOTH("smooth", Category.TIMING, true, new String[]{"输入"}, new String[]{"平滑"}),
 
-    // ===== 5. 调试与封装 (Debug) =====
+    // ===== 5. 调试 (Debug) =====
     PROBE("probe", Category.DEBUG, false, new String[]{"监测"}, new String[]{"透传"}),
-    SUBGRAPH("subgraph", Category.DEBUG, false, new String[]{}, new String[]{});
+
+    // ===== 6. 封装模块与内部端口 (Module) =====
+    SUB_INPUT("sub_input", Category.MODULE, false, new String[]{}, new String[]{"信号"}),
+    SUB_OUTPUT("sub_output", Category.MODULE, false, new String[]{"信号"}, new String[]{}),
+    SUBGRAPH("subgraph", Category.MODULE, false, new String[]{}, new String[]{});
 
     public enum Category {
         IO("io", 0xFF4A6B82),
         MATH("math", 0xFF9E7B3B),
         LOGIC("logic", 0xFF517552),
         TIMING("timing", 0xFF795694),
-        DEBUG("debug", 0xFF6B5344);
+        DEBUG("debug", 0xFF6B5344),
+        MODULE("module", 0xFF8C5B38);
 
         private final String id;
         private final int headerColor;

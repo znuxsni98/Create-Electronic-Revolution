@@ -16,8 +16,8 @@ import org.jetbrains.annotations.Nullable;
  * 机柜无缝连接规则（仿机械动力全向无缝）：
  * <ul>
  *   <li>顶面、底面使用 {@link ModSpriteShifts#RACK_TOP}，背面与侧面使用 {@link ModSpriteShifts#RACK_SIDE}；</li>
- *   <li>正面功能面板不合并；</li>
- *   <li>按连续段每 5 格为一组无缝（例如 XXXXX ZZZZZ DD FFF，遇到空气或不同朝向重新从 0 计数）。</li>
+ *   <li>支持同向与背对背机柜无缝连接，仅保留各方块正面功能面板独立；</li>
+ *   <li>按连续段每 5 格为一组无缝（遇到空气或非机柜重新从 0 计数，第 6 格起开启新组）。</li>
  * </ul>
  */
 public class RackCTBehaviour extends ConnectedTextureBehaviour.Base {
@@ -55,36 +55,37 @@ public class RackCTBehaviour extends ConnectedTextureBehaviour.Base {
             return false;
         }
         Direction facing = state.getValue(AbstractRackBlock.FACING);
-        if (other.getValue(AbstractRackBlock.FACING) != facing) {
-            return false;
-        }
-        // 正面功能面板保持独立，顶面、底面、背面与侧面全部启用 5 格分组无缝
-        if (face == facing) {
+        Direction otherFacing = other.getValue(AbstractRackBlock.FACING);
+
+        // 只要当前渲染面不是任意一方的正面功能面板，同向与背对背均可无缝连接
+        if (face == facing || face == otherFacing) {
             return false;
         }
 
+        // X 轴从东向西计数（面向北从左往右摆放时 1..5 为第 0 组，第 6 个自然分出新组）
         if (pos.getX() != otherPos.getX()
-                && runGroup(reader, pos, facing, Direction.WEST) != runGroup(reader, otherPos, facing, Direction.WEST)) {
+                && runGroup(reader, pos, face, Direction.EAST) != runGroup(reader, otherPos, face, Direction.EAST)) {
             return false;
         }
         if (pos.getY() != otherPos.getY()
-                && runGroup(reader, pos, facing, Direction.DOWN) != runGroup(reader, otherPos, facing, Direction.DOWN)) {
+                && runGroup(reader, pos, face, Direction.DOWN) != runGroup(reader, otherPos, face, Direction.DOWN)) {
             return false;
         }
+        // Z 轴从南向北计数（面向西从左往右摆放时 1..5 为第 0 组，第 6 个分出新组）
         if (pos.getZ() != otherPos.getZ()
-                && runGroup(reader, pos, facing, Direction.NORTH) != runGroup(reader, otherPos, facing, Direction.NORTH)) {
+                && runGroup(reader, pos, face, Direction.SOUTH) != runGroup(reader, otherPos, face, Direction.SOUTH)) {
             return false;
         }
         return true;
     }
 
-    private static int runGroup(BlockAndTintGetter reader, BlockPos pos, Direction facing, Direction stepBack) {
+    private static int runGroup(BlockAndTintGetter reader, BlockPos pos, Direction face, Direction stepBack) {
         int index = 0;
         BlockPos.MutableBlockPos cursor = pos.mutable();
         for (int i = 0; i < MAX_WALK; i++) {
             cursor.move(stepBack);
             BlockState s = reader.getBlockState(cursor);
-            if (s.getBlock() instanceof AbstractRackBlock && s.getValue(AbstractRackBlock.FACING) == facing) {
+            if (s.getBlock() instanceof AbstractRackBlock && s.getValue(AbstractRackBlock.FACING) != face) {
                 index++;
             } else {
                 break;

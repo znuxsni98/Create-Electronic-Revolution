@@ -40,6 +40,7 @@ public class GraphEvaluator {
     private boolean lastTimingUnlocked = false;
     private final Map<Integer, Double> lastChannelReads = new HashMap<>();
     private final Map<Long, Double> lastInjectedInputs = new HashMap<>();
+    private Map<Long, Double> currentInjectedInputs = Collections.emptyMap();
 
     // 时序与状态节点运行态
     private final Map<Integer, Deque<Double>> delayBuffers = new HashMap<>();
@@ -234,6 +235,7 @@ public class GraphEvaluator {
         boolean fullPass = !initialized || (timingUnlocked != lastTimingUnlocked);
         boolean redstoneChanged = (incomingRedstone != lastIncomingRedstone);
 
+        this.currentInjectedInputs = injectedInputs;
         // 本周期脏集合：合并外部热更新脏集
         Set<Integer> dirty = new HashSet<>(pendingDirtyNodes);
         pendingDirtyNodes.clear();
@@ -249,6 +251,15 @@ public class GraphEvaluator {
             }
             if (fullPass) {
                 dirty.add(node.id);
+            }
+            // 检查封装输入端口（SUB_INPUT）的外部注入值是否变化
+            if (node.type == NodeType.SUB_INPUT) {
+                long key = (((long) node.id) << 32);
+                double nextInj = injectedInputs.getOrDefault(key, 0.0);
+                double prevInj = lastInjectedInputs.getOrDefault(key, 0.0);
+                if (Math.abs(nextInj - prevInj) > EPS || fullPass) {
+                    dirty.add(node.id);
+                }
             }
             // 检查子图注入输入是否变化
             if (!injectedInputs.isEmpty() || !lastInjectedInputs.isEmpty()) {
@@ -520,6 +531,8 @@ public class GraphEvaluator {
                 yield next;
             }
             case PROBE -> in[0];
+            case SUB_INPUT -> currentInjectedInputs.getOrDefault((((long) node.id) << 32), 0.0);
+            case SUB_OUTPUT -> in[0];
             case SUBGRAPH -> 0.0;
         };
     }
