@@ -4,6 +4,7 @@ import com.minecart.create_electronic_revolution.CreateElectronicRevolution;
 import com.minecart.create_electronic_revolution.content.item.AmethystTransistorItem;
 import com.minecart.create_electronic_revolution.content.item.ProgramDiskItem;
 import com.minecart.create_electronic_revolution.content.item.StorageDriveItem;
+import com.minecart.create_electronic_revolution.content.wireless.NetworkConnectorItem;
 import net.minecraft.world.item.Item;
 import net.minecraftforge.eventbus.api.IEventBus;
 import net.minecraftforge.registries.DeferredRegister;
@@ -29,6 +30,10 @@ public class ModItems {
     public static final RegistryObject<Item> STORAGE_DRIVE = ITEMS.register(
             "storage_drive",
             () -> new StorageDriveItem(new Item.Properties().stacksTo(16)));
+
+    public static final RegistryObject<Item> NETWORK_CONNECTOR = ITEMS.register(
+            "network_connector",
+            () -> new NetworkConnectorItem(new Item.Properties().stacksTo(1)));
 
     public static void register(IEventBus eventBus) {
         ITEMS.register(eventBus);

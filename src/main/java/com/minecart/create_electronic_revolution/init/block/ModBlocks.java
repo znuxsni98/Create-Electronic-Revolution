@@ -7,6 +7,9 @@ import com.minecart.create_electronic_revolution.content.rack.DiskWriterBlock;
 import com.minecart.create_electronic_revolution.content.rack.PowerSupplyBlock;
 import com.minecart.create_electronic_revolution.content.rack.ProcessorRackBlock;
 import com.minecart.create_electronic_revolution.content.rack.StorageRackBlock;
+import com.minecart.create_electronic_revolution.content.wireless.AdvancedWirelessTerminalBlock;
+import com.minecart.create_electronic_revolution.content.wireless.WirelessRelayBlock;
+import com.minecart.create_electronic_revolution.content.wireless.WirelessTerminalBlock;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.level.block.Block;
@@ -21,7 +24,7 @@ import net.minecraftforge.registries.RegistryObject;
 import java.util.function.Supplier;
 
 /**
- * 方块注册中心。所有机柜均为立体内凹/凸出 3D 模型，统一启用 noOcclusion 避免暗面。
+ * 方块注册中心。
  */
 public class ModBlocks {
 
@@ -48,6 +51,18 @@ public class ModBlocks {
             "disk_writer",
             () -> new DiskWriterBlock(rackProperties(5)));
 
+    public static final RegistryObject<Block> WIRELESS_RELAY = registryBlock(
+            "wireless_relay",
+            () -> new WirelessRelayBlock(wirelessProperties(6)));
+
+    public static final RegistryObject<Block> WIRELESS_TERMINAL = registryBlock(
+            "wireless_terminal",
+            () -> new WirelessTerminalBlock(wirelessProperties(5)));
+
+    public static final RegistryObject<Block> ADVANCED_WIRELESS_TERMINAL = registryBlock(
+            "advanced_wireless_terminal",
+            () -> new AdvancedWirelessTerminalBlock(wirelessProperties(8)));
+
     private static BlockBehaviour.Properties rackProperties(int activeLightLevel) {
         return BlockBehaviour.Properties.of()
                 .mapColor(MapColor.METAL)
@@ -57,6 +72,27 @@ public class ModBlocks {
                 .noOcclusion()
                 .lightLevel(state -> state.hasProperty(AbstractRackBlock.ACTIVE)
                         && state.getValue(AbstractRackBlock.ACTIVE) ? activeLightLevel : 0);
+    }
+
+    private static BlockBehaviour.Properties wirelessProperties(int activeLightLevel) {
+        return BlockBehaviour.Properties.of()
+                .mapColor(MapColor.METAL)
+                .strength(2.5F, 5.0F)
+                .sound(SoundType.METAL)
+                .requiresCorrectToolForDrops()
+                .noOcclusion()
+                .lightLevel(state -> {
+                    if (state.hasProperty(WirelessRelayBlock.ACTIVE) && state.getValue(WirelessRelayBlock.ACTIVE)) {
+                        return activeLightLevel;
+                    }
+                    if (state.hasProperty(WirelessTerminalBlock.ACTIVE) && state.getValue(WirelessTerminalBlock.ACTIVE)) {
+                        return activeLightLevel;
+                    }
+                    if (state.hasProperty(AdvancedWirelessTerminalBlock.ACTIVE) && state.getValue(AdvancedWirelessTerminalBlock.ACTIVE)) {
+                        return activeLightLevel;
+                    }
+                    return 0;
+                });
     }
 
     private static <T extends Block> RegistryObject<T> registryBlock(String name, Supplier<T> block) {

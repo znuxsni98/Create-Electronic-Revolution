@@ -1,7 +1,7 @@
 package com.minecart.create_electronic_revolution.content.graph;
 
 /**
- * 节点类型目录：覆盖 I/O（含局部变量读写）、数学、逻辑、时序、调试与封装子图节点。
+ * 节点类型目录：覆盖 I/O（含变量、频段与机械动力无线红石发射）、数学、逻辑、时序、调试与封装子图节点。
  */
 public enum NodeType {
 
@@ -13,6 +13,7 @@ public enum NodeType {
     REDSTONE_OUT("redstone_out", Category.IO, false, new String[]{"强度"}, new String[]{}),
     CHANNEL_IN("channel_in", Category.IO, false, new String[]{}, new String[]{"信号"}),
     CHANNEL_OUT("channel_out", Category.IO, false, new String[]{"信号"}, new String[]{}),
+    CREATE_LINK_OUT("create_link_out", Category.IO, false, new String[]{"触发"}, new String[]{}),
 
     // ===== 2. 数学运算 (Math) =====
     ADD("add", Category.MATH, false, new String[]{"A", "B"}, new String[]{"和"}),
@@ -51,21 +52,19 @@ public enum NodeType {
     SUBGRAPH("subgraph", Category.MODULE, false, new String[]{}, new String[]{});
 
     public enum Category {
-        IO("io", 0xFF4A6B82, 0xFF3E8EE0),
-        MATH("math", 0xFF9E7B3B, 0xFF46B85E),
-        LOGIC("logic", 0xFF517552, 0xFFE6982E),
-        TIMING("timing", 0xFF795694, 0xFF9A5CE6),
-        DEBUG("debug", 0xFF6B5344, 0xFF52A6B8),
-        MODULE("module", 0xFF8C5B38, 0xFFE05A78);
+        IO("io", 0xFF4A6B82),
+        MATH("math", 0xFF9E7B3B),
+        LOGIC("logic", 0xFF517552),
+        TIMING("timing", 0xFF795694),
+        DEBUG("debug", 0xFF6B5344),
+        MODULE("module", 0xFF8C5B38);
 
         private final String id;
         private final int headerColor;
-        private final int scratchColor;
 
-        Category(String id, int headerColor, int scratchColor) {
+        Category(String id, int headerColor) {
             this.id = id;
             this.headerColor = headerColor;
-            this.scratchColor = scratchColor;
         }
 
         public String getId() {
@@ -74,10 +73,6 @@ public enum NodeType {
 
         public int getHeaderColor() {
             return headerColor;
-        }
-
-        public int getScratchColor() {
-            return scratchColor;
         }
 
         public String getTranslationKey() {

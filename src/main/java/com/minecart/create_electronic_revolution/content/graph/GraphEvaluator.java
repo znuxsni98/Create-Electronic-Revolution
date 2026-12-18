@@ -17,12 +17,14 @@ import java.util.Set;
 /**
  * 服务端权威节点图求值器：
  * <ul>
- *   <li>在编译阶段缓存邻接表 {@code wiresBySource}，避免每刻重复构建图结构；</li>
- *   <li>采用增量脏节点传播（Dirty-Flag Propagation）：未变化的组合逻辑分支直接跳过重算，仅当上游信号或参数变化时才沿连线向下游传播；</li>
- *   <li>编辑单个节点或拖拽坐标时保留其余节点运行态（延时队列、计数器、锁存器等），不再牵连全图重置。</li>
+ *   <li>缓存邻接表 {@code wiresBySource} 与增量脏节点传播；</li>
+ *   <li>封装模块（SUBGRAPH）内部修改时同步增量重编译子求值器，彻底修复封装内部连线修改后输出为 0 的问题；</li>
+ *   <li>支持持久化变量表同步与机械动力无线红石（CREATE_LINK_OUT）双物品频率发射。</li>
  * </ul>
  */
 public class GraphEvaluator {
+
+    public record CreateLinkSignal(String itemA, String itemB, int strength) {}
 
     private static final double EPS = 1e-6;
 
@@ -32,6 +34,7 @@ public class GraphEvaluator {
     private final Map<Integer, Double> lastOutputs = new HashMap<>();
     private final Map<Integer, double[]> lastMultiOutputs = new HashMap<>();
     private final Map<Integer, Integer> lastRedstoneByNode = new HashMap<>();
+    private final Map<Integer, CreateLinkSignal> activeCreateLinks = new HashMap<>();
     private final Map<Integer, GraphEvaluator> subEvaluators = new HashMap<>();
     private final Set<Integer> pendingDirtyNodes = new HashSet<>();
 
@@ -57,23 +60,37 @@ public class GraphEvaluator {
 
     private int lastRedstoneOutput = 0;
 
-    /**
-     * 完全重编译并重置全部运行态（用于开机引导、读盘或停机重启）。
-     */
     public void recompile(NodeGraph graph) {
         rebuildCompiledStructure(graph);
         resetRuntime();
+        if (graph != null) {
+            variables.putAll(graph.getDeclaredVariables());
+        }
     }
 
-    /**
-     * 增量热更新：对比旧图与新图，仅清理已删除节点状态并仅将发生逻辑/参数/连线变化的节点标脏；
-     * 纯拖拽节点坐标不会触发任何节点重置或全图重算。
-     */
     public void updateGraphIncremental(NodeGraph oldGraph, NodeGraph newGraph) {
         rebuildCompiledStructure(newGraph);
         if (!initialized || oldGraph == null) {
+            if (newGraph != null) {
+                variables.putAll(newGraph.getDeclaredVariables());
+            }
             markAllDirty();
             return;
+        }
+
+        // 同步变量管理界面中创建/修改/删除的声明变量
+        Map<String, Double> oldVars = oldGraph.getDeclaredVariables();
+        Map<String, Double> newVars = newGraph.getDeclaredVariables();
+        for (Map.Entry<String, Double> entry : newVars.entrySet()) {
+            Double prev = oldVars.get(entry.getKey());
+            if (prev == null || Math.abs(prev - entry.getValue()) > EPS) {
+                variables.put(entry.getKey(), entry.getValue());
+            }
+        }
+        for (String removedKey : oldVars.keySet()) {
+            if (!newVars.containsKey(removedKey)) {
+                variables.remove(removedKey);
+            }
         }
 
         Set<Integer> liveIds = new HashSet<>();
@@ -82,13 +99,20 @@ public class GraphEvaluator {
         }
         pruneDeletedNodes(liveIds);
 
-        // 1. 检测新增或参数/类型发生变化的节点
+        // 1. 检测新增或参数/类型/子图内部发生变化的节点
         for (GraphNode next : compiledOrder) {
             GraphNode prev = oldGraph.getNode(next.id);
             if (prev == null || isNodeLogicChanged(prev, next)) {
                 pendingDirtyNodes.add(next.id);
                 if (prev != null && prev.type != next.type) {
                     clearSingleNodeState(next.id);
+                } else if (next.type == NodeType.SUBGRAPH) {
+                    GraphEvaluator child = subEvaluators.get(next.id);
+                    if (child != null && next.subGraph != null) {
+                        child.updateGraphIncremental(prev != null ? prev.subGraph : null, next.subGraph);
+                    } else {
+                        subEvaluators.remove(next.id);
+                    }
                 }
             }
         }
@@ -109,11 +133,13 @@ public class GraphEvaluator {
     }
 
     private void rebuildCompiledStructure(NodeGraph graph) {
-        List<GraphNode> order = graph.compileTopologicalOrder();
+        List<GraphNode> order = graph != null ? graph.compileTopologicalOrder() : null;
         this.compiledOrder = order == null ? Collections.emptyList() : order;
         this.wiresBySource.clear();
-        for (GraphWire wire : graph.getWires()) {
-            this.wiresBySource.computeIfAbsent(wire.fromNodeId, k -> new ArrayList<>()).add(wire);
+        if (graph != null) {
+            for (GraphWire wire : graph.getWires()) {
+                this.wiresBySource.computeIfAbsent(wire.fromNodeId, k -> new ArrayList<>()).add(wire);
+            }
         }
     }
 
@@ -128,14 +154,22 @@ public class GraphEvaluator {
                 || a.inlineConstB != b.inlineConstB || Math.abs(a.inlineValB - b.inlineValB) > EPS) {
             return true;
         }
-        if (!Objects.equals(a.textParam, b.textParam)) {
+        if (!Objects.equals(a.textParam, b.textParam)
+                || !Objects.equals(a.itemParamA, b.itemParamA)
+                || !Objects.equals(a.itemParamB, b.itemParamB)) {
             return true;
         }
         if (a.type == NodeType.SUBGRAPH) {
-            int ca = a.subGraph != null ? a.subGraph.getNodeCount() : 0;
-            int cb = b.subGraph != null ? b.subGraph.getNodeCount() : 0;
-            return ca != cb || a.subInputBindings.size() != b.subInputBindings.size()
-                    || a.subOutputBindings.size() != b.subOutputBindings.size();
+            if (a.subInputBindings.size() != b.subInputBindings.size()
+                    || a.subOutputBindings.size() != b.subOutputBindings.size()) {
+                return true;
+            }
+            if ((a.subGraph == null) != (b.subGraph == null)) {
+                return true;
+            }
+            if (a.subGraph != null && !a.subGraph.toNbt().equals(b.subGraph.toNbt())) {
+                return true;
+            }
         }
         return false;
     }
@@ -160,6 +194,7 @@ public class GraphEvaluator {
         lastOutputs.keySet().retainAll(liveIds);
         lastMultiOutputs.keySet().retainAll(liveIds);
         lastRedstoneByNode.keySet().retainAll(liveIds);
+        activeCreateLinks.keySet().retainAll(liveIds);
         subEvaluators.keySet().retainAll(liveIds);
         lastChannelReads.keySet().retainAll(liveIds);
         lastVarReads.keySet().retainAll(liveIds);
@@ -186,6 +221,7 @@ public class GraphEvaluator {
         clockTimers.remove(id);
         smoothStates.remove(id);
         subEvaluators.remove(id);
+        activeCreateLinks.remove(id);
     }
 
     private void markAllDirty() {
@@ -199,6 +235,7 @@ public class GraphEvaluator {
         lastOutputs.clear();
         lastMultiOutputs.clear();
         lastRedstoneByNode.clear();
+        activeCreateLinks.clear();
         subEvaluators.clear();
         pendingDirtyNodes.clear();
         lastChannelReads.clear();
@@ -227,6 +264,14 @@ public class GraphEvaluator {
         return lastOutputs;
     }
 
+    public Map<String, Double> getVariables() {
+        return variables;
+    }
+
+    public Map<Integer, CreateLinkSignal> getActiveCreateLinks() {
+        return activeCreateLinks;
+    }
+
     public void evaluate(Level level, NodeGraph graph, int incomingRedstone, boolean timingUnlocked) {
         evaluateWithInjectedInputs(level, graph, incomingRedstone, timingUnlocked, Collections.emptyMap());
     }
@@ -238,6 +283,7 @@ public class GraphEvaluator {
         }
         if (compiledOrder.isEmpty()) {
             lastRedstoneOutput = 0;
+            activeCreateLinks.clear();
             return;
         }
 
@@ -245,7 +291,6 @@ public class GraphEvaluator {
         boolean redstoneChanged = (incomingRedstone != lastIncomingRedstone);
 
         this.currentInjectedInputs = injectedInputs;
-        // 本周期脏集合：合并外部热更新脏集
         Set<Integer> dirty = new HashSet<>(pendingDirtyNodes);
         pendingDirtyNodes.clear();
 
@@ -261,16 +306,15 @@ public class GraphEvaluator {
             if (fullPass) {
                 dirty.add(node.id);
             }
-            // 检查封装输入端口（SUB_INPUT）的外部注入值是否变化
             if (node.type == NodeType.SUB_INPUT) {
                 long key = (((long) node.id) << 32);
                 double nextInj = injectedInputs.getOrDefault(key, 0.0);
                 double prevInj = lastInjectedInputs.getOrDefault(key, 0.0);
-                if (Math.abs(nextInj - prevInj) > EPS || fullPass) {
+                Double prevOut = lastOutputs.get(node.id);
+                if (prevOut == null || Math.abs(prevOut - nextInj) > EPS || Math.abs(nextInj - prevInj) > EPS || fullPass) {
                     dirty.add(node.id);
                 }
             }
-            // 检查子图注入输入是否变化
             if (!injectedInputs.isEmpty() || !lastInjectedInputs.isEmpty()) {
                 for (int i = 0; i < inCount; i++) {
                     long key = (((long) node.id) << 32) | (i & 0xFFFFFFFFL);
@@ -282,7 +326,6 @@ public class GraphEvaluator {
                     }
                 }
             }
-            // 检查常数/变量/红石/频段/时序节点是否需要本刻求值
             switch (node.type) {
                 case CONSTANT -> {
                     Double prevOut = lastOutputs.get(node.id);
@@ -318,7 +361,6 @@ public class GraphEvaluator {
             }
         }
 
-        // 若本刻存在拓扑标脏的节点，先清零其非注入输入并用当前上游已缓存输出刷新（防止断线残留或新连线拿到旧值 0）
         if (!dirty.isEmpty() && !fullPass) {
             for (GraphNode node : compiledOrder) {
                 if (dirty.contains(node.id)) {
@@ -352,7 +394,7 @@ public class GraphEvaluator {
             }
         }
 
-        // 2. 拓扑序增量求值：仅计算 dirty 节点，仅当输出真正变化时才向下游传播脏标记
+        // 2. 拓扑序增量求值
         for (GraphNode node : compiledOrder) {
             if (!dirty.contains(node.id)) {
                 continue;
@@ -367,6 +409,9 @@ public class GraphEvaluator {
                     ev.recompile(node.subGraph);
                     return ev;
                 });
+                // 共享变量表引用视图：先同步父图变量，执行后再写回
+                child.variables.putAll(this.variables);
+
                 Map<Long, Double> childInject = new HashMap<>();
                 for (int i = 0; i < node.subInputBindings.size() && i < in.length; i++) {
                     int[] bind = node.subInputBindings.get(i);
@@ -374,6 +419,7 @@ public class GraphEvaluator {
                     childInject.put(key, in[i]);
                 }
                 child.evaluateWithInjectedInputs(level, node.subGraph, incomingRedstone, timingUnlocked, childInject);
+                this.variables.putAll(child.variables);
                 lastRedstoneByNode.put(node.id, child.getLastRedstoneOutput());
 
                 int outCount = Math.max(1, node.subOutputBindings.size());
@@ -413,9 +459,17 @@ public class GraphEvaluator {
                 lastRedstoneByNode.put(node.id, clamped);
             } else if (node.type == NodeType.CHANNEL_OUT) {
                 SimpleChannelBus.write(level, node.textParam, in[0]);
+            } else if (node.type == NodeType.CREATE_LINK_OUT) {
+                int strength = 0;
+                if (isTruthy(in[0])) {
+                    strength = in[0] > 1.0 ? Math.min(15, (int) Math.round(in[0])) : 15;
+                }
+                activeCreateLinks.put(node.id, new CreateLinkSignal(
+                        node.itemParamA == null ? "" : node.itemParamA,
+                        node.itemParamB == null ? "" : node.itemParamB,
+                        strength));
             }
 
-            // 向下游连线传播：只有目标输入引脚的值确实发生变动时，才把下游节点加入 dirty
             List<GraphWire> outgoing = wiresBySource.get(node.id);
             if (outgoing != null) {
                 for (GraphWire wire : outgoing) {
@@ -433,7 +487,6 @@ public class GraphEvaluator {
             }
         }
 
-        // 汇总红石输出
         int redstoneOut = 0;
         for (int sig : lastRedstoneByNode.values()) {
             if (sig > redstoneOut) {
@@ -460,6 +513,7 @@ public class GraphEvaluator {
             case REDSTONE_OUT -> in[0];
             case CHANNEL_IN -> lastChannelReads.getOrDefault(node.id, SimpleChannelBus.read(level, node.textParam));
             case CHANNEL_OUT -> in[0];
+            case CREATE_LINK_OUT -> isTruthy(in[0]) ? (in[0] > 1.0 ? Math.min(15.0, Math.round(in[0])) : 15.0) : 0.0;
             case ADD -> in[0] + in[1];
             case SUB -> in[0] - in[1];
             case MUL -> in[0] * in[1];
@@ -609,6 +663,25 @@ public class GraphEvaluator {
                 map.put(Integer.parseInt(key), tag.getDouble(key));
             } catch (NumberFormatException ignored) {
             }
+        }
+        return map;
+    }
+
+    public CompoundTag serializeLiveVariables() {
+        CompoundTag tag = new CompoundTag();
+        for (Map.Entry<String, Double> entry : variables.entrySet()) {
+            tag.putDouble(entry.getKey(), entry.getValue());
+        }
+        return tag;
+    }
+
+    public static Map<String, Double> deserializeLiveVariables(CompoundTag tag) {
+        Map<String, Double> map = new HashMap<>();
+        if (tag == null) {
+            return map;
+        }
+        for (String key : tag.getAllKeys()) {
+            map.put(key, tag.getDouble(key));
         }
         return map;
     }

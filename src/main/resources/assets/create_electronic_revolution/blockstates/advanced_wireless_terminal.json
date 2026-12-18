@@ -1,0 +1,10 @@
+{
+  "variants": {
+    "active=false": {
+      "model": "create_electronic_revolution:block/advanced_wireless_terminal"
+    },
+    "active=true": {
+      "model": "create_electronic_revolution:block/advanced_wireless_terminal_active"
+    }
+  }
+}

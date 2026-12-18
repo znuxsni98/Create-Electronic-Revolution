@@ -8,13 +8,14 @@ import org.jetbrains.annotations.Nullable;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Queue;
 import java.util.Set;
 
 /**
- * 节点图容器：管理节点列表、连线、可复用封装模块库（ModuleLibrary）、NBT 序列化与拓扑排序防环校验。
+ * 节点图容器：管理节点列表、连线、已声明变量表（DeclaredVariables）、可复用封装模块库（ModuleLibrary）、NBT 序列化与拓扑排序防环校验。
  */
 public class NodeGraph {
 
@@ -22,6 +23,8 @@ public class NodeGraph {
     private final List<GraphWire> wires = new ArrayList<>();
     /** 已完成的封装模块库：在左侧「封装」选择栏展示，支持反复放置与右侧按钮修改。 */
     private final List<GraphNode> moduleLibrary = new ArrayList<>();
+    /** 在独立变量管理界面中创建/赋值的持久化变量表（名称 -> 初始/设定值）。 */
+    private final Map<String, Double> declaredVariables = new LinkedHashMap<>();
     private int nextNodeId = 1;
     private int nextModuleId = 1;
 
@@ -35,6 +38,23 @@ public class NodeGraph {
 
     public List<GraphNode> getModuleLibrary() {
         return moduleLibrary;
+    }
+
+    public Map<String, Double> getDeclaredVariables() {
+        return declaredVariables;
+    }
+
+    public void setVariable(String name, double value) {
+        if (name == null || name.isBlank()) {
+            return;
+        }
+        declaredVariables.put(name.trim(), Double.isFinite(value) ? value : 0.0);
+    }
+
+    public void removeVariable(String name) {
+        if (name != null) {
+            declaredVariables.remove(name.trim());
+        }
     }
 
     public int getNodeCount() {
@@ -105,9 +125,6 @@ public class NodeGraph {
         wires.removeIf(w -> w.toNodeId == toNodeId && w.toPin == toPin);
     }
 
-    /**
-     * 创建一个新的空白封装范围模板（内置 1 个默认输入端口 + 1 个默认输出端口）。
-     */
     public GraphNode createBlankModuleTemplate(int sizeTier, String name) {
         GraphNode template = new GraphNode(0, NodeType.SUBGRAPH, 0, 0);
         template.moduleId = "mod_" + (nextModuleId++);
@@ -125,9 +142,6 @@ public class NodeGraph {
         return template;
     }
 
-    /**
-     * 将封装编辑完成的模板存入模块库（存在同 moduleId 则更新），并自动同步主画布上的全部该模块实例。
-     */
     public GraphNode saveOrUpdateModule(GraphNode editedTemplate) {
         editedTemplate.type = NodeType.SUBGRAPH;
         if (editedTemplate.subGraph == null) {
@@ -174,9 +188,6 @@ public class NodeGraph {
         return null;
     }
 
-    /**
-     * 从模块库中实例化一个封装模块到当前画布。
-     */
     public GraphNode instantiateModule(GraphNode template, int x, int y) {
         GraphNode instance = template.copy();
         instance.id = nextNodeId++;
@@ -187,9 +198,6 @@ public class NodeGraph {
         return instance;
     }
 
-    /**
-     * 将模块库中更新后的结构同步回主画布所有引用该 moduleId 的实例，并清理越界连线。
-     */
     public void syncInstancesFromModule(GraphNode template) {
         if (template.moduleId == null || template.moduleId.isEmpty()) {
             return;
@@ -208,9 +216,6 @@ public class NodeGraph {
         }
     }
 
-    /**
-     * 将选中的节点快速转换为一个带 SUB_INPUT/SUB_OUTPUT 端口的封装模块并加入模块库。
-     */
     @Nullable
     public GraphNode encapsulate(Set<Integer> selectedIds, String moduleName, int sizeTier) {
         if (selectedIds == null || selectedIds.isEmpty()) {
@@ -275,7 +280,6 @@ public class NodeGraph {
                 ? ("封装模块 " + (moduleLibrary.size() + 1)) : moduleName;
         subNode.subGraph = inner;
 
-        // 为每条外部输入生成可编辑名称的 SUB_INPUT 端口节点
         for (int i = 0; i < incomingExternal.size(); i++) {
             GraphWire w = incomingExternal.get(i);
             GraphNode inPort = inner.addNode(NodeType.SUB_INPUT, 18, 30 + i * 74);
@@ -285,7 +289,6 @@ public class NodeGraph {
             remainingWires.add(new GraphWire(w.fromNodeId, w.fromPin, subNode.id, i));
         }
 
-        // 为每条外部输出生成可编辑名称的 SUB_OUTPUT 端口节点
         Map<Long, Integer> outKeyToPin = new HashMap<>();
         for (GraphWire w : outgoingExternal) {
             int innerFromId = oldToInnerId.get(w.fromNodeId);
@@ -301,98 +304,60 @@ public class NodeGraph {
         }
 
         subNode.rebuildSubgraphPortsFromInner();
-        saveOrUpdateModule(subNode);
-
         nodes.removeIf(n -> selectedIds.contains(n.id));
         nodes.add(subNode);
         wires.clear();
         wires.addAll(remainingWires);
+
+        GraphNode stored = subNode.copy();
+        stored.id = 0;
+        stored.x = 0;
+        stored.y = 0;
+        moduleLibrary.add(stored);
         return subNode;
-    }
-
-    public List<Integer> unpackSubgraph(int subgraphNodeId) {
-        GraphNode subNode = getNode(subgraphNodeId);
-        if (subNode == null || subNode.type != NodeType.SUBGRAPH || subNode.subGraph == null) {
-            return List.of();
-        }
-
-        Map<Integer, Integer> innerToMainId = new HashMap<>();
-        List<Integer> restoredIds = new ArrayList<>();
-        for (GraphNode innerNode : subNode.subGraph.nodes) {
-            if (innerNode.type == NodeType.SUB_INPUT || innerNode.type == NodeType.SUB_OUTPUT) {
-                continue;
-            }
-            GraphNode clone = innerNode.copy();
-            int newMainId = nextNodeId++;
-            innerToMainId.put(innerNode.id, newMainId);
-            clone.id = newMainId;
-            clone.x = subNode.x + innerNode.x - 140;
-            clone.y = subNode.y + innerNode.y - 36;
-            nodes.add(clone);
-            restoredIds.add(newMainId);
-        }
-
-        List<GraphWire> newWires = new ArrayList<>();
-        for (GraphWire w : wires) {
-            if (w.toNodeId != subgraphNodeId && w.fromNodeId != subgraphNodeId) {
-                newWires.add(w);
-            }
-        }
-        for (GraphWire iw : subNode.subGraph.wires) {
-            Integer f = innerToMainId.get(iw.fromNodeId);
-            Integer t = innerToMainId.get(iw.toNodeId);
-            if (f != null && t != null) {
-                newWires.add(new GraphWire(f, iw.fromPin, t, iw.toPin));
-            }
-        }
-
-        nodes.removeIf(n -> n.id == subgraphNodeId);
-        wires.clear();
-        wires.addAll(newWires);
-        return restoredIds;
     }
 
     @Nullable
     public List<GraphNode> compileTopologicalOrder() {
-        Map<Integer, GraphNode> nodeMap = new HashMap<>();
+        Map<Integer, GraphNode> byId = new HashMap<>();
         Map<Integer, Integer> inDegree = new HashMap<>();
-        Map<Integer, List<Integer>> outgoing = new HashMap<>();
+        Map<Integer, List<Integer>> adj = new HashMap<>();
 
         for (GraphNode node : nodes) {
-            nodeMap.put(node.id, node);
+            byId.put(node.id, node);
             inDegree.put(node.id, 0);
-            outgoing.put(node.id, new ArrayList<>());
+            adj.put(node.id, new ArrayList<>());
         }
 
         for (GraphWire wire : wires) {
-            if (!nodeMap.containsKey(wire.fromNodeId) || !nodeMap.containsKey(wire.toNodeId)) {
+            if (!byId.containsKey(wire.fromNodeId) || !byId.containsKey(wire.toNodeId)) {
                 continue;
             }
-            outgoing.get(wire.fromNodeId).add(wire.toNodeId);
+            adj.get(wire.fromNodeId).add(wire.toNodeId);
             inDegree.put(wire.toNodeId, inDegree.get(wire.toNodeId) + 1);
         }
 
         Queue<Integer> queue = new ArrayDeque<>();
-        for (Map.Entry<Integer, Integer> entry : inDegree.entrySet()) {
-            if (entry.getValue() == 0) {
-                queue.add(entry.getKey());
+        for (GraphNode node : nodes) {
+            if (inDegree.get(node.id) == 0) {
+                queue.add(node.id);
             }
         }
 
-        List<GraphNode> order = new ArrayList<>(nodes.size());
+        List<GraphNode> result = new ArrayList<>(nodes.size());
         while (!queue.isEmpty()) {
-            int currentId = queue.poll();
-            order.add(nodeMap.get(currentId));
-            for (int nextId : outgoing.get(currentId)) {
-                int deg = inDegree.get(nextId) - 1;
-                inDegree.put(nextId, deg);
+            int id = queue.poll();
+            result.add(byId.get(id));
+            for (int next : adj.get(id)) {
+                int deg = inDegree.get(next) - 1;
+                inDegree.put(next, deg);
                 if (deg == 0) {
-                    queue.add(nextId);
+                    queue.add(next);
                 }
             }
         }
 
-        return order.size() == nodes.size() ? order : null;
+        return result.size() == nodes.size() ? result : null;
     }
 
     public CompoundTag toNbt() {
@@ -412,17 +377,25 @@ public class NodeGraph {
         }
         tag.put("Wires", wireList);
 
-        ListTag modList = new ListTag();
+        ListTag libList = new ListTag();
         for (GraphNode mod : moduleLibrary) {
-            modList.add(mod.toNbt());
+            libList.add(mod.toNbt());
         }
-        tag.put("ModuleLibrary", modList);
+        tag.put("ModuleLibrary", libList);
+
+        if (!declaredVariables.isEmpty()) {
+            CompoundTag varTag = new CompoundTag();
+            for (Map.Entry<String, Double> entry : declaredVariables.entrySet()) {
+                varTag.putDouble(entry.getKey(), entry.getValue());
+            }
+            tag.put("Variables", varTag);
+        }
         return tag;
     }
 
     public static NodeGraph fromNbt(CompoundTag tag) {
         NodeGraph graph = new NodeGraph();
-        if (tag == null || tag.isEmpty()) {
+        if (tag == null) {
             return graph;
         }
         int maxId = 0;
@@ -434,23 +407,30 @@ public class NodeGraph {
                 maxId = node.id;
             }
         }
-        graph.nextNodeId = Math.max(maxId + 1, tag.getInt("NextNodeId"));
+        graph.nextNodeId = Math.max(tag.getInt("NextNodeId"), maxId + 1);
         graph.nextModuleId = Math.max(1, tag.getInt("NextModuleId"));
 
         ListTag wireList = tag.getList("Wires", Tag.TAG_COMPOUND);
         for (int i = 0; i < wireList.size(); i++) {
-            GraphWire wire = GraphWire.fromNbt(wireList.getCompound(i));
-            if (graph.getNode(wire.fromNodeId) != null && graph.getNode(wire.toNodeId) != null) {
-                graph.wires.add(wire);
-            }
+            graph.wires.add(GraphWire.fromNbt(wireList.getCompound(i)));
         }
 
-        ListTag modList = tag.getList("ModuleLibrary", Tag.TAG_COMPOUND);
-        for (int i = 0; i < modList.size(); i++) {
-            GraphNode mod = GraphNode.fromNbt(modList.getCompound(i));
+        ListTag libList = tag.getList("ModuleLibrary", Tag.TAG_COMPOUND);
+        for (int i = 0; i < libList.size(); i++) {
+            GraphNode mod = GraphNode.fromNbt(libList.getCompound(i));
+            mod.id = 0;
             graph.moduleLibrary.add(mod);
         }
-        graph.nextModuleId = Math.max(graph.nextModuleId, graph.moduleLibrary.size() + 1);
+        if (graph.nextModuleId <= graph.moduleLibrary.size()) {
+            graph.nextModuleId = graph.moduleLibrary.size() + 1;
+        }
+
+        if (tag.contains("Variables", Tag.TAG_COMPOUND)) {
+            CompoundTag varTag = tag.getCompound("Variables");
+            for (String key : varTag.getAllKeys()) {
+                graph.declaredVariables.put(key, varTag.getDouble(key));
+            }
+        }
         return graph;
     }
 

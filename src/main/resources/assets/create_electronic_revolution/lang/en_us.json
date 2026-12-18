@@ -1,16 +1,13 @@
 {
   "itemGroup.create_electronic_revolution.main_tab": "Create: Electronic Revolution",
-
   "item.create_electronic_revolution.amethyst_transistor": "Amethyst Transistor",
   "item.create_electronic_revolution.storage_drive": "Storage Drive",
   "item.create_electronic_revolution.program_disk": "Program Disk",
-
   "block.create_electronic_revolution.control_terminal": "Control Terminal",
   "block.create_electronic_revolution.power_supply": "Rack Power Supply",
   "block.create_electronic_revolution.processor_rack": "Processor Rack",
   "block.create_electronic_revolution.storage_rack": "Storage Rack",
   "block.create_electronic_revolution.disk_writer": "Disk Writer",
-
   "tooltip.create_electronic_revolution.amethyst_transistor.line1": "Resonant Timing Element: Unlocks Delay/Latch/Pulse/Counter/Clock/Smooth nodes",
   "tooltip.create_electronic_revolution.amethyst_transistor.line2": "Right-click any front slot of a Processor Rack to insert (up to 20Hz)",
   "tooltip.create_electronic_revolution.storage_drive.line1": "Magnetic Drive Module: +%s Program | +%s Frequencies | +%s Memory Slots",
@@ -19,7 +16,6 @@
   "tooltip.create_electronic_revolution.program_disk.name": "Program: %s",
   "tooltip.create_electronic_revolution.program_disk.bootable": "[Mainframe Boot Disk]",
   "tooltip.create_electronic_revolution.program_disk.has_data": "Contains Node Graph Data",
-
   "message.create_electronic_revolution.power_supply.status": "Power Supply Energy: %s / %s FE",
   "message.create_electronic_revolution.storage_rack.status": "Storage Rack Bonus: +%s Programs | +%s Frequencies | +%s Memory Slots",
   "message.create_electronic_revolution.processor_rack.status": "Installed: Tubesx%s | Amethyst Transistorsx%s (Right-click front slots)",
@@ -29,7 +25,6 @@
   "message.create_electronic_revolution.disk_burn.fail": "No inserted disk found in connected Disk Writers",
   "message.create_electronic_revolution.disk_load.ok": "Node graph loaded from disk",
   "message.create_electronic_revolution.disk_load.fail": "No disk with program data found",
-
   "gui.create_electronic_revolution.mode.mini": "Mode: Mini Core (Standalone Terminal)",
   "gui.create_electronic_revolution.mode.mainframe": "Mode: Mainframe Cluster",
   "gui.create_electronic_revolution.label.state": "State",
@@ -38,7 +33,6 @@
   "gui.create_electronic_revolution.state.running": "Running",
   "gui.create_electronic_revolution.state.fault_no_power": "Fault: Insufficient Power",
   "gui.create_electronic_revolution.state.fault_no_cpu": "Fault: No CPU Tubes Installed",
-
   "gui.create_electronic_revolution.label.hardware": "Racks: CPUx%s | Memx%s | Pwrx%s | Diskx%s",
   "gui.create_electronic_revolution.label.tubes": "Elements: Tubesx%s | Amethyst Transistorsx%s",
   "gui.create_electronic_revolution.label.drives": "Installed Drives: %s / %s",
@@ -46,7 +40,6 @@
   "gui.create_electronic_revolution.label.clock": "Clock: %s | Timing: %s",
   "gui.create_electronic_revolution.label.energy": "Cluster Power: %s / %s FE (Draw %s FE/t)",
   "gui.create_electronic_revolution.processor_rack.stats": "Rack Output: +%s Nodes | Full Draw: %s FE/t",
-
   "gui.create_electronic_revolution.button.boot_short": "Boot",
   "gui.create_electronic_revolution.button.shutdown_short": "Stop",
   "gui.create_electronic_revolution.button.auto_boot_short_on": "Auto:ON",
@@ -57,7 +50,6 @@
   "gui.create_electronic_revolution.button.unpack": "Unpack",
   "gui.create_electronic_revolution.button.apply": "OK",
   "gui.create_electronic_revolution.channel_hint": "Name (frequency or module)",
-
   "gui.create_electronic_revolution.toast.node_limit": "Node limit reached (max %s)",
   "gui.create_electronic_revolution.toast.cycle_blocked": "Circular wire loop is not allowed",
   "gui.create_electronic_revolution.toast.burning_disk": "Writing to disk...",
@@ -65,13 +57,11 @@
   "gui.create_electronic_revolution.toast.packed": "Encapsulated into module",
   "gui.create_electronic_revolution.toast.unpacked": "Unpacked module",
   "gui.create_electronic_revolution.toast.pack_need_two": "Select 2+ nodes (box select or Ctrl+click) to pack",
-
   "gui.create_electronic_revolution.node_cat.io": "I/O",
   "gui.create_electronic_revolution.node_cat.math": "Math",
   "gui.create_electronic_revolution.node_cat.logic": "Logic",
   "gui.create_electronic_revolution.node_cat.timing": "Timing",
   "gui.create_electronic_revolution.node_cat.debug": "Debug",
-
   "gui.create_electronic_revolution.node.constant": "Constant",
   "gui.create_electronic_revolution.node.redstone_in": "Redstone In",
   "gui.create_electronic_revolution.node.redstone_out": "Redstone Out",
@@ -100,5 +90,31 @@
   "gui.create_electronic_revolution.node.clock": "Clock",
   "gui.create_electronic_revolution.node.smooth": "Smooth",
   "gui.create_electronic_revolution.node.probe": "Live Probe",
-  "gui.create_electronic_revolution.node.subgraph": "Module"
+  "gui.create_electronic_revolution.node.subgraph": "Module",
+  "block.create_electronic_revolution.wireless_relay": "Wireless Relay Station",
+  "block.create_electronic_revolution.wireless_terminal": "Wireless Network Terminal",
+  "block.create_electronic_revolution.advanced_wireless_terminal": "Advanced Wireless Network Terminal",
+  "item.create_electronic_revolution.network_connector": "Network Connector",
+  "item.create_electronic_revolution.network_connector.bound_terminal": "Bound Control Terminal: (%s, %s, %s)",
+  "item.create_electronic_revolution.network_connector.no_terminal": "Right-click a Control Terminal first to bind",
+  "item.create_electronic_revolution.network_connector.wrong_dim": "Cannot link across dimensions",
+  "item.create_electronic_revolution.network_connector.linked": "Linked device to Control Terminal (%s, %s, %s)",
+  "item.create_electronic_revolution.network_connector.cleared": "Cleared bound terminal",
+  "item.create_electronic_revolution.network_connector.tooltip_bound": "Bound Terminal: (%s, %s, %s)",
+  "item.create_electronic_revolution.network_connector.tooltip_empty": "Unbound",
+  "item.create_electronic_revolution.network_connector.tooltip_usage": "Right-click a Control Terminal, then a Relay or Wireless Terminal to link (Sneak + right-click air to clear)",
+  "gui.create_electronic_revolution.node.create_link_out": "Create Link TX",
+  "gui.create_electronic_revolution.wireless.unbound": "Status: Unbound (use Network Connector)",
+  "gui.create_electronic_revolution.wireless.bound_pos": "Bound Host: (%s, %s, %s)",
+  "gui.create_electronic_revolution.wireless.status_online": "Signal Online (%s hops)",
+  "gui.create_electronic_revolution.wireless.status_out_of_range": "Signal Offline (out of range or host off)",
+  "gui.create_electronic_revolution.wireless.range": "Range: %s blocks",
+  "gui.create_electronic_revolution.wireless.freq_set": "Frequency set to: %s",
+  "gui.create_electronic_revolution.wireless.freq_label": "Frequency: %s",
+  "gui.create_electronic_revolution.wireless.redstone_out": "Redstone Out: %s (range %s)",
+  "gui.create_electronic_revolution.wireless.mode_rx": "Mode: Receive Redstone (0-15)",
+  "gui.create_electronic_revolution.wireless.mode_tx": "Mode: Transmit Redstone to Frequency",
+  "gui.create_electronic_revolution.wireless.mode_create": "Mode: Bridge to Create Redstone Link",
+  "gui.create_electronic_revolution.wireless.create_slot_set": "Create Link Slot #%s set to: %s",
+  "gui.create_electronic_revolution.wireless.live_val": "Live Value: %s (range %s)"
 }

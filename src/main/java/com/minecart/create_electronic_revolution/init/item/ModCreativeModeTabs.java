@@ -28,6 +28,10 @@ public class ModCreativeModeTabs {
                         output.accept(ModBlocks.PROCESSOR_RACK.get());
                         output.accept(ModBlocks.STORAGE_RACK.get());
                         output.accept(ModBlocks.DISK_WRITER.get());
+                        output.accept(ModBlocks.WIRELESS_RELAY.get());
+                        output.accept(ModBlocks.WIRELESS_TERMINAL.get());
+                        output.accept(ModBlocks.ADVANCED_WIRELESS_TERMINAL.get());
+                        output.accept(ModItems.NETWORK_CONNECTOR.get());
                         output.accept(ModItems.AMETHYST_TRANSISTOR.get());
                         output.accept(ModItems.STORAGE_DRIVE.get());
                         output.accept(ModItems.PROGRAM_DISK.get());

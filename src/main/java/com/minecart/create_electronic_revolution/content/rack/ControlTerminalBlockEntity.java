@@ -5,7 +5,17 @@ import com.minecart.create_electronic_revolution.content.graph.GraphEvaluator;
 import com.minecart.create_electronic_revolution.content.graph.NodeGraph;
 import com.minecart.create_electronic_revolution.content.rack.menu.ControlTerminalMenu;
 import com.minecart.create_electronic_revolution.init.ModBlockEntities;
+import com.simibubi.create.Create;
 import com.simibubi.create.api.equipment.goggles.IHaveGoggleInformation;
+import com.simibubi.create.content.redstone.link.IRedstoneLinkable;
+import com.simibubi.create.content.redstone.link.RedstoneLinkNetworkHandler;
+import net.createmod.catnip.data.Couple;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.Items;
+import net.minecraftforge.registries.ForgeRegistries;
+import java.util.Iterator;
+import java.util.Objects;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -61,6 +71,8 @@ public class ControlTerminalBlockEntity extends BlockEntity implements MenuProvi
     private NodeGraph nodeGraph = new NodeGraph();
     private final GraphEvaluator evaluator = new GraphEvaluator();
     private Map<Integer, Double> clientLiveValues = new HashMap<>();
+    private Map<String, Double> clientLiveVariables = new HashMap<>();
+    private final Map<Integer, CreateLinkTransmitter> createLinkTransmitters = new HashMap<>();
 
     private final MiniEnergyStorage miniEnergy;
     private LazyOptional<IEnergyStorage> energyCap;
@@ -103,6 +115,10 @@ public class ControlTerminalBlockEntity extends BlockEntity implements MenuProvi
 
     public Map<Integer, Double> getLiveValues() {
         return (level != null && level.isClientSide) ? clientLiveValues : evaluator.getLastOutputs();
+    }
+
+    public Map<String, Double> getLiveVariables() {
+        return (level != null && level.isClientSide) ? clientLiveVariables : evaluator.getVariables();
     }
 
     public int getRedstoneOutputSignal() {
@@ -265,6 +281,7 @@ public class ControlTerminalBlockEntity extends BlockEntity implements MenuProvi
         this.desiredRunning = false;
         this.bootTicksRemaining = 0;
         this.evaluator.resetRuntime();
+        clearCreateLinkTransmitters();
         updateRedstoneOutput(0);
         setComputerState(ComputerState.OFFLINE);
     }
@@ -331,10 +348,12 @@ public class ControlTerminalBlockEntity extends BlockEntity implements MenuProvi
             case RUNNING -> {
                 if (!hasValidCpu()) {
                     evaluator.resetRuntime();
+                    clearCreateLinkTransmitters();
                     updateRedstoneOutput(0);
                     setComputerState(ComputerState.FAULT_NO_CPU);
                 } else if (!consumeClusterEnergy(snapshot.energyPerTick)) {
                     evaluator.resetRuntime();
+                    clearCreateLinkTransmitters();
                     updateRedstoneOutput(0);
                     setComputerState(ComputerState.FAULT_NO_POWER);
                 } else {
@@ -367,6 +386,7 @@ public class ControlTerminalBlockEntity extends BlockEntity implements MenuProvi
         int incoming = getIncomingRedstoneExcludingSelf();
         evaluator.evaluate(level, nodeGraph, incoming, snapshot.timingUnlocked);
         updateRedstoneOutput(evaluator.getLastRedstoneOutput());
+        syncCreateLinkTransmitters();
     }
 
     private int getIncomingRedstoneExcludingSelf() {
@@ -533,6 +553,7 @@ public class ControlTerminalBlockEntity extends BlockEntity implements MenuProvi
         snapshot.toBytes(buf);
         buf.writeNbt(nodeGraph.toNbt());
         buf.writeNbt(evaluator.serializeLiveValues());
+        buf.writeNbt(evaluator.serializeLiveVariables());
     }
 
     public void readSyncData(FriendlyByteBuf buf) {
@@ -542,6 +563,7 @@ public class ControlTerminalBlockEntity extends BlockEntity implements MenuProvi
         this.snapshot = RackClusterSnapshot.fromBytes(buf);
         this.nodeGraph = NodeGraph.fromNbt(buf.readNbt());
         this.clientLiveValues = GraphEvaluator.deserializeLiveValues(buf.readNbt());
+        this.clientLiveVariables = GraphEvaluator.deserializeLiveVariables(buf.readNbt());
     }
 
     @Override
@@ -576,6 +598,7 @@ public class ControlTerminalBlockEntity extends BlockEntity implements MenuProvi
         tag.put("Snapshot", snapshot.toNbt());
         tag.put("NodeGraph", nodeGraph.toNbt());
         tag.put("LiveValues", evaluator.serializeLiveValues());
+        tag.put("LiveVariables", evaluator.serializeLiveVariables());
     }
 
     @Override
@@ -596,6 +619,9 @@ public class ControlTerminalBlockEntity extends BlockEntity implements MenuProvi
         }
         if (tag.contains("LiveValues", CompoundTag.TAG_COMPOUND)) {
             this.clientLiveValues = GraphEvaluator.deserializeLiveValues(tag.getCompound("LiveValues"));
+        }
+        if (tag.contains("LiveVariables", CompoundTag.TAG_COMPOUND)) {
+            this.clientLiveVariables = GraphEvaluator.deserializeLiveVariables(tag.getCompound("LiveVariables"));
         }
         this.dirtyTopology = true;
     }
@@ -620,6 +646,125 @@ public class ControlTerminalBlockEntity extends BlockEntity implements MenuProvi
     @Override
     public AbstractContainerMenu createMenu(int containerId, Inventory playerInventory, Player player) {
         return new ControlTerminalMenu(containerId, playerInventory, this);
+    }
+
+    @Override
+    public void setRemoved() {
+        clearCreateLinkTransmitters();
+        super.setRemoved();
+    }
+
+    private void syncCreateLinkTransmitters() {
+        if (level == null || level.isClientSide) {
+            return;
+        }
+        Map<Integer, GraphEvaluator.CreateLinkSignal> active = evaluator.getActiveCreateLinks();
+        Iterator<Map.Entry<Integer, CreateLinkTransmitter>> it = createLinkTransmitters.entrySet().iterator();
+        while (it.hasNext()) {
+            Map.Entry<Integer, CreateLinkTransmitter> entry = it.next();
+            if (!active.containsKey(entry.getKey())) {
+                CreateLinkTransmitter tx = entry.getValue();
+                tx.strength = 0;
+                tx.alive = false;
+                Create.REDSTONE_LINK_NETWORK_HANDLER.updateNetworkOf(level, tx);
+                Create.REDSTONE_LINK_NETWORK_HANDLER.removeFromNetwork(level, tx);
+                it.remove();
+            }
+        }
+        for (Map.Entry<Integer, GraphEvaluator.CreateLinkSignal> entry : active.entrySet()) {
+            int nodeId = entry.getKey();
+            GraphEvaluator.CreateLinkSignal sig = entry.getValue();
+            CreateLinkTransmitter existing = createLinkTransmitters.get(nodeId);
+            if (existing != null && (!Objects.equals(existing.itemA, sig.itemA()) || !Objects.equals(existing.itemB, sig.itemB()))) {
+                existing.strength = 0;
+                existing.alive = false;
+                Create.REDSTONE_LINK_NETWORK_HANDLER.updateNetworkOf(level, existing);
+                Create.REDSTONE_LINK_NETWORK_HANDLER.removeFromNetwork(level, existing);
+                existing = null;
+            }
+            if (existing == null) {
+                CreateLinkTransmitter tx = new CreateLinkTransmitter(worldPosition, sig.itemA(), sig.itemB(), sig.strength());
+                createLinkTransmitters.put(nodeId, tx);
+                Create.REDSTONE_LINK_NETWORK_HANDLER.addToNetwork(level, tx);
+                Create.REDSTONE_LINK_NETWORK_HANDLER.updateNetworkOf(level, tx);
+            } else if (existing.strength != sig.strength()) {
+                existing.strength = sig.strength();
+                Create.REDSTONE_LINK_NETWORK_HANDLER.updateNetworkOf(level, existing);
+            }
+        }
+    }
+
+    private void clearCreateLinkTransmitters() {
+        if (level != null && !level.isClientSide) {
+            for (CreateLinkTransmitter tx : createLinkTransmitters.values()) {
+                tx.strength = 0;
+                tx.alive = false;
+                Create.REDSTONE_LINK_NETWORK_HANDLER.updateNetworkOf(level, tx);
+                Create.REDSTONE_LINK_NETWORK_HANDLER.removeFromNetwork(level, tx);
+            }
+        }
+        createLinkTransmitters.clear();
+    }
+
+    private static RedstoneLinkNetworkHandler.Frequency resolveCreateFrequency(String itemId) {
+        if (itemId == null || itemId.isBlank()) {
+            return RedstoneLinkNetworkHandler.Frequency.EMPTY;
+        }
+        ResourceLocation rl = ResourceLocation.tryParse(itemId.trim());
+        if (rl == null) {
+            return RedstoneLinkNetworkHandler.Frequency.EMPTY;
+        }
+        Item item = ForgeRegistries.ITEMS.getValue(rl);
+        if (item == null || item == Items.AIR) {
+            return RedstoneLinkNetworkHandler.Frequency.EMPTY;
+        }
+        return RedstoneLinkNetworkHandler.Frequency.of(new ItemStack(item));
+    }
+
+    private static final class CreateLinkTransmitter implements IRedstoneLinkable {
+        private final BlockPos pos;
+        private final String itemA;
+        private final String itemB;
+        private final Couple<RedstoneLinkNetworkHandler.Frequency> key;
+        private int strength;
+        private boolean alive = true;
+
+        CreateLinkTransmitter(BlockPos pos, String itemA, String itemB, int strength) {
+            this.pos = pos.immutable();
+            this.itemA = itemA == null ? "" : itemA;
+            this.itemB = itemB == null ? "" : itemB;
+            this.key = Couple.create(resolveCreateFrequency(this.itemA), resolveCreateFrequency(this.itemB));
+            this.strength = strength;
+        }
+
+        @Override
+        public int getTransmittedStrength() {
+            return strength;
+        }
+
+        @Override
+        public void setReceivedStrength(int power) {
+        }
+
+        @Override
+        public boolean isListening() {
+            return false;
+        }
+
+        @Override
+        public boolean isAlive() {
+            return alive;
+        }
+
+        @Override
+        public Couple<RedstoneLinkNetworkHandler.Frequency> getNetworkKey() {
+            return key;
+        }
+
+        @Override
+        public BlockPos getLocation() {
+            return pos;
+        }
     }
 
     private class MiniEnergyStorage extends EnergyStorage {

@@ -6,6 +6,9 @@ import com.minecart.create_electronic_revolution.content.rack.DiskWriterBlockEnt
 import com.minecart.create_electronic_revolution.content.rack.PowerSupplyBlockEntity;
 import com.minecart.create_electronic_revolution.content.rack.ProcessorRackBlockEntity;
 import com.minecart.create_electronic_revolution.content.rack.StorageRackBlockEntity;
+import com.minecart.create_electronic_revolution.content.wireless.AdvancedWirelessTerminalBlockEntity;
+import com.minecart.create_electronic_revolution.content.wireless.WirelessRelayBlockEntity;
+import com.minecart.create_electronic_revolution.content.wireless.WirelessTerminalBlockEntity;
 import com.minecart.create_electronic_revolution.init.block.ModBlocks;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraftforge.eventbus.api.IEventBus;
@@ -40,6 +43,18 @@ public class ModBlockEntities {
     public static final RegistryObject<BlockEntityType<DiskWriterBlockEntity>> DISK_WRITER =
             BLOCK_ENTITIES.register("disk_writer", () -> BlockEntityType.Builder
                     .of(DiskWriterBlockEntity::new, ModBlocks.DISK_WRITER.get()).build(null));
+
+    public static final RegistryObject<BlockEntityType<WirelessRelayBlockEntity>> WIRELESS_RELAY =
+            BLOCK_ENTITIES.register("wireless_relay", () -> BlockEntityType.Builder
+                    .of(WirelessRelayBlockEntity::new, ModBlocks.WIRELESS_RELAY.get()).build(null));
+
+    public static final RegistryObject<BlockEntityType<WirelessTerminalBlockEntity>> WIRELESS_TERMINAL =
+            BLOCK_ENTITIES.register("wireless_terminal", () -> BlockEntityType.Builder
+                    .of(WirelessTerminalBlockEntity::new, ModBlocks.WIRELESS_TERMINAL.get()).build(null));
+
+    public static final RegistryObject<BlockEntityType<AdvancedWirelessTerminalBlockEntity>> ADVANCED_WIRELESS_TERMINAL =
+            BLOCK_ENTITIES.register("advanced_wireless_terminal", () -> BlockEntityType.Builder
+                    .of(AdvancedWirelessTerminalBlockEntity::new, ModBlocks.ADVANCED_WIRELESS_TERMINAL.get()).build(null));
 
     public static void register(IEventBus eventBus) {
         BLOCK_ENTITIES.register(eventBus);

@@ -7,27 +7,28 @@ import net.minecraftforge.fml.event.config.ModConfigEvent;
 
 /**
  * 模组通用配置类（Common Config）。
- *
- * <p>对应生成配置文件：{@code config/create_electronic_revolution-common.toml}。
- * 所有字段都用 {@code public static final ForgeConfigSpec.xxxValue} 暴露，
- * 其它类可以直接读取 {@code Config.XXX.get()}，无需再包一层缓存字段。</p>
  */
 @Mod.EventBusSubscriber(modid = CreateElectronicRevolution.MOD_ID, bus = Mod.EventBusSubscriber.Bus.MOD)
 public class Config {
 
     private static final ForgeConfigSpec.Builder BUILDER = new ForgeConfigSpec.Builder();
 
-    // ==================== 调试 ====================
+    // ==================== 调试与编辑器 ====================
 
     public static final ForgeConfigSpec.BooleanValue DEBUG_LOGGING;
     public static final ForgeConfigSpec.BooleanValue EDITOR_LEFT_DRAG_PANS;
-    public static final ForgeConfigSpec.BooleanValue EDITOR_SCRATCH_STYLE;
     public static final ForgeConfigSpec.BooleanValue EDITOR_AUTO_FUSE_CONSTANT;
     public static final ForgeConfigSpec.BooleanValue EDITOR_OVERLAP_WIRE_COLOR;
 
     // ==================== 机器参数 ====================
 
     public static final ForgeConfigSpec.IntValue DEFAULT_ENERGY_USAGE;
+
+    // ==================== 无线网络参数 ====================
+
+    public static final ForgeConfigSpec.IntValue WIRELESS_TERMINAL_RANGE;
+    public static final ForgeConfigSpec.IntValue WIRELESS_RELAY_RANGE;
+    public static final ForgeConfigSpec.IntValue WIRELESS_ADVANCED_RANGE;
 
     // ==================== 计算机机柜参数 ====================
 
@@ -65,15 +66,24 @@ public class Config {
         EDITOR_LEFT_DRAG_PANS = BUILDER
                 .comment("控制终端节点图操作方式：true = 左键拖拽平移、右键框选/选择（默认）；false = 左键框选/选择、右键平移")
                 .define("leftDragPansRightSelects", true);
-        EDITOR_SCRATCH_STYLE = BUILDER
-                .comment("节点图外观风格：false = 机械动力蓝图风格（默认）；true = Scratch 直白积木风格")
-                .define("scratchBlockStyle", false);
         EDITOR_AUTO_FUSE_CONSTANT = BUILDER
                 .comment("将常数节点拖拽到二元运算节点上时是否自动融合（如 X+Y 变为 X+3）")
                 .define("autoFuseConstant", true);
         EDITOR_OVERLAP_WIRE_COLOR = BUILDER
                 .comment("多条连线发生重叠时是否自动为重叠线切换区分颜色")
                 .define("overlapWireAutoColor", true);
+        BUILDER.pop();
+
+        BUILDER.push("wireless");
+        WIRELESS_TERMINAL_RANGE = BUILDER
+                .comment("无线网络终端单跳最大有效通信半径（格）")
+                .defineInRange("wirelessTerminalRange", 64, 8, 512);
+        WIRELESS_RELAY_RANGE = BUILDER
+                .comment("中继站单跳覆盖与接力半径（格）")
+                .defineInRange("wirelessRelayRange", 64, 8, 512);
+        WIRELESS_ADVANCED_RANGE = BUILDER
+                .comment("高级网络无线终端单跳最大有效通信半径（格）")
+                .defineInRange("wirelessAdvancedRange", 128, 16, 1024);
         BUILDER.pop();
 
         BUILDER.push("machines");
@@ -120,7 +130,7 @@ public class Config {
                 .comment("每个储存器架提供的常驻程序容量")
                 .defineInRange("programsPerStorageRack", 4, 1, 64);
         CHANNELS_PER_STORAGE_RACK = BUILDER
-                .comment("每个储存器架提供的信道挂载上限")
+                .comment("每个储存器架提供的频段挂载上限")
                 .defineInRange("channelsPerStorageRack", 16, 1, 512);
         MEMORY_SLOTS_PER_STORAGE_RACK = BUILDER
                 .comment("每个储存器架提供的持久变量槽位数")
@@ -130,7 +140,7 @@ public class Config {
                 .comment("控制终端独立运行时（迷你模式）的最大节点数")
                 .defineInRange("miniMaxNodes", 8, 1, 64);
         MINI_MAX_CHANNELS = BUILDER
-                .comment("控制终端独立运行时（迷你模式）的最大信道数")
+                .comment("控制终端独立运行时（迷你模式）的最大频段数")
                 .defineInRange("miniMaxChannels", 2, 1, 32);
         MINI_TICK_INTERVAL = BUILDER
                 .comment("控制终端独立运行时（迷你模式）的求值周期 (ticks)")

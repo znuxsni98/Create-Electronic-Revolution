@@ -9,7 +9,7 @@ import java.util.Comparator;
 import java.util.List;
 
 /**
- * 节点图中的单个节点实例（支持普通节点、封装端口节点与可复用封装模块 {@link NodeType#SUBGRAPH}）。
+ * 节点图中的单个节点实例（支持普通节点、机械动力无线双物品频率节点、封装端口节点与可复用封装模块 {@link NodeType#SUBGRAPH}）。
  */
 public class GraphNode {
 
@@ -19,8 +19,11 @@ public class GraphNode {
     public int y;
     public double paramA;
     public double paramB;
-    /** 无线频段名、封装端口名或封装模块自定义名称。 */
+    /** 无线频段名、变量名、封装端口名或封装模块自定义名称。 */
     public String textParam = "";
+    /** 兼容机械动力无线红石（CREATE_LINK_OUT）的双物品频率注册名（如 minecraft:redstone）。 */
+    public String itemParamA = "";
+    public String itemParamB = "";
     /** 常数拖动融合到二元运算引脚 A/B（如 X+Y 融合为 X+3）。 */
     public boolean inlineConstA = false;
     public double inlineValA = 0.0;
@@ -63,12 +66,16 @@ public class GraphNode {
             case CLOCK -> paramA = 20.0;
             case SMOOTH -> paramA = 0.25;
             case CHANNEL_IN, CHANNEL_OUT -> textParam = "基地.警报";
+            case CREATE_LINK_OUT -> {
+                itemParamA = "minecraft:redstone";
+                itemParamB = "";
+            }
             case VAR_GET, VAR_SET -> textParam = "变量1";
             case SUB_INPUT -> textParam = "输入";
             case SUB_OUTPUT -> textParam = "输出";
             case SUBGRAPH -> {
                 textParam = "封装模块";
-                paramA = 1.0; // 默认中等封装范围（0=小 260×180, 1=中 420×280, 2=大 620×400）
+                paramA = 1.0;
             }
             default -> {
                 paramA = 0.0;
@@ -229,6 +236,12 @@ public class GraphNode {
         tag.putDouble("ParamA", paramA);
         tag.putDouble("ParamB", paramB);
         tag.putString("TextParam", textParam == null ? "" : textParam);
+        if (itemParamA != null && !itemParamA.isEmpty()) {
+            tag.putString("ItemA", itemParamA);
+        }
+        if (itemParamB != null && !itemParamB.isEmpty()) {
+            tag.putString("ItemB", itemParamB);
+        }
         if (inlineConstA) {
             tag.putBoolean("InlineA", true);
             tag.putDouble("InlineValA", inlineValA);
@@ -274,6 +287,8 @@ public class GraphNode {
         node.paramA = tag.getDouble("ParamA");
         node.paramB = tag.getDouble("ParamB");
         node.textParam = tag.getString("TextParam");
+        node.itemParamA = tag.getString("ItemA");
+        node.itemParamB = tag.getString("ItemB");
         node.inlineConstA = tag.getBoolean("InlineA");
         node.inlineValA = tag.getDouble("InlineValA");
         node.inlineConstB = tag.getBoolean("InlineB");
