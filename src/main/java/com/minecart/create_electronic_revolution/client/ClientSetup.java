@@ -1,27 +1,40 @@
 package com.minecart.create_electronic_revolution.client;
 
 import com.minecart.create_electronic_revolution.CreateElectronicRevolution;
+import com.minecart.create_electronic_revolution.client.ct.ModSpriteShifts;
+import com.minecart.create_electronic_revolution.client.ct.RackCTBehaviour;
 import com.minecart.create_electronic_revolution.client.renderer.DiskWriterRenderer;
 import com.minecart.create_electronic_revolution.client.renderer.ProcessorRackRenderer;
 import com.minecart.create_electronic_revolution.client.renderer.StorageRackRenderer;
 import com.minecart.create_electronic_revolution.client.screen.ControlTerminalScreen;
 import com.minecart.create_electronic_revolution.init.ModBlockEntities;
 import com.minecart.create_electronic_revolution.init.ModMenuTypes;
+import com.minecart.create_electronic_revolution.init.block.ModBlocks;
+import com.simibubi.create.foundation.block.connected.CTModel;
+import com.simibubi.create.foundation.model.ModelSwapper;
 import net.minecraft.client.gui.screens.MenuScreens;
+import net.minecraft.client.resources.model.BakedModel;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.level.block.Block;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.client.event.EntityRenderersEvent;
+import net.minecraftforge.client.event.ModelEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.event.lifecycle.FMLClientSetupEvent;
 
+import java.util.List;
+import java.util.Map;
+
 /**
- * 客户端专属注册中心：绑定控制终端蓝图编辑器与处理器架/储存器架/磁盘写入器的 3D 渲染器。
+ * 客户端注册中心：绑定控制终端界面、3D 方块实体渲染器以及机械动力原生 CTModel 无缝贴图包装。
  */
 @Mod.EventBusSubscriber(modid = CreateElectronicRevolution.MOD_ID, bus = Mod.EventBusSubscriber.Bus.MOD, value = Dist.CLIENT)
 public class ClientSetup {
 
     @SubscribeEvent
     public static void onClientSetup(FMLClientSetupEvent event) {
+        ModSpriteShifts.init();
         event.enqueueWork(() ->
                 MenuScreens.register(ModMenuTypes.CONTROL_TERMINAL_MENU.get(), ControlTerminalScreen::new));
     }
@@ -31,5 +44,23 @@ public class ClientSetup {
         event.registerBlockEntityRenderer(ModBlockEntities.PROCESSOR_RACK.get(), ProcessorRackRenderer::new);
         event.registerBlockEntityRenderer(ModBlockEntities.STORAGE_RACK.get(), StorageRackRenderer::new);
         event.registerBlockEntityRenderer(ModBlockEntities.DISK_WRITER.get(), DiskWriterRenderer::new);
+    }
+
+    @SubscribeEvent
+    public static void onModifyBakingResult(ModelEvent.ModifyBakingResult event) {
+        ModSpriteShifts.init();
+        Map<ResourceLocation, BakedModel> models = event.getModels();
+        RackCTBehaviour behaviour = new RackCTBehaviour();
+        List<Block> racks = List.of(
+                ModBlocks.CONTROL_TERMINAL.get(),
+                ModBlocks.POWER_SUPPLY.get(),
+                ModBlocks.PROCESSOR_RACK.get(),
+                ModBlocks.STORAGE_RACK.get(),
+                ModBlocks.DISK_WRITER.get()
+        );
+        for (Block rack : racks) {
+            ModelSwapper.swapModels(models, ModelSwapper.getAllBlockStateModelLocations(rack),
+                    original -> new CTModel(original, behaviour));
+        }
     }
 }

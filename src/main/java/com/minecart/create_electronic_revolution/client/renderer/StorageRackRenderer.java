@@ -3,28 +3,23 @@ package com.minecart.create_electronic_revolution.client.renderer;
 import com.minecart.create_electronic_revolution.content.rack.AbstractRackBlock;
 import com.minecart.create_electronic_revolution.content.rack.StorageRackBlockEntity;
 import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.math.Axis;
-import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.blockentity.BlockEntityRenderer;
 import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
-import net.minecraft.client.renderer.entity.ItemRenderer;
 import net.minecraft.core.Direction;
-import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.state.BlockState;
 
 /**
- * 储存器架 3D 渲染器：在内凹 4 层抽屉槽位中实体渲染已插入的储存盘。
+ * 储存器架 3D 立体储存盘渲染器：在 4 层内凹抽屉中绘制带工业铁外壳、黄铜拉手与状态灯的真 3D 储存盘模块。
  */
 public class StorageRackRenderer implements BlockEntityRenderer<StorageRackBlockEntity> {
 
-    private final ItemRenderer itemRenderer;
-
     public StorageRackRenderer(BlockEntityRendererProvider.Context ctx) {
-        this.itemRenderer = Minecraft.getInstance().getItemRenderer();
     }
 
     @Override
@@ -34,14 +29,10 @@ public class StorageRackRenderer implements BlockEntityRenderer<StorageRackBlock
         Direction facing = state.getValue(AbstractRackBlock.FACING);
         boolean active = state.getValue(AbstractRackBlock.ACTIVE);
 
-        int light;
-        if (active) {
-            light = LightTexture.FULL_BRIGHT;
-        } else if (be.getLevel() != null) {
-            light = LevelRenderer.getLightColor(be.getLevel(), be.getBlockPos().relative(facing));
-        } else {
-            light = packedLight;
-        }
+        int ambientLight = (be.getLevel() != null)
+                ? LevelRenderer.getLightColor(be.getLevel(), be.getBlockPos().relative(facing))
+                : packedLight;
+        int ledLight = active ? LightTexture.FULL_BRIGHT : ambientLight;
 
         poseStack.pushPose();
         poseStack.translate(0.5, 0.5, 0.5);
@@ -54,21 +45,37 @@ public class StorageRackRenderer implements BlockEntityRenderer<StorageRackBlock
         };
         poseStack.mulPose(Axis.YP.rotationDegrees(yRot));
 
-        // 4 层水平储存槽中心 Y（从上至下，与 StorageRackBlock.getHitSlot 对齐）
-        float[] rowY = {0.31F, 0.105F, -0.105F, -0.31F};
+        // 4 层抽屉中心 Y（匹配 storage_rack.json 的 4 格内凹槽位）
+        float[] rowY = {0.32F, 0.105F, -0.105F, -0.32F};
+        VertexConsumer solid = Rack3DPrimitives.solidConsumer(buffer);
 
         for (int slot = 0; slot < StorageRackBlockEntity.SLOT_COUNT; slot++) {
             ItemStack stack = be.getInventory().getStackInSlot(slot);
             if (stack.isEmpty()) {
                 continue;
             }
-            poseStack.pushPose();
-            poseStack.translate(0.0F, rowY[slot], 0.45F);
-            poseStack.mulPose(Axis.XP.rotationDegrees(90.0F));
-            poseStack.scale(0.62F, 0.52F, 0.22F);
-            itemRenderer.renderStatic(stack, ItemDisplayContext.FIXED, light, packedOverlay,
-                    poseStack, buffer, be.getLevel(), 0);
-            poseStack.popPose();
+            float cy = rowY[slot];
+
+            // 1. 储存盘主体（12×2.1×3.0 px，严丝合缝滑入内凹隔舱）
+            Rack3DPrimitives.drawBox(solid, poseStack,
+                    -0.37F, cy - 0.065F, 0.31F,
+                    0.37F, cy + 0.065F, 0.49F,
+                    0.30F, 0.32F, 0.37F, 1.0F, ambientLight, packedOverlay);
+
+            // 2. 前方凸出黄铜拉手条（6.4×0.7×0.6 px）
+            Rack3DPrimitives.drawBox(solid, poseStack,
+                    -0.20F, cy - 0.022F, 0.49F,
+                    0.20F, cy + 0.022F, 0.53F,
+                    0.82F, 0.65F, 0.30F, 1.0F, ambientLight, packedOverlay);
+
+            // 3. 右侧发光读写状态灯（1.2×0.9×0.3 px）
+            float lr = active ? 0.32F : 0.25F;
+            float lg = active ? 0.96F : 0.52F;
+            float lb = active ? 0.72F : 0.46F;
+            Rack3DPrimitives.drawBox(solid, poseStack,
+                    0.26F, cy - 0.028F, 0.49F,
+                    0.33F, cy + 0.028F, 0.51F,
+                    lr, lg, lb, 1.0F, ledLight, packedOverlay);
         }
 
         poseStack.popPose();

@@ -11,13 +11,15 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 服务端权威节点图求值器：按拓扑顺序逐节点计算输出，维护时序与迟滞防抖节点状态。
+ * 服务端权威节点图求值器：支持多引脚输出与递归封装模块（{@link NodeType#SUBGRAPH}）求值。
  */
 public class GraphEvaluator {
 
     private List<GraphNode> compiledOrder = Collections.emptyList();
     private final Map<Integer, double[]> nodeInputs = new HashMap<>();
     private final Map<Integer, Double> lastOutputs = new HashMap<>();
+    private final Map<Integer, double[]> lastMultiOutputs = new HashMap<>();
+    private final Map<Integer, GraphEvaluator> subEvaluators = new HashMap<>();
 
     // 时序与状态节点运行态
     private final Map<Integer, Deque<Double>> delayBuffers = new HashMap<>();
@@ -40,6 +42,8 @@ public class GraphEvaluator {
 
     public void resetRuntime() {
         lastOutputs.clear();
+        lastMultiOutputs.clear();
+        subEvaluators.clear();
         delayBuffers.clear();
         latchStates.clear();
         hystStates.clear();
@@ -61,6 +65,11 @@ public class GraphEvaluator {
     }
 
     public void evaluate(Level level, NodeGraph graph, int incomingRedstone, boolean timingUnlocked) {
+        evaluateWithInjectedInputs(level, graph, incomingRedstone, timingUnlocked, Collections.emptyMap());
+    }
+
+    private void evaluateWithInjectedInputs(Level level, NodeGraph graph, int incomingRedstone,
+                                            boolean timingUnlocked, Map<Long, Double> injectedInputs) {
         if (compiledOrder.isEmpty() && !graph.isEmpty()) {
             recompile(graph);
         }
@@ -70,14 +79,15 @@ public class GraphEvaluator {
         }
 
         for (GraphNode node : compiledOrder) {
-            int inCount = node.type.getInputCount();
+            int inCount = node.getInputCount();
             double[] arr = nodeInputs.computeIfAbsent(node.id, k -> new double[inCount]);
             if (arr.length != inCount) {
                 arr = new double[inCount];
                 nodeInputs.put(node.id, arr);
             }
             for (int i = 0; i < arr.length; i++) {
-                arr[i] = 0.0;
+                long key = (((long) node.id) << 32) | (i & 0xFFFFFFFFL);
+                arr[i] = injectedInputs.getOrDefault(key, 0.0);
             }
         }
 
@@ -90,18 +100,48 @@ public class GraphEvaluator {
 
         for (GraphNode node : compiledOrder) {
             double[] in = nodeInputs.get(node.id);
-            double out;
+            double[] multiOut;
 
-            if (node.type.requiresTiming() && !timingUnlocked) {
-                out = 0.0;
+            if (node.type == NodeType.SUBGRAPH && node.subGraph != null) {
+                GraphEvaluator child = subEvaluators.computeIfAbsent(node.id, k -> {
+                    GraphEvaluator ev = new GraphEvaluator();
+                    ev.recompile(node.subGraph);
+                    return ev;
+                });
+                Map<Long, Double> childInject = new HashMap<>();
+                for (int i = 0; i < node.subInputBindings.size() && i < in.length; i++) {
+                    int[] bind = node.subInputBindings.get(i);
+                    long key = (((long) bind[0]) << 32) | (bind[1] & 0xFFFFFFFFL);
+                    childInject.put(key, in[i]);
+                }
+                child.evaluateWithInjectedInputs(level, node.subGraph, incomingRedstone, timingUnlocked, childInject);
+                redstoneOut = Math.max(redstoneOut, child.getLastRedstoneOutput());
+
+                int outCount = Math.max(1, node.subOutputBindings.size());
+                multiOut = new double[outCount];
+                for (int i = 0; i < node.subOutputBindings.size(); i++) {
+                    int[] bind = node.subOutputBindings.get(i);
+                    double[] innerVals = child.lastMultiOutputs.get(bind[0]);
+                    double v = (innerVals != null && bind[1] >= 0 && bind[1] < innerVals.length)
+                            ? innerVals[bind[1]]
+                            : child.lastOutputs.getOrDefault(bind[0], 0.0);
+                    multiOut[i] = Double.isFinite(v) ? v : 0.0;
+                }
             } else {
-                out = computeNode(level, node, in, incomingRedstone);
+                double out;
+                if (node.type.requiresTiming() && !timingUnlocked) {
+                    out = 0.0;
+                } else {
+                    out = computeNode(level, node, in, incomingRedstone);
+                }
+                if (!Double.isFinite(out)) {
+                    out = 0.0;
+                }
+                multiOut = new double[]{out};
             }
 
-            if (!Double.isFinite(out)) {
-                out = 0.0;
-            }
-            lastOutputs.put(node.id, out);
+            lastMultiOutputs.put(node.id, multiOut);
+            lastOutputs.put(node.id, multiOut.length > 0 ? multiOut[0] : 0.0);
 
             if (node.type == NodeType.REDSTONE_OUT) {
                 int clamped = (int) Math.round(Math.max(0.0, Math.min(15.0, in[0])));
@@ -115,7 +155,9 @@ public class GraphEvaluator {
                 for (GraphWire wire : outgoing) {
                     double[] targetIn = nodeInputs.get(wire.toNodeId);
                     if (targetIn != null && wire.toPin >= 0 && wire.toPin < targetIn.length) {
-                        targetIn[wire.toPin] = out;
+                        double val = (wire.fromPin >= 0 && wire.fromPin < multiOut.length)
+                                ? multiOut[wire.fromPin] : 0.0;
+                        targetIn[wire.toPin] = val;
                     }
                 }
             }
@@ -145,12 +187,11 @@ public class GraphEvaluator {
             }
             case MAP -> {
                 int mode = Math.floorMod((int) Math.round(node.paramA), 3);
-                double val = switch (mode) {
+                yield switch (mode) {
                     case 0 -> (in[0] / 15.0) * 100.0;
                     case 1 -> (in[0] / 100.0) * 15.0;
                     default -> (isTruthy(in[0]) ? 15.0 : 0.0);
                 };
-                yield val;
             }
             case COMPARE -> {
                 int mode = Math.floorMod((int) Math.round(node.paramA), 5);
@@ -249,6 +290,7 @@ public class GraphEvaluator {
                 yield next;
             }
             case PROBE -> in[0];
+            case SUBGRAPH -> 0.0;
         };
     }
 

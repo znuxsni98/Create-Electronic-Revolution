@@ -102,7 +102,28 @@
             16,
             1.5
           ],
-          "texture": "#side"
+          "texture": "#side",
+          "cullface": "north"
+        },
+        "east": {
+          "uv": [
+            13,
+            0,
+            16,
+            1.5
+          ],
+          "texture": "#side",
+          "cullface": "east"
+        },
+        "west": {
+          "uv": [
+            0,
+            0,
+            3,
+            1.5
+          ],
+          "texture": "#side",
+          "cullface": "west"
         },
         "up": {
           "uv": [
@@ -145,7 +166,28 @@
             16,
             16
           ],
-          "texture": "#side"
+          "texture": "#side",
+          "cullface": "north"
+        },
+        "east": {
+          "uv": [
+            13,
+            14.5,
+            16,
+            16
+          ],
+          "texture": "#side",
+          "cullface": "east"
+        },
+        "west": {
+          "uv": [
+            0,
+            14.5,
+            3,
+            16
+          ],
+          "texture": "#side",
+          "cullface": "west"
         },
         "up": {
           "uv": [
@@ -169,41 +211,129 @@
       }
     },
     {
-      "name": "shelf_0",
+      "name": "frame_left",
       "from": [
         0,
-        4.2,
-        0.5
+        1.5,
+        0
+      ],
+      "to": [
+        1.5,
+        14.5,
+        3
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            14.5,
+            1.5,
+            16,
+            14.5
+          ],
+          "texture": "#side",
+          "cullface": "north"
+        },
+        "east": {
+          "uv": [
+            0,
+            1.5,
+            3,
+            14.5
+          ],
+          "texture": "#inner"
+        },
+        "west": {
+          "uv": [
+            0,
+            1.5,
+            3,
+            14.5
+          ],
+          "texture": "#side",
+          "cullface": "west"
+        }
+      }
+    },
+    {
+      "name": "frame_right",
+      "from": [
+        14.5,
+        1.5,
+        0
       ],
       "to": [
         16,
-        5.0,
+        14.5,
         3
       ],
       "faces": {
         "north": {
           "uv": [
             0,
-            7,
+            1.5,
+            1.5,
+            14.5
+          ],
+          "texture": "#side",
+          "cullface": "north"
+        },
+        "east": {
+          "uv": [
+            13,
+            1.5,
             16,
+            14.5
+          ],
+          "texture": "#side",
+          "cullface": "east"
+        },
+        "west": {
+          "uv": [
+            0,
+            1.5,
+            3,
+            14.5
+          ],
+          "texture": "#inner"
+        }
+      }
+    },
+    {
+      "name": "shelf_0",
+      "from": [
+        1.5,
+        4.2,
+        0.5
+      ],
+      "to": [
+        14.5,
+        5.0,
+        3
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            1.5,
+            7,
+            14.5,
             8
           ],
           "texture": "#side"
         },
         "up": {
           "uv": [
+            1.5,
             0,
-            0,
-            16,
+            14.5,
             2.5
           ],
           "texture": "#inner"
         },
         "down": {
           "uv": [
+            1.5,
             0,
-            0,
-            16,
+            14.5,
             2.5
           ],
           "texture": "#inner"
@@ -213,39 +343,39 @@
     {
       "name": "shelf_1",
       "from": [
-        0,
+        1.5,
         7.6,
         0.5
       ],
       "to": [
-        16,
+        14.5,
         8.4,
         3
       ],
       "faces": {
         "north": {
           "uv": [
-            0,
+            1.5,
             7,
-            16,
+            14.5,
             8
           ],
           "texture": "#side"
         },
         "up": {
           "uv": [
+            1.5,
             0,
-            0,
-            16,
+            14.5,
             2.5
           ],
           "texture": "#inner"
         },
         "down": {
           "uv": [
+            1.5,
             0,
-            0,
-            16,
+            14.5,
             2.5
           ],
           "texture": "#inner"
@@ -255,39 +385,39 @@
     {
       "name": "shelf_2",
       "from": [
-        0,
+        1.5,
         11.0,
         0.5
       ],
       "to": [
-        16,
+        14.5,
         11.8,
         3
       ],
       "faces": {
         "north": {
           "uv": [
-            0,
+            1.5,
             7,
-            16,
+            14.5,
             8
           ],
           "texture": "#side"
         },
         "up": {
           "uv": [
+            1.5,
             0,
-            0,
-            16,
+            14.5,
             2.5
           ],
           "texture": "#inner"
         },
         "down": {
           "uv": [
+            1.5,
             0,
-            0,
-            16,
+            14.5,
             2.5
           ],
           "texture": "#inner"

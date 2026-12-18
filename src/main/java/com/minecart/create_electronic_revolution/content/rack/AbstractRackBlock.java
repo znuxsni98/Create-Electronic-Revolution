@@ -4,7 +4,6 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.LevelAccessor;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.EntityBlock;
 import net.minecraft.world.level.block.HorizontalDirectionalBlock;
@@ -18,67 +17,31 @@ import org.jetbrains.annotations.Nullable;
 /**
  * 所有模块化计算机机柜方块的公共基类。
  *
- * <p>提供水平朝向、运行指示状态 {@link #ACTIVE}、同朝向横向无缝连接状态
- * （{@link #CONNECT_LEFT} / {@link #CONNECT_RIGHT}），以及方块放置/破坏时
- * 自动通知相邻机柜集群重新扫描拓扑的机制。</p>
+ * <p>顶面、底面、背面与侧面的 5 格分组无缝连接由机械动力原生 CTModel 驱动，
+ * 确保物品栏图标与世界内模型都保持完整结构。</p>
  */
 public abstract class AbstractRackBlock extends HorizontalDirectionalBlock implements EntityBlock {
 
     public static final BooleanProperty ACTIVE = BooleanProperty.create("active");
-    public static final BooleanProperty CONNECT_LEFT = BooleanProperty.create("left");
-    public static final BooleanProperty CONNECT_RIGHT = BooleanProperty.create("right");
 
     protected AbstractRackBlock(Properties properties) {
         super(properties);
         this.registerDefaultState(this.stateDefinition.any()
                 .setValue(FACING, Direction.NORTH)
-                .setValue(ACTIVE, false)
-                .setValue(CONNECT_LEFT, false)
-                .setValue(CONNECT_RIGHT, false));
+                .setValue(ACTIVE, false));
     }
 
     @Override
     protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
-        builder.add(FACING, ACTIVE, CONNECT_LEFT, CONNECT_RIGHT);
-    }
-
-    /**
-     * 以模型正面（facing）为基准计算左右相邻格是否可无缝连接（仅同朝向机柜相连）。
-     */
-    protected boolean canConnectTo(LevelAccessor level, BlockPos neighborPos, Direction facing) {
-        BlockState neighbor = level.getBlockState(neighborPos);
-        return neighbor.getBlock() instanceof AbstractRackBlock
-                && neighbor.hasProperty(FACING)
-                && neighbor.getValue(FACING) == facing;
-    }
-
-    protected BlockState withConnections(BlockState state, LevelAccessor level, BlockPos pos) {
-        Direction facing = state.getValue(FACING);
-        // 面向正面观察时的左侧 = facing.getClockWise()，右侧 = facing.getCounterClockWise()
-        Direction leftDir = facing.getClockWise();
-        Direction rightDir = facing.getCounterClockWise();
-        return state
-                .setValue(CONNECT_LEFT, canConnectTo(level, pos.relative(leftDir), facing))
-                .setValue(CONNECT_RIGHT, canConnectTo(level, pos.relative(rightDir), facing));
+        builder.add(FACING, ACTIVE);
     }
 
     @Nullable
     @Override
     public BlockState getStateForPlacement(BlockPlaceContext context) {
-        Direction facing = context.getHorizontalDirection().getOpposite();
-        BlockState state = this.defaultBlockState()
-                .setValue(FACING, facing)
+        return this.defaultBlockState()
+                .setValue(FACING, context.getHorizontalDirection().getOpposite())
                 .setValue(ACTIVE, false);
-        return withConnections(state, context.getLevel(), context.getClickedPos());
-    }
-
-    @Override
-    public BlockState updateShape(BlockState state, Direction dir, BlockState neighborState,
-                                  LevelAccessor level, BlockPos pos, BlockPos neighborPos) {
-        if (dir.getAxis().isHorizontal()) {
-            return withConnections(state, level, pos);
-        }
-        return super.updateShape(state, dir, neighborState, level, pos, neighborPos);
     }
 
     @Override

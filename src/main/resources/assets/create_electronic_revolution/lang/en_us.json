@@ -53,13 +53,18 @@
   "gui.create_electronic_revolution.button.auto_boot_short_off": "Auto:OFF",
   "gui.create_electronic_revolution.button.burn_disk": "Burn",
   "gui.create_electronic_revolution.button.load_disk": "Load",
+  "gui.create_electronic_revolution.button.pack": "Pack",
+  "gui.create_electronic_revolution.button.unpack": "Unpack",
   "gui.create_electronic_revolution.button.apply": "OK",
-  "gui.create_electronic_revolution.channel_hint": "Wireless frequency (e.g. base.alarm)",
+  "gui.create_electronic_revolution.channel_hint": "Name (frequency or module)",
 
   "gui.create_electronic_revolution.toast.node_limit": "Node limit reached (max %s)",
   "gui.create_electronic_revolution.toast.cycle_blocked": "Circular wire loop is not allowed",
   "gui.create_electronic_revolution.toast.burning_disk": "Writing to disk...",
   "gui.create_electronic_revolution.toast.loading_disk": "Loading from disk...",
+  "gui.create_electronic_revolution.toast.packed": "Encapsulated into module",
+  "gui.create_electronic_revolution.toast.unpacked": "Unpacked module",
+  "gui.create_electronic_revolution.toast.pack_need_two": "Select 2+ nodes (box select or Ctrl+click) to pack",
 
   "gui.create_electronic_revolution.node_cat.io": "I/O",
   "gui.create_electronic_revolution.node_cat.math": "Math",
@@ -94,5 +99,6 @@
   "gui.create_electronic_revolution.node.counter": "Counter",
   "gui.create_electronic_revolution.node.clock": "Clock",
   "gui.create_electronic_revolution.node.smooth": "Smooth",
-  "gui.create_electronic_revolution.node.probe": "Live Probe"
+  "gui.create_electronic_revolution.node.probe": "Live Probe",
+  "gui.create_electronic_revolution.node.subgraph": "Module"
 }

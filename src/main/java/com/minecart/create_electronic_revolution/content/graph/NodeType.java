@@ -1,9 +1,7 @@
 package com.minecart.create_electronic_revolution.content.graph;
 
 /**
- * 节点类型目录：覆盖基础与进阶的基地防御和工厂控制逻辑（共 28 个节点）。
- *
- * <p>无线网络术语对齐机械动力与生物科技风格，使用“频段（Frequency）”收发信号。</p>
+ * 节点类型目录：覆盖基础、进阶与封装子图节点。
  */
 public enum NodeType {
 
@@ -42,15 +40,16 @@ public enum NodeType {
     CLOCK("clock", Category.TIMING, true, new String[]{"启用"}, new String[]{"节拍"}),
     SMOOTH("smooth", Category.TIMING, true, new String[]{"输入"}, new String[]{"平滑"}),
 
-    // ===== 5. 调试 (Debug) =====
-    PROBE("probe", Category.DEBUG, false, new String[]{"监测"}, new String[]{"透传"});
+    // ===== 5. 调试与封装 (Debug) =====
+    PROBE("probe", Category.DEBUG, false, new String[]{"监测"}, new String[]{"透传"}),
+    SUBGRAPH("subgraph", Category.DEBUG, false, new String[]{}, new String[]{});
 
     public enum Category {
-        IO("io", 0xFF3A7CA5),
-        MATH("math", 0xFFC2822A),
-        LOGIC("logic", 0xFF3D8C5A),
-        TIMING("timing", 0xFF8B4CC4),
-        DEBUG("debug", 0xFF566370);
+        IO("io", 0xFF4A6B82),
+        MATH("math", 0xFF9E7B3B),
+        LOGIC("logic", 0xFF517552),
+        TIMING("timing", 0xFF795694),
+        DEBUG("debug", 0xFF6B5344);
 
         private final String id;
         private final int headerColor;

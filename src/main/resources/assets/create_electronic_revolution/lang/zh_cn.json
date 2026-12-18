@@ -14,7 +14,7 @@
   "tooltip.create_electronic_revolution.amethyst_transistor.line1": "谐振时序元件：解锁延时/锁存/脉冲/计数/节拍/平滑节点",
   "tooltip.create_electronic_revolution.amethyst_transistor.line2": "对着处理器架正面空槽右键直插，可加速时钟频率至 20Hz",
   "tooltip.create_electronic_revolution.storage_drive.line1": "磁鼓储存模块：每盘 +%s 程序槽 | +%s 频段 | +%s 变量槽",
-  "tooltip.create_electronic_revolution.storage_drive.line2": "对着储存器架正面 4 层空槽右键直插，支持无缝拼装扩容",
+  "tooltip.create_electronic_revolution.storage_drive.line2": "对着储存器架正面 4 层空槽右键直插，支持 5 格分组无缝扩容",
   "tooltip.create_electronic_revolution.program_disk.empty": "空磁盘（未命名）",
   "tooltip.create_electronic_revolution.program_disk.name": "程序: %s",
   "tooltip.create_electronic_revolution.program_disk.bootable": "[大型机引导盘]",
@@ -53,13 +53,18 @@
   "gui.create_electronic_revolution.button.auto_boot_short_off": "自启:关",
   "gui.create_electronic_revolution.button.burn_disk": "存盘",
   "gui.create_electronic_revolution.button.load_disk": "读盘",
+  "gui.create_electronic_revolution.button.pack": "封装",
+  "gui.create_electronic_revolution.button.unpack": "解封",
   "gui.create_electronic_revolution.button.apply": "确定",
-  "gui.create_electronic_revolution.channel_hint": "输入无线频段（如 基地.警报）",
+  "gui.create_electronic_revolution.channel_hint": "输入名称（频段或模块名）",
 
   "gui.create_electronic_revolution.toast.node_limit": "已达当前算力上限（最多 %s 个节点）",
   "gui.create_electronic_revolution.toast.cycle_blocked": "禁止连成死循环回路",
   "gui.create_electronic_revolution.toast.burning_disk": "正在写入磁盘...",
   "gui.create_electronic_revolution.toast.loading_disk": "正在从磁盘读取...",
+  "gui.create_electronic_revolution.toast.packed": "已封装为独立模块",
+  "gui.create_electronic_revolution.toast.unpacked": "已解封展开模块",
+  "gui.create_electronic_revolution.toast.pack_need_two": "请先框选或按住 Ctrl 选中至少 2 个节点",
 
   "gui.create_electronic_revolution.node_cat.io": "输入输出",
   "gui.create_electronic_revolution.node_cat.math": "数学",
@@ -94,5 +99,6 @@
   "gui.create_electronic_revolution.node.counter": "计数器",
   "gui.create_electronic_revolution.node.clock": "节拍器",
   "gui.create_electronic_revolution.node.smooth": "平滑滤波",
-  "gui.create_electronic_revolution.node.probe": "实时探针"
+  "gui.create_electronic_revolution.node.probe": "实时探针",
+  "gui.create_electronic_revolution.node.subgraph": "封装模块"
 }
