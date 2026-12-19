@@ -71,6 +71,11 @@ public class GraphEvaluator {
     private final Map<Integer, Double> pidPrevErrors = new HashMap<>();
     private final Map<Integer, Double> memHoldState = new HashMap<>();
     private final Map<Integer, Double> lastDiffInput = new HashMap<>();
+    private final Map<Integer, Boolean> risingPrev = new HashMap<>();
+    private final Map<Integer, Boolean> fallingPrev = new HashMap<>();
+    private final Map<Integer, Boolean> togglePrev = new HashMap<>();
+    private final Map<Integer, Boolean> toggleState = new HashMap<>();
+    private final Map<Integer, Double> integratorState = new HashMap<>();
     private final Set<String> connectedInputPins = new HashSet<>();
 
     private int lastRedstoneOutput = 0;
@@ -296,6 +301,13 @@ public class GraphEvaluator {
         counterPrevInputs.clear();
         clockTimers.clear();
         smoothStates.clear();
+        memHoldState.clear();
+        lastDiffInput.clear();
+        risingPrev.clear();
+        fallingPrev.clear();
+        togglePrev.clear();
+        toggleState.clear();
+        integratorState.clear();
         lastRedstoneOutput = 0;
         initialized = false;
         lastIncomingRedstone = Integer.MIN_VALUE;
@@ -623,6 +635,71 @@ public class GraphEvaluator {
                 double prev = lastDiffInput.getOrDefault(node.id, in[0]);
                 lastDiffInput.put(node.id, in[0]);
                 yield in[0] - prev;
+            }
+            case NEGATE -> -in[0];
+            case FRAC -> in[0] - Math.floor(in[0]);
+            case TAN -> {
+                double v = Math.tan(Math.toRadians(in[0]));
+                yield Double.isFinite(v) ? v : 0.0;
+            }
+            case EXP -> {
+                double v = Math.exp(Math.max(-50.0, Math.min(50.0, in[0])));
+                yield Double.isFinite(v) ? v : 0.0;
+            }
+            case LOG -> in[0] > EPS ? Math.log(in[0]) : 0.0;
+            case DEADZONE -> Math.abs(in[0]) < Math.abs(in[1]) ? 0.0 : in[0];
+            case STEP -> in[0] >= in[1] - EPS ? 1.0 : 0.0;
+            case WRAP -> {
+                double lo = Math.min(in[1], in.length > 2 ? in[2] : in[1]);
+                double hi = Math.max(in[1], in.length > 2 ? in[2] : in[1]);
+                double span = hi - lo;
+                if (span < EPS) yield lo;
+                double m = (in[0] - lo) % span;
+                if (m < 0) m += span;
+                yield lo + m;
+            }
+            case EQ -> Math.abs(in[0] - in[1]) < EPS ? 1.0 : 0.0;
+            case NEQ -> Math.abs(in[0] - in[1]) >= EPS ? 1.0 : 0.0;
+            case GT -> in[0] > in[1] + EPS ? 1.0 : 0.0;
+            case GTE -> in[0] >= in[1] - EPS ? 1.0 : 0.0;
+            case LT -> in[0] < in[1] - EPS ? 1.0 : 0.0;
+            case LTE -> in[0] <= in[1] + EPS ? 1.0 : 0.0;
+            case XNOR -> (isLogicTruthy(in[0]) == isLogicTruthy(in[1])) ? 1.0 : 0.0;
+            case IS_ZERO -> Math.abs(in[0]) < EPS ? 1.0 : 0.0;
+            case RISING_EDGE -> {
+                boolean cur = isTruthy(in[0]);
+                boolean prev = risingPrev.getOrDefault(node.id, false);
+                risingPrev.put(node.id, cur);
+                yield (cur && !prev) ? 1.0 : 0.0;
+            }
+            case FALLING_EDGE -> {
+                boolean cur = isTruthy(in[0]);
+                boolean prev = fallingPrev.getOrDefault(node.id, false);
+                fallingPrev.put(node.id, cur);
+                yield (!cur && prev) ? 1.0 : 0.0;
+            }
+            case TOGGLE -> {
+                boolean trig = isTruthy(in[0]);
+                boolean reset = in.length > 1 && isTruthy(in[1]);
+                boolean prev = togglePrev.getOrDefault(node.id, false);
+                boolean st = toggleState.getOrDefault(node.id, false);
+                if (reset) {
+                    st = false;
+                } else if (trig && !prev) {
+                    st = !st;
+                }
+                togglePrev.put(node.id, trig);
+                toggleState.put(node.id, st);
+                yield st ? 1.0 : 0.0;
+            }
+            case INTEGRATOR -> {
+                if (in.length > 1 && isTruthy(in[1])) {
+                    integratorState.put(node.id, 0.0);
+                    yield 0.0;
+                }
+                double acc = integratorState.getOrDefault(node.id, 0.0) + in[0];
+                integratorState.put(node.id, acc);
+                yield acc;
             }
             case NAND -> !(isLogicTruthy(in[0]) && isLogicTruthy(in[1])) ? 1.0 : 0.0;
             case NOR -> !(isLogicTruthy(in[0]) || isLogicTruthy(in[1])) ? 1.0 : 0.0;

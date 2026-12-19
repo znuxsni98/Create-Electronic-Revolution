@@ -45,6 +45,14 @@ public enum NodeType {
     CEIL("ceil", Category.MATH, false, new String[]{"输入"}, new String[]{"整数"}),
     LERP("lerp", Category.MATH, false, new String[]{"A", "B", "比例"}, new String[]{"值"}),
     SIGN("sign", Category.MATH, false, new String[]{"输入"}, new String[]{"符号"}),
+    NEGATE("negate", Category.MATH, false, new String[]{"输入"}, new String[]{"负值"}),
+    FRAC("frac", Category.MATH, false, new String[]{"输入"}, new String[]{"小数"}),
+    TAN("tan", Category.MATH, false, new String[]{"角度"}, new String[]{"正切"}),
+    EXP("exp", Category.MATH, false, new String[]{"输入"}, new String[]{"指数"}),
+    LOG("log", Category.MATH, false, new String[]{"输入"}, new String[]{"对数"}),
+    DEADZONE("deadzone", Category.MATH, false, new String[]{"输入", "阈值"}, new String[]{"结果"}),
+    STEP("step", Category.MATH, false, new String[]{"输入", "阈值"}, new String[]{"阶跃"}),
+    WRAP("wrap", Category.MATH, false, new String[]{"输入", "最小", "最大"}, new String[]{"循环"}),
 
     // ===== 3. 逻辑判断 (Logic) =====
     COMPARE("compare", Category.LOGIC, false, new String[]{"A", "B"}, new String[]{"真假"}),
@@ -57,6 +65,14 @@ public enum NodeType {
     SWITCH("switch", Category.LOGIC, false, new String[]{"条件", "真值", "假值"}, new String[]{"输出"}),
     HYSTERESIS("hysteresis", Category.LOGIC, false, new String[]{"输入"}, new String[]{"开关"}),
     IN_RANGE("in_range", Category.LOGIC, false, new String[]{"值", "最小", "最大"}, new String[]{"真假"}),
+    EQ("eq", Category.LOGIC, false, new String[]{"A", "B"}, new String[]{"真假"}),
+    NEQ("neq", Category.LOGIC, false, new String[]{"A", "B"}, new String[]{"真假"}),
+    GT("gt", Category.LOGIC, false, new String[]{"A", "B"}, new String[]{"真假"}),
+    GTE("gte", Category.LOGIC, false, new String[]{"A", "B"}, new String[]{"真假"}),
+    LT("lt", Category.LOGIC, false, new String[]{"A", "B"}, new String[]{"真假"}),
+    LTE("lte", Category.LOGIC, false, new String[]{"A", "B"}, new String[]{"真假"}),
+    XNOR("xnor", Category.LOGIC, false, new String[]{"A", "B"}, new String[]{"结果"}),
+    IS_ZERO("is_zero", Category.LOGIC, false, new String[]{"输入"}, new String[]{"真假"}),
 
     // ===== 4. 时序与进阶控制 (Timing - 需紫水晶晶体管解锁) =====
     DELAY("delay", Category.TIMING, true, new String[]{"输入"}, new String[]{"输出"}),
@@ -69,6 +85,10 @@ public enum NodeType {
     PID("pid", Category.TIMING, true, new String[]{"设定值", "反馈值"}, new String[]{"控制量"}),
     MEM_HOLD("mem_hold", Category.TIMING, true, new String[]{"输入", "锁存"}, new String[]{"保持"}),
     DIFF("diff", Category.TIMING, true, new String[]{"输入"}, new String[]{"增量"}),
+    RISING_EDGE("rising_edge", Category.TIMING, true, new String[]{"信号"}, new String[]{"脉冲"}),
+    FALLING_EDGE("falling_edge", Category.TIMING, true, new String[]{"信号"}, new String[]{"脉冲"}),
+    TOGGLE("toggle", Category.TIMING, true, new String[]{"触发", "复位"}, new String[]{"状态"}),
+    INTEGRATOR("integrator", Category.TIMING, true, new String[]{"增量", "复位"}, new String[]{"累计"}),
 
     // ===== 5. 调试 (Debug) =====
     PROBE("probe", Category.DEBUG, false, new String[]{"监测"}, new String[]{"透传"}),
@@ -137,7 +157,7 @@ public enum NodeType {
 
     public boolean supportsConstantFusion() {
         return switch (this) {
-            case ADD, SUB, MUL, DIV, MIN, MAX, MOD, AVG, COMPARE -> true;
+            case ADD, SUB, MUL, DIV, MIN, MAX, MOD, AVG, COMPARE, DEADZONE, STEP, EQ, NEQ, GT, GTE, LT, LTE, XNOR -> true;
             default -> false;
         };
     }
@@ -208,6 +228,14 @@ public enum NodeType {
             case CEIL -> "向上取整为不小于输入的最小整数";
             case LERP -> "按比例(0~1)在 A 与 B 之间线性插值";
             case SIGN -> "正数输出 1，负数输出 -1，0 输出 0";
+            case NEGATE -> "输出输入的相反数 (-x)";
+            case FRAC -> "输出输入的小数部分 (x - floor(x))";
+            case TAN -> "输出角度（度）的正切值";
+            case EXP -> "输出自然指数 e^x";
+            case LOG -> "输出自然对数 ln(x)（非正数按 0 处理）";
+            case DEADZONE -> "绝对值小于阈值时输出 0，否则透传";
+            case STEP -> "输入 ≥ 阈值时输出 1，否则输出 0";
+            case WRAP -> "将输入循环取模映射到 [最小, 最大) 区间";
             case COMPARE -> "比较 A 与 B，满足条件输出 1，否则 0";
             case AND -> "A 和 B 都非 0 时输出 1";
             case OR -> "A 或 B 任一非 0 时输出 1";
@@ -218,6 +246,14 @@ public enum NodeType {
             case SWITCH -> "条件非 0 输出真值，否则输出假值";
             case HYSTERESIS -> "双阈值施密特触发器防抖开关（点击手动输入）";
             case IN_RANGE -> "当 最小 ≤ 值 ≤ 最大 时输出 1，否则输出 0";
+            case EQ -> "判断 A 是否等于 B";
+            case NEQ -> "判断 A 是否不等于 B";
+            case GT -> "判断 A 是否大于 B";
+            case GTE -> "判断 A 是否大于等于 B";
+            case LT -> "判断 A 是否小于 B";
+            case LTE -> "判断 A 是否小于等于 B";
+            case XNOR -> "同或门：A 与 B 布尔状态相同时输出 1";
+            case IS_ZERO -> "判断输入是否近似等于 0";
             case DELAY -> "将输入信号延迟指定刻数后输出";
             case LATCH -> "RS 锁存器：置位S置1，复位R清0";
             case PULSE -> "输入上升沿时输出指定刻数的脉冲";
@@ -228,6 +264,10 @@ public enum NodeType {
             case PID -> "PID 比例积分闭环控制器（点击手动输入 Kp/Ki）";
             case MEM_HOLD -> "锁存非 0 时保持上次数值，否则跟随输入";
             case DIFF -> "输出当前值与上一周期值的差值";
+            case RISING_EDGE -> "信号从 0 变为 1 时输出一拍脉冲";
+            case FALLING_EDGE -> "信号从 1 变为 0 时输出一拍脉冲";
+            case TOGGLE -> "触发信号上升沿时翻转输出 0/1，复位端清零";
+            case INTEGRATOR -> "每拍累加增量输入值，复位端清零";
             case PROBE -> "实时监测信号并原样透传";
             case OUTPUT_DISPLAY -> "多通道实时数值显示并透传";
             case SUB_INPUT -> "封装模块内部输入端口";
