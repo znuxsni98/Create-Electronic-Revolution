@@ -1,6 +1,6 @@
 {
-  "title": "应力自适应自动调速（带冷却防抖 / 低于最小转速停机）",
-  "description": "设置最大转速、最小转速与重启冷却秒：未过载时每秒自动提速到最大转速；过载时降速，若降速后低于最小转速则停机为 0 并进入冷却倒计时，避免 0↔最小转速每秒反复跳变",
+  "title": "应力自适应自动调速（上升沿单拍 / 冷却防抖 / 低于最小转速停机）",
+  "description": "设置最大转速、最小转速与重启冷却周期：时钟经上升沿转为单拍脉冲，保证每次节拍只调速/冷却 1 次；未过载时自动提速到最大转速，过载时降速，若低于最小转速则停机为 0 并进入冷却倒计时，避免 0↔最小转速反复跳变",
   "variables": {
     "目标转速": 32.0,
     "停机冷却": 0.0
@@ -27,6 +27,12 @@
       "x": 165,
       "y": 125,
       "paramA": 20.0
+    },
+    {
+      "id": 30,
+      "type": "rising_edge",
+      "x": 315,
+      "y": 40
     },
     {
       "id": 4,
@@ -122,7 +128,7 @@
       "x": 315,
       "y": 500,
       "paramA": 5.0,
-      "textParam": "重启冷却秒"
+      "textParam": "重启冷却周期"
     },
     {
       "id": 22,
@@ -205,6 +211,7 @@
   ],
   "wires": [
     { "from": 2, "fromPin": 0, "to": 3, "toPin": 0 },
+    { "from": 3, "fromPin": 0, "to": 30, "toPin": 0 },
     { "from": 4, "fromPin": 0, "to": 8, "toPin": 0 },
     { "from": 5, "fromPin": 0, "to": 8, "toPin": 1 },
     { "from": 8, "fromPin": 0, "to": 9, "toPin": 0 },
@@ -233,10 +240,10 @@
     { "from": 26, "fromPin": 0, "to": 27, "toPin": 0 },
     { "from": 10, "fromPin": 0, "to": 27, "toPin": 1 },
     { "from": 15, "fromPin": 0, "to": 27, "toPin": 2 },
-    { "from": 3, "fromPin": 0, "to": 16, "toPin": 0 },
+    { "from": 30, "fromPin": 0, "to": 16, "toPin": 0 },
     { "from": 27, "fromPin": 0, "to": 16, "toPin": 1 },
     { "from": 4, "fromPin": 0, "to": 16, "toPin": 2 },
-    { "from": 3, "fromPin": 0, "to": 28, "toPin": 0 },
+    { "from": 30, "fromPin": 0, "to": 28, "toPin": 0 },
     { "from": 25, "fromPin": 0, "to": 28, "toPin": 1 },
     { "from": 20, "fromPin": 0, "to": 28, "toPin": 2 },
     { "from": 28, "fromPin": 0, "to": 29, "toPin": 0 },
