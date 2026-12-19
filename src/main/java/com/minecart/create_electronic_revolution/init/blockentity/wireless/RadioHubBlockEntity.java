@@ -139,7 +139,7 @@ public class RadioHubBlockEntity extends BlockEntity implements NetworkConnector
         this.cachedDevices = new ArrayList<>(nextDevices);
 
         if (forceSync && nextOnline) {
-            this.blinkTicks = 6;
+            this.blinkTicks = 4;
         }
 
         if (changed) {
@@ -157,8 +157,8 @@ public class RadioHubBlockEntity extends BlockEntity implements NetworkConnector
             if (blinkTicks == 0) {
                 BlockState curSt = level.getBlockState(worldPosition);
                 if (curSt.is(getBlockState().getBlock()) && curSt.hasProperty(RadioHubBlock.ACTIVE)
-                        && curSt.getValue(RadioHubBlock.ACTIVE)) {
-                    level.setBlock(worldPosition, curSt.setValue(RadioHubBlock.ACTIVE, false), Block.UPDATE_CLIENTS);
+                        && curSt.getValue(RadioHubBlock.ACTIVE) != hubOnline) {
+                    level.setBlock(worldPosition, curSt.setValue(RadioHubBlock.ACTIVE, hubOnline), Block.UPDATE_CLIENTS);
                 }
             }
         }
@@ -181,14 +181,8 @@ public class RadioHubBlockEntity extends BlockEntity implements NetworkConnector
 
         performScan(false);
 
-        pulseCycle++;
-        if (hubOnline && pulseCycle >= 3) {
-            pulseCycle = 0;
-            blinkTicks = 6;
-        }
-
         BlockState state = level.getBlockState(worldPosition);
-        boolean lit = blinkTicks > 0;
+        boolean lit = hubOnline && blinkTicks == 0;
         if (state.is(getBlockState().getBlock()) && state.hasProperty(RadioHubBlock.ACTIVE)
                 && state.getValue(RadioHubBlock.ACTIVE) != lit) {
             level.setBlock(worldPosition, state.setValue(RadioHubBlock.ACTIVE, lit), Block.UPDATE_CLIENTS);

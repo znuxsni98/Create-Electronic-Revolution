@@ -10,6 +10,7 @@ import com.minecart.create_electronic_revolution.init.ModBlockEntities;
 import com.simibubi.create.api.equipment.goggles.IHaveGoggleInformation;
 import com.simibubi.create.content.kinetics.KineticNetwork;
 import com.simibubi.create.content.kinetics.base.KineticBlockEntity;
+import com.simibubi.create.content.kinetics.gauge.SpeedGaugeBlockEntity;
 import com.simibubi.create.content.kinetics.gauge.StressGaugeBlockEntity;
 import com.simibubi.create.content.fluids.tank.FluidTankBlockEntity;
 import com.simibubi.create.content.kinetics.speedController.SpeedControllerBlockEntity;
@@ -109,6 +110,7 @@ public class NetworkConnectorBlockEntity extends BlockEntity
     private boolean lastActuateBool = false;
     private int tickCounter = 0;
     private int blinkTicks = 0;
+    private int pulseCooldown = 0;
     private boolean lastReqTrigger = false;
 
     public NetworkConnectorBlockEntity(BlockPos pos, BlockState state) {
@@ -198,6 +200,8 @@ public class NetworkConnectorBlockEntity extends BlockEntity
             this.mode = MODE_ACTUATE_DISPLAY;
         } else if (targetBe instanceof SpeedControllerBlockEntity) {
             this.mode = MODE_ACTUATE_SPEED_RPM;
+        } else if (targetBe instanceof SpeedGaugeBlockEntity) {
+            this.mode = MODE_READ_SPEED_RPM;
         } else if (targetBe instanceof StressGaugeBlockEntity) {
             this.mode = MODE_READ_STRESS_PCT;
         } else if (targetBe instanceof FluidTankBlockEntity tank) {
@@ -227,7 +231,11 @@ public class NetworkConnectorBlockEntity extends BlockEntity
             case MODE_READ_FLUID_PCT, MODE_READ_FLUID_AMOUNT -> readFluidAmount(targetBe, querySide).isPresent();
             case MODE_READ_BOILER_LEVEL -> readBoilerLevel(targetBe).isPresent();
             case MODE_READ_ENERGY_PCT -> readEnergyFillPercent(targetBe, querySide).isPresent();
-            case MODE_READ_STRESS_PCT, MODE_READ_OVERSTRESSED, MODE_READ_SPEED_RPM -> targetBe instanceof KineticBlockEntity;
+            case MODE_READ_STRESS_PCT, MODE_READ_OVERSTRESSED -> targetBe instanceof StressGaugeBlockEntity
+                    || (!(targetBe instanceof SpeedGaugeBlockEntity) && targetBe instanceof KineticBlockEntity);
+            case MODE_READ_SPEED_RPM -> targetBe instanceof SpeedGaugeBlockEntity
+                    || targetBe instanceof SpeedControllerBlockEntity
+                    || (!(targetBe instanceof StressGaugeBlockEntity) && targetBe instanceof KineticBlockEntity);
             case MODE_ACTUATE_SPEED_RPM -> targetBe instanceof SpeedControllerBlockEntity;
             case MODE_ACTUATE_DISPLAY -> targetBe instanceof FlapDisplayBlockEntity
                     || targetBe instanceof NixieTubeBlockEntity
@@ -330,6 +338,9 @@ public class NetworkConnectorBlockEntity extends BlockEntity
         if (isRemoved() || level == null || level.isClientSide) {
             return;
         }
+        if (pulseCooldown > 0) {
+            pulseCooldown--;
+        }
         if (blinkTicks > 0) {
             blinkTicks--;
             if (blinkTicks == 0) {
@@ -411,10 +422,10 @@ public class NetworkConnectorBlockEntity extends BlockEntity
             notifyTargetRedstone(level, pos, state);
         }
 
-        // 在线收发时触发 3~4 刻深蓝灯泡闪烁（发送/定期脉冲）
-        boolean pulseFlash = online && (!isActuatorMode() || Math.abs(nextVal) > 1e-4 || (level.getGameTime() % 30 < 6));
-        if (pulseFlash) {
-            blinkTicks = Math.min(4, Math.max(2, interval - 1));
+        // 仿机械动力原版：仅在数值实际变化时闪一下（至少间隔 40 刻），避免频繁刷新方块状态
+        if (online && changed && pulseCooldown == 0) {
+            blinkTicks = 5;
+            pulseCooldown = 40;
         }
         BlockState liveState = level.getBlockState(pos);
         boolean visualActive = blinkTicks > 0;

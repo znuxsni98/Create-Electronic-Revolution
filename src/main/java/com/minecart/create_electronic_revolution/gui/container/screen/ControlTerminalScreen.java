@@ -191,6 +191,7 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
 
     private String statusToast = "";
     private int statusToastTicks = 0;
+    private long lastLocalSyncMs = 0L;
 
     private static final class PaletteRow {
         final CreateStyleButton primary;
@@ -1238,6 +1239,7 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
     }
 
     void syncGraphToServer() {
+        this.lastLocalSyncMs = System.currentTimeMillis();
         localGraph.getProjectTree().snapshotActiveFrom(localGraph);
         ModMessages.sendToServer(new SaveGraphPacket(menu.getBlockPos(), localGraph));
     }
@@ -1352,7 +1354,8 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
             return;
         }
         if (editingModule == null && !draggingSelection && wiringFromNodeId < 0
-                && editingTextNode == null && !editingModuleTitle
+                && editingTextNode == null && !editingModuleTitle && !projectTreeMode
+                && (System.currentTimeMillis() - lastLocalSyncMs > 2500L)
                 && be.getNodeGraph().getNodeCount() != localGraph.getNodeCount()
                 && !be.getNodeGraph().isEmpty() && statusToastTicks > 40) {
             this.localGraph = be.getNodeGraph().copy();

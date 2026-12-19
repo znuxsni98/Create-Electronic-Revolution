@@ -100,11 +100,23 @@ public class NetworkConnectorScreen extends Screen {
             ), true));
         }
 
-        if (be.isModeRecommendedForAttached(NetworkConnectorBlockEntity.MODE_READ_STRESS_PCT)) {
-            groups.add(new SourceGroup("网络应力与动力", List.of(
+        boolean canStress = be.isModeRecommendedForAttached(NetworkConnectorBlockEntity.MODE_READ_STRESS_PCT);
+        boolean canSpeed = be.isModeRecommendedForAttached(NetworkConnectorBlockEntity.MODE_READ_SPEED_RPM)
+                && !be.isModeRecommendedForAttached(NetworkConnectorBlockEntity.MODE_ACTUATE_SPEED_RPM);
+        if (canStress && !canSpeed) {
+            groups.add(new SourceGroup("网络应力", List.of(
                     new MetricOption(NetworkConnectorBlockEntity.MODE_READ_STRESS_PCT, "应力占比 (%)"),
-                    new MetricOption(NetworkConnectorBlockEntity.MODE_READ_OVERSTRESSED, "应力过载状态 (0/1)"),
+                    new MetricOption(NetworkConnectorBlockEntity.MODE_READ_OVERSTRESSED, "应力过载状态 (0/1)")
+            ), true));
+        } else if (canSpeed && !canStress) {
+            groups.add(new SourceGroup("机械转速", List.of(
                     new MetricOption(NetworkConnectorBlockEntity.MODE_READ_SPEED_RPM, "当前转速 (RPM)")
+            ), true));
+        } else if (canStress && canSpeed) {
+            groups.add(new SourceGroup("动力机械", List.of(
+                    new MetricOption(NetworkConnectorBlockEntity.MODE_READ_SPEED_RPM, "当前转速 (RPM)"),
+                    new MetricOption(NetworkConnectorBlockEntity.MODE_READ_STRESS_PCT, "应力占比 (%)"),
+                    new MetricOption(NetworkConnectorBlockEntity.MODE_READ_OVERSTRESSED, "应力过载状态 (0/1)")
             ), true));
         }
 

@@ -204,16 +204,6 @@ public class AdvancedWirelessTerminalBlockEntity extends BlockEntity
         if (isRemoved() || level == null || level.isClientSide) {
             return;
         }
-        if (blinkTicks > 0) {
-            blinkTicks--;
-            if (blinkTicks == 0) {
-                BlockState curSt = level.getBlockState(worldPosition);
-                if (curSt.is(getBlockState().getBlock()) && curSt.hasProperty(AdvancedWirelessTerminalBlock.ACTIVE)
-                        && curSt.getValue(AdvancedWirelessTerminalBlock.ACTIVE)) {
-                    level.setBlock(worldPosition, curSt.setValue(AdvancedWirelessTerminalBlock.ACTIVE, false), Block.UPDATE_CLIENTS);
-                }
-            }
-        }
         tickCounter++;
         if (tickCounter < 2) {
             return;
@@ -270,13 +260,8 @@ public class AdvancedWirelessTerminalBlockEntity extends BlockEntity
             level.updateNeighborsAt(worldPosition, getBlockState().getBlock());
         }
 
-        heartbeatCounter++;
-        if (online && ((Math.abs(nextLive) > 1e-4 && heartbeatCounter % 5 == 0) || heartbeatCounter >= 15)) {
-            if (heartbeatCounter >= 15) heartbeatCounter = 0;
-            blinkTicks = 4;
-        }
         BlockState state = level.getBlockState(worldPosition);
-        boolean lit = blinkTicks > 0;
+        boolean lit = online && Math.abs(nextLive) > 1e-4;
         if (state.is(getBlockState().getBlock()) && state.hasProperty(AdvancedWirelessTerminalBlock.ACTIVE)
                 && state.getValue(AdvancedWirelessTerminalBlock.ACTIVE) != lit) {
             level.setBlock(worldPosition, state.setValue(AdvancedWirelessTerminalBlock.ACTIVE, lit), Block.UPDATE_CLIENTS);
