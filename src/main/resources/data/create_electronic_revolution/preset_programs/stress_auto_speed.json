@@ -1,254 +1,159 @@
 {
-  "title": "应力自适应自动调速（上升沿单拍 / 冷却防抖 / 低于最小转速停机）",
-  "description": "设置最大转速、最小转速与重启冷却周期：时钟经上升沿转为单拍脉冲，保证每次节拍只调速/冷却 1 次；未过载时自动提速到最大转速，过载时降速，若低于最小转速则停机为 0 并进入冷却倒计时，避免 0↔最小转速反复跳变",
+  "title": "应力自适应自动调速（比例直算 / 死区稳态 / 低于最小转速停机）",
+  "description": "参考比例自适应算法：绑定应力表（应力占比%模式）与转速控制器，按 ⌊当前转速×目标应力占比÷当前应力占比⌋ 一步直算最优转速；稳态死区内保持不抖动，过载立刻降速，若安全转速低于最小转速则停机为 0 并进入重启冷却倒计时",
   "variables": {
-    "目标转速": 32.0,
+    "目标转速": 16.0,
     "停机冷却": 0.0
   },
   "nodes": [
-    {
-      "id": 1,
-      "type": "net_device_read",
-      "x": 20,
-      "y": 40,
-      "textParam": "stress_overload"
-    },
-    {
-      "id": 2,
-      "type": "constant",
-      "x": 20,
-      "y": 125,
-      "paramA": 1.0,
-      "textParam": "常开节拍"
-    },
-    {
-      "id": 3,
-      "type": "clock",
-      "x": 165,
-      "y": 125,
-      "paramA": 20.0
-    },
-    {
-      "id": 30,
-      "type": "rising_edge",
-      "x": 315,
-      "y": 40
-    },
-    {
-      "id": 4,
-      "type": "var_get",
-      "x": 20,
-      "y": 215,
-      "textParam": "目标转速"
-    },
-    {
-      "id": 5,
-      "type": "constant",
-      "x": 20,
-      "y": 300,
-      "paramA": 16.0,
-      "textParam": "调速步进"
-    },
-    {
-      "id": 6,
-      "type": "constant",
-      "x": 165,
-      "y": 300,
-      "paramA": 32.0,
-      "textParam": "最小转速"
-    },
-    {
-      "id": 7,
-      "type": "constant",
-      "x": 165,
-      "y": 385,
-      "paramA": 256.0,
-      "textParam": "最大转速"
-    },
-    {
-      "id": 8,
-      "type": "sub",
-      "x": 315,
-      "y": 150
-    },
-    {
-      "id": 9,
-      "type": "gte",
-      "x": 465,
-      "y": 110
-    },
-    {
-      "id": 10,
-      "type": "constant",
-      "x": 465,
-      "y": 215,
-      "paramA": 0.0,
-      "textParam": "停机转速"
-    },
-    {
-      "id": 11,
-      "type": "switch",
-      "x": 615,
-      "y": 120
-    },
-    {
-      "id": 12,
-      "type": "add",
-      "x": 315,
-      "y": 270
-    },
-    {
-      "id": 13,
-      "type": "max",
-      "x": 465,
-      "y": 305
-    },
-    {
-      "id": 14,
-      "type": "min",
-      "x": 615,
-      "y": 305
-    },
-    {
-      "id": 15,
-      "type": "switch",
-      "x": 770,
-      "y": 180
-    },
-    {
-      "id": 20,
-      "type": "var_get",
-      "x": 315,
-      "y": 420,
-      "textParam": "停机冷却"
-    },
-    {
-      "id": 21,
-      "type": "constant",
-      "x": 315,
-      "y": 500,
-      "paramA": 5.0,
-      "textParam": "重启冷却周期"
-    },
-    {
-      "id": 22,
-      "type": "constant",
-      "x": 465,
-      "y": 500,
-      "paramA": 1.0,
-      "textParam": "冷却步进"
-    },
-    {
-      "id": 23,
-      "type": "sub",
-      "x": 465,
-      "y": 420
-    },
-    {
-      "id": 24,
-      "type": "max",
-      "x": 615,
-      "y": 420
-    },
-    {
-      "id": 25,
-      "type": "switch",
-      "x": 770,
-      "y": 400
-    },
-    {
-      "id": 26,
-      "type": "gt",
-      "x": 770,
-      "y": 300
-    },
-    {
-      "id": 27,
-      "type": "switch",
-      "x": 925,
-      "y": 260
-    },
-    {
-      "id": 16,
-      "type": "switch",
-      "x": 925,
-      "y": 135
-    },
-    {
-      "id": 28,
-      "type": "switch",
-      "x": 1080,
-      "y": 360
-    },
-    {
-      "id": 29,
-      "type": "var_set",
-      "x": 1230,
-      "y": 360,
-      "textParam": "停机冷却"
-    },
-    {
-      "id": 17,
-      "type": "var_set",
-      "x": 1080,
-      "y": 60,
-      "textParam": "目标转速"
-    },
-    {
-      "id": 18,
-      "type": "output_display",
-      "x": 1080,
-      "y": 180,
-      "paramA": 1.0
-    },
-    {
-      "id": 19,
-      "type": "net_device_actuate",
-      "x": 1230,
-      "y": 180,
-      "textParam": "speed_ctrl"
-    }
+    { "id": 1,  "type": "net_device_read",    "x": 20,   "y": 40,  "textParam": "stress_pct" },
+    { "id": 2,  "type": "constant",           "x": 20,   "y": 120, "paramA": 1.0,   "textParam": "常开节拍" },
+    { "id": 3,  "type": "var_get",            "x": 20,   "y": 200, "textParam": "目标转速" },
+    { "id": 4,  "type": "constant",           "x": 20,   "y": 280, "paramA": 256.0, "textParam": "最大转速" },
+    { "id": 5,  "type": "constant",           "x": 20,   "y": 360, "paramA": 16.0,  "textParam": "最小转速" },
+    { "id": 6,  "type": "constant",           "x": 20,   "y": 440, "paramA": 95.0,  "textParam": "目标应力占比%" },
+    { "id": 7,  "type": "constant",           "x": 20,   "y": 520, "paramA": 99.9,  "textParam": "过载阈值%" },
+    { "id": 8,  "type": "var_get",            "x": 20,   "y": 600, "textParam": "停机冷却" },
+    { "id": 9,  "type": "constant",           "x": 20,   "y": 680, "paramA": 5.0,   "textParam": "重启冷却周期" },
+
+    { "id": 10, "type": "clock",              "x": 195,  "y": 120, "paramA": 20.0 },
+    { "id": 11, "type": "constant",           "x": 195,  "y": 40,  "paramA": 0.1,   "textParam": "防除零下限" },
+    { "id": 12, "type": "max",                "x": 360,  "y": 40 },
+    { "id": 13, "type": "mul",                "x": 195,  "y": 220 },
+    { "id": 14, "type": "gte",                "x": 195,  "y": 480 },
+    { "id": 15, "type": "constant",           "x": 195,  "y": 310, "paramA": 0.0,   "textParam": "停机转速" },
+    { "id": 16, "type": "constant",           "x": 195,  "y": 395, "paramA": 2.0,   "textParam": "防抖死区RPM" },
+    { "id": 17, "type": "constant",           "x": 195,  "y": 680, "paramA": 1.0,   "textParam": "冷却步进" },
+
+    { "id": 18, "type": "rising_edge",        "x": 360,  "y": 120 },
+    { "id": 19, "type": "div",                "x": 525,  "y": 190 },
+    { "id": 20, "type": "gt",                 "x": 360,  "y": 280 },
+    { "id": 21, "type": "sub",                "x": 360,  "y": 600 },
+    { "id": 22, "type": "gt",                 "x": 360,  "y": 510 },
+
+    { "id": 23, "type": "floor",              "x": 685,  "y": 190 },
+    { "id": 24, "type": "min",                "x": 845,  "y": 190 },
+    { "id": 25, "type": "gte",                "x": 1005, "y": 120 },
+    { "id": 26, "type": "max",                "x": 1005, "y": 260 },
+    { "id": 27, "type": "max",                "x": 525,  "y": 600 },
+    { "id": 28, "type": "or",                 "x": 525,  "y": 500 },
+
+    { "id": 29, "type": "switch",             "x": 1165, "y": 120 },
+    { "id": 30, "type": "switch",             "x": 1325, "y": 200 },
+    { "id": 31, "type": "sub",                "x": 1485, "y": 280 },
+    { "id": 32, "type": "abs",                "x": 1645, "y": 280 },
+    { "id": 33, "type": "lte",                "x": 1805, "y": 280 },
+    { "id": 34, "type": "not",                "x": 1645, "y": 380 },
+    { "id": 35, "type": "switch",             "x": 685,  "y": 500 },
+
+    { "id": 36, "type": "and",                "x": 1965, "y": 320 },
+    { "id": 37, "type": "switch",             "x": 2125, "y": 220 },
+    { "id": 38, "type": "is_zero",            "x": 2125, "y": 360 },
+    { "id": 39, "type": "and",                "x": 2285, "y": 360 },
+
+    { "id": 40, "type": "switch",             "x": 2285, "y": 220 },
+    { "id": 41, "type": "switch",             "x": 2445, "y": 460 },
+
+    { "id": 42, "type": "switch",             "x": 2445, "y": 140 },
+    { "id": 43, "type": "switch",             "x": 2605, "y": 460 },
+
+    { "id": 44, "type": "var_set",            "x": 2610, "y": 60,  "textParam": "目标转速" },
+    { "id": 45, "type": "output_display",     "x": 2610, "y": 170, "paramA": 1.0 },
+    { "id": 46, "type": "net_device_actuate", "x": 2775, "y": 170, "textParam": "speed_ctrl" },
+    { "id": 47, "type": "var_set",            "x": 2775, "y": 460, "textParam": "停机冷却" }
   ],
   "wires": [
-    { "from": 2, "fromPin": 0, "to": 3, "toPin": 0 },
-    { "from": 3, "fromPin": 0, "to": 30, "toPin": 0 },
-    { "from": 4, "fromPin": 0, "to": 8, "toPin": 0 },
-    { "from": 5, "fromPin": 0, "to": 8, "toPin": 1 },
-    { "from": 8, "fromPin": 0, "to": 9, "toPin": 0 },
-    { "from": 6, "fromPin": 0, "to": 9, "toPin": 1 },
-    { "from": 9, "fromPin": 0, "to": 11, "toPin": 0 },
-    { "from": 8, "fromPin": 0, "to": 11, "toPin": 1 },
-    { "from": 10, "fromPin": 0, "to": 11, "toPin": 2 },
-    { "from": 4, "fromPin": 0, "to": 12, "toPin": 0 },
-    { "from": 5, "fromPin": 0, "to": 12, "toPin": 1 },
-    { "from": 12, "fromPin": 0, "to": 13, "toPin": 0 },
-    { "from": 6, "fromPin": 0, "to": 13, "toPin": 1 },
-    { "from": 13, "fromPin": 0, "to": 14, "toPin": 0 },
-    { "from": 7, "fromPin": 0, "to": 14, "toPin": 1 },
-    { "from": 1, "fromPin": 0, "to": 15, "toPin": 0 },
-    { "from": 11, "fromPin": 0, "to": 15, "toPin": 1 },
-    { "from": 14, "fromPin": 0, "to": 15, "toPin": 2 },
-    { "from": 20, "fromPin": 0, "to": 23, "toPin": 0 },
-    { "from": 22, "fromPin": 0, "to": 23, "toPin": 1 },
+    { "from": 2,  "fromPin": 0, "to": 10, "toPin": 0 },
+    { "from": 10, "fromPin": 0, "to": 18, "toPin": 0 },
+
+    { "from": 1,  "fromPin": 0, "to": 12, "toPin": 0 },
+    { "from": 11, "fromPin": 0, "to": 12, "toPin": 1 },
+
+    { "from": 3,  "fromPin": 0, "to": 13, "toPin": 0 },
+    { "from": 6,  "fromPin": 0, "to": 13, "toPin": 1 },
+
+    { "from": 1,  "fromPin": 0, "to": 14, "toPin": 0 },
+    { "from": 7,  "fromPin": 0, "to": 14, "toPin": 1 },
+
+    { "from": 13, "fromPin": 0, "to": 19, "toPin": 0 },
+    { "from": 12, "fromPin": 0, "to": 19, "toPin": 1 },
+
+    { "from": 3,  "fromPin": 0, "to": 20, "toPin": 0 },
+    { "from": 15, "fromPin": 0, "to": 20, "toPin": 1 },
+
+    { "from": 8,  "fromPin": 0, "to": 21, "toPin": 0 },
+    { "from": 17, "fromPin": 0, "to": 21, "toPin": 1 },
+
+    { "from": 8,  "fromPin": 0, "to": 22, "toPin": 0 },
+    { "from": 15, "fromPin": 0, "to": 22, "toPin": 1 },
+
+    { "from": 19, "fromPin": 0, "to": 23, "toPin": 0 },
     { "from": 23, "fromPin": 0, "to": 24, "toPin": 0 },
-    { "from": 10, "fromPin": 0, "to": 24, "toPin": 1 },
-    { "from": 1, "fromPin": 0, "to": 25, "toPin": 0 },
-    { "from": 21, "fromPin": 0, "to": 25, "toPin": 1 },
-    { "from": 24, "fromPin": 0, "to": 25, "toPin": 2 },
-    { "from": 20, "fromPin": 0, "to": 26, "toPin": 0 },
-    { "from": 10, "fromPin": 0, "to": 26, "toPin": 1 },
-    { "from": 26, "fromPin": 0, "to": 27, "toPin": 0 },
-    { "from": 10, "fromPin": 0, "to": 27, "toPin": 1 },
-    { "from": 15, "fromPin": 0, "to": 27, "toPin": 2 },
-    { "from": 30, "fromPin": 0, "to": 16, "toPin": 0 },
-    { "from": 27, "fromPin": 0, "to": 16, "toPin": 1 },
-    { "from": 4, "fromPin": 0, "to": 16, "toPin": 2 },
-    { "from": 30, "fromPin": 0, "to": 28, "toPin": 0 },
-    { "from": 25, "fromPin": 0, "to": 28, "toPin": 1 },
-    { "from": 20, "fromPin": 0, "to": 28, "toPin": 2 },
-    { "from": 28, "fromPin": 0, "to": 29, "toPin": 0 },
-    { "from": 16, "fromPin": 0, "to": 17, "toPin": 0 },
-    { "from": 16, "fromPin": 0, "to": 18, "toPin": 0 },
-    { "from": 18, "fromPin": 0, "to": 19, "toPin": 0 }
+    { "from": 4,  "fromPin": 0, "to": 24, "toPin": 1 },
+
+    { "from": 24, "fromPin": 0, "to": 25, "toPin": 0 },
+    { "from": 5,  "fromPin": 0, "to": 25, "toPin": 1 },
+
+    { "from": 24, "fromPin": 0, "to": 26, "toPin": 0 },
+    { "from": 5,  "fromPin": 0, "to": 26, "toPin": 1 },
+
+    { "from": 21, "fromPin": 0, "to": 27, "toPin": 0 },
+    { "from": 15, "fromPin": 0, "to": 27, "toPin": 1 },
+
+    { "from": 22, "fromPin": 0, "to": 28, "toPin": 0 },
+    { "from": 14, "fromPin": 0, "to": 28, "toPin": 1 },
+
+    { "from": 25, "fromPin": 0, "to": 29, "toPin": 0 },
+    { "from": 24, "fromPin": 0, "to": 29, "toPin": 1 },
+    { "from": 15, "fromPin": 0, "to": 29, "toPin": 2 },
+
+    { "from": 14, "fromPin": 0, "to": 30, "toPin": 0 },
+    { "from": 29, "fromPin": 0, "to": 30, "toPin": 1 },
+    { "from": 26, "fromPin": 0, "to": 30, "toPin": 2 },
+
+    { "from": 30, "fromPin": 0, "to": 31, "toPin": 0 },
+    { "from": 3,  "fromPin": 0, "to": 31, "toPin": 1 },
+    { "from": 31, "fromPin": 0, "to": 32, "toPin": 0 },
+
+    { "from": 32, "fromPin": 0, "to": 33, "toPin": 0 },
+    { "from": 16, "fromPin": 0, "to": 33, "toPin": 1 },
+
+    { "from": 14, "fromPin": 0, "to": 34, "toPin": 0 },
+
+    { "from": 28, "fromPin": 0, "to": 35, "toPin": 0 },
+    { "from": 15, "fromPin": 0, "to": 35, "toPin": 1 },
+    { "from": 5,  "fromPin": 0, "to": 35, "toPin": 2 },
+
+    { "from": 34, "fromPin": 0, "to": 36, "toPin": 0 },
+    { "from": 33, "fromPin": 0, "to": 36, "toPin": 1 },
+
+    { "from": 36, "fromPin": 0, "to": 37, "toPin": 0 },
+    { "from": 3,  "fromPin": 0, "to": 37, "toPin": 1 },
+    { "from": 30, "fromPin": 0, "to": 37, "toPin": 2 },
+
+    { "from": 37, "fromPin": 0, "to": 38, "toPin": 0 },
+    { "from": 20, "fromPin": 0, "to": 39, "toPin": 0 },
+    { "from": 38, "fromPin": 0, "to": 39, "toPin": 1 },
+
+    { "from": 20, "fromPin": 0, "to": 40, "toPin": 0 },
+    { "from": 37, "fromPin": 0, "to": 40, "toPin": 1 },
+    { "from": 35, "fromPin": 0, "to": 40, "toPin": 2 },
+
+    { "from": 39, "fromPin": 0, "to": 41, "toPin": 0 },
+    { "from": 9,  "fromPin": 0, "to": 41, "toPin": 1 },
+    { "from": 27, "fromPin": 0, "to": 41, "toPin": 2 },
+
+    { "from": 18, "fromPin": 0, "to": 42, "toPin": 0 },
+    { "from": 40, "fromPin": 0, "to": 42, "toPin": 1 },
+    { "from": 3,  "fromPin": 0, "to": 42, "toPin": 2 },
+
+    { "from": 18, "fromPin": 0, "to": 43, "toPin": 0 },
+    { "from": 41, "fromPin": 0, "to": 43, "toPin": 1 },
+    { "from": 8,  "fromPin": 0, "to": 43, "toPin": 2 },
+
+    { "from": 42, "fromPin": 0, "to": 44, "toPin": 0 },
+    { "from": 42, "fromPin": 0, "to": 45, "toPin": 0 },
+    { "from": 45, "fromPin": 0, "to": 46, "toPin": 0 },
+    { "from": 43, "fromPin": 0, "to": 47, "toPin": 0 }
   ]
 }
