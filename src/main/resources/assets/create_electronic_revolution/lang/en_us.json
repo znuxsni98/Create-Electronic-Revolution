@@ -162,5 +162,7 @@
   "gui.create_electronic_revolution.node.nand": "NAND",
   "gui.create_electronic_revolution.node.nor": "NOR",
   "gui.create_electronic_revolution.node.edge_detect": "Edge Detect",
-  "gui.create_electronic_revolution.node.pid": "PID Controller"
+  "gui.create_electronic_revolution.node.pid": "PID Controller",
+  "gui.create_electronic_revolution.connector.mode_stress_capacity": "[Read] Total Stress Capacity (su)",
+  "gui.create_electronic_revolution.connector.mode_stress_remaining": "[Read] Remaining Stress (su)"
 }

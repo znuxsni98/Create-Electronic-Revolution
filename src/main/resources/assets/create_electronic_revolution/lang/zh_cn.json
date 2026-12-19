@@ -177,5 +177,7 @@
   "gui.create_electronic_revolution.node.nand": "与非 (NAND)",
   "gui.create_electronic_revolution.node.nor": "或非 (NOR)",
   "gui.create_electronic_revolution.node.edge_detect": "上升沿检测",
-  "gui.create_electronic_revolution.node.pid": "PID 调节器"
+  "gui.create_electronic_revolution.node.pid": "PID 调节器",
+  "gui.create_electronic_revolution.connector.mode_stress_capacity": "[采集] 总应力容量 (su)",
+  "gui.create_electronic_revolution.connector.mode_stress_remaining": "[采集] 剩余应力 (su)"
 }

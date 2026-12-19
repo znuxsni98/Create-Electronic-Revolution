@@ -87,7 +87,9 @@ public class NetworkConnectorBlockEntity extends BlockEntity
     public static final int MODE_READ_STOCK_TYPES = 17;
     public static final int MODE_ACTUATE_LOGISTICS_REQ = 18;
     public static final int MODE_READ_TRAIN_STATE = 19;
-    private static final int MODE_COUNT = 20;
+    public static final int MODE_READ_STRESS_CAPACITY = 20;
+    public static final int MODE_READ_STRESS_REMAINING = 21;
+    private static final int MODE_COUNT = 22;
 
     private static final String[] PRESET_FREQS = {
             "link_1", "link_2", "link_3", "link_4",
@@ -231,7 +233,7 @@ public class NetworkConnectorBlockEntity extends BlockEntity
             case MODE_READ_FLUID_PCT, MODE_READ_FLUID_AMOUNT -> readFluidAmount(targetBe, querySide).isPresent();
             case MODE_READ_BOILER_LEVEL -> readBoilerLevel(targetBe).isPresent();
             case MODE_READ_ENERGY_PCT -> readEnergyFillPercent(targetBe, querySide).isPresent();
-            case MODE_READ_STRESS_PCT, MODE_READ_OVERSTRESSED -> targetBe instanceof StressGaugeBlockEntity
+            case MODE_READ_STRESS_PCT, MODE_READ_OVERSTRESSED, MODE_READ_STRESS_CAPACITY, MODE_READ_STRESS_REMAINING -> targetBe instanceof StressGaugeBlockEntity
                     || (!(targetBe instanceof SpeedGaugeBlockEntity) && targetBe instanceof KineticBlockEntity);
             case MODE_READ_SPEED_RPM -> targetBe instanceof SpeedGaugeBlockEntity
                     || targetBe instanceof SpeedControllerBlockEntity
@@ -465,6 +467,8 @@ public class NetworkConnectorBlockEntity extends BlockEntity
             case MODE_READ_FLUID_AMOUNT -> readFluidAmount(targetBe, querySide).orElse(0.0);
             case MODE_READ_BOILER_LEVEL -> readBoilerLevel(targetBe).orElse(0.0);
             case MODE_READ_STRESS_PCT -> readKineticStressPercent(targetBe).orElse(0.0);
+            case MODE_READ_STRESS_CAPACITY -> readKineticStressCapacity(targetBe).orElse(0.0);
+            case MODE_READ_STRESS_REMAINING -> readKineticStressRemaining(targetBe).orElse(0.0);
             case MODE_READ_OVERSTRESSED -> readKineticOverStressed(targetBe).orElse(0.0);
             case MODE_READ_SPEED_RPM -> readKineticSpeedRpm(targetBe).orElse(0.0);
             case MODE_READ_STOCK_TOTAL -> readCreateStockTotal(targetBe);
@@ -670,6 +674,34 @@ public class NetworkConnectorBlockEntity extends BlockEntity
         return Optional.empty();
     }
 
+    private Optional<Double> readKineticStressCapacity(@Nullable BlockEntity be) {
+        if (be instanceof StressGaugeBlockEntity gauge) {
+            return Optional.of(Math.round(gauge.getNetworkCapacity() * 10.0) / 10.0);
+        }
+        if (be instanceof KineticBlockEntity kbe && kbe.hasNetwork()) {
+            KineticNetwork net = kbe.getOrCreateNetwork();
+            if (net != null) {
+                return Optional.of(Math.round(net.calculateCapacity() * 10.0) / 10.0);
+            }
+        }
+        return Optional.empty();
+    }
+
+    private Optional<Double> readKineticStressRemaining(@Nullable BlockEntity be) {
+        if (be instanceof StressGaugeBlockEntity gauge) {
+            double rem = gauge.getNetworkCapacity() - gauge.getNetworkStress();
+            return Optional.of(Math.round(rem * 10.0) / 10.0);
+        }
+        if (be instanceof KineticBlockEntity kbe && kbe.hasNetwork()) {
+            KineticNetwork net = kbe.getOrCreateNetwork();
+            if (net != null) {
+                double rem = net.calculateCapacity() - net.calculateStress();
+                return Optional.of(Math.round(rem * 10.0) / 10.0);
+            }
+        }
+        return Optional.empty();
+    }
+
     private Optional<Double> readKineticOverStressed(@Nullable BlockEntity be) {
         if (be instanceof KineticBlockEntity kbe) {
             return Optional.of(kbe.isOverStressed() ? 1.0 : 0.0);
@@ -764,6 +796,8 @@ public class NetworkConnectorBlockEntity extends BlockEntity
             case MODE_ACTUATE_REDSTONE -> "gui.create_electronic_revolution.connector.mode_actuate_redstone";
             case MODE_ACTUATE_TOGGLE -> "gui.create_electronic_revolution.connector.mode_actuate_toggle";
             case MODE_READ_STRESS_PCT -> "gui.create_electronic_revolution.connector.mode_stress_pct";
+            case MODE_READ_STRESS_CAPACITY -> "gui.create_electronic_revolution.connector.mode_stress_capacity";
+            case MODE_READ_STRESS_REMAINING -> "gui.create_electronic_revolution.connector.mode_stress_remaining";
             case MODE_READ_OVERSTRESSED -> "gui.create_electronic_revolution.connector.mode_overstressed";
             case MODE_READ_SPEED_RPM -> "gui.create_electronic_revolution.connector.mode_speed_rpm";
             case MODE_ACTUATE_SPEED_RPM -> "gui.create_electronic_revolution.connector.mode_actuate_speed_rpm";

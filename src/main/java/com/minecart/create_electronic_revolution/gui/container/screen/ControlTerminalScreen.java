@@ -488,8 +488,8 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
                 () -> { if (editingModule == null) syncGraphToServer(); },
                 this::beginItemIdTextEdit);
 
-        // 底部名称编辑浮框
-        int editY = y + imageHeight - 24;
+        // 底部名称编辑浮框（置于状态栏上沿并抬高渲染层级，避免被节点遮挡）
+        int editY = y + imageHeight - 20;
         this.textEditBox = new CreateStyleEditBox(this.font, x + TOOL_STRIP_W + PALETTE_W + 10, editY, 160, 16,
                 Component.translatable("gui.create_electronic_revolution.channel_hint"));
         this.textEditBox.setMaxLength(40);
@@ -1607,7 +1607,7 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
     private int canvasLeft() { return this.leftPos + TOOL_STRIP_W + PALETTE_W + 2; }
     private int canvasTop() { return this.topPos + TOP_BAR_H + 2; }
     private int canvasRight() { return this.leftPos + this.imageWidth - 4; }
-    private int canvasBottom() { return this.topPos + this.imageHeight - 4; }
+    private int canvasBottom() { return this.topPos + this.imageHeight - 17; }
 
     private boolean insideCanvas(double mx, double my) {
         return mx >= canvasLeft() && mx <= canvasRight() && my >= canvasTop() && my <= canvasBottom();
@@ -2553,6 +2553,7 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
         int cr = canvasRight();
         int cb = canvasBottom();
         gui.fill(cl - 1, ct - 1, cr + 1, cb + 1, routingMode ? COL_BRASS_ACCENT : COL_WOOD_OUTER);
+        gui.fill(cl - 1, cb + 2, cr + 1, this.topPos + this.imageHeight - 3, 0xFF2B2018);
 
         gui.enableScissor(cl, ct, cr, cb);
         int bgCol = editingModule != null ? 0xFF2B2D32 : COL_CANVAS_BG;
@@ -3058,6 +3059,18 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
             drawNodeText(gui, sb.toString(), nx + 5, footY + 3, NODE_W - 10, 0xFF8CE09C, false);
         } else {
             double displayVal = (node.type == NodeType.CONSTANT && Math.abs(liveValue) < 1e-6) ? node.paramA : liveValue;
+            if (node.type == NodeType.NET_DEVICE_READ && Math.abs(displayVal) < 1e-6) {
+                ControlTerminalBlockEntity netBe = menu.getBlockEntity();
+                if (netBe != null) {
+                    String wantFreq = (node.textParam == null ? "" : node.textParam.trim());
+                    for (WirelessNetworkManager.NetworkDeviceInfo dev : netBe.getNetworkDevices()) {
+                        if (dev.online() && !wantFreq.isEmpty() && wantFreq.equals(dev.frequency())) {
+                            displayVal = dev.liveValue();
+                            break;
+                        }
+                    }
+                }
+            }
             String valStr = (node.type == NodeType.PROBE ? "实时: " : "= ") + formatValue(displayVal);
             int col = node.type == NodeType.PROBE
                     ? (Math.abs(displayVal) > 1e-4 ? 0xFF7BE09C : 0xFFE88672)
@@ -3129,11 +3142,12 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
         }
 
         String zoomStr = Math.round(zoom * 100) + "%";
-        gui.drawString(this.font, zoomStr, imageWidth - this.font.width(zoomStr) - 8, imageHeight - 14,
+        gui.drawString(this.font, zoomStr, imageWidth - this.font.width(zoomStr) - 8, imageHeight - 13,
                 0xFFD9CCB2, false);
 
+        int statusX = TOOL_STRIP_W + PALETTE_W + 6;
         if (statusToastTicks > 0 && !statusToast.isEmpty()) {
-            gui.drawString(this.font, statusToast, PALETTE_W + 8, imageHeight - 14, 0xFFF2D272, false);
+            gui.drawString(this.font, statusToast, statusX, imageHeight - 13, 0xFFF2D272, false);
         } else if (editingTextNode == null && !editingModuleTitle) {
             String hint;
             if (wiringFromNodeId >= 0) {
@@ -3145,7 +3159,7 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
             } else {
                 hint = "左拖框选 | Ctrl+左键多选 | Ctrl+C/V复制 | 右键菜单/平移";
             }
-            gui.drawString(this.font, hint, PALETTE_W + 6, imageHeight - 14, 0xFFAFA89C, false);
+            gui.drawString(this.font, hint, statusX, imageHeight - 13, 0xFFAFA89C, false);
         }
     }
 
@@ -3188,6 +3202,20 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
         gui.flush();
         scopeConfirmOverlay.render(gui, this.font, mouseX, mouseY, partialTick);
         gui.flush();
+        if (textEditBox != null && textEditBox.isVisible()) {
+            gui.pose().translate(0.0F, 0.0F, 20.0F);
+            int bx = textEditBox.getX() - 4;
+            int by = textEditBox.getY() - 4;
+            int br = (textApplyBtn != null && textApplyBtn.visible ? textApplyBtn.getX() + textApplyBtn.getWidth() : textEditBox.getX() + textEditBox.getWidth()) + 4;
+            int bb = textEditBox.getY() + textEditBox.getHeight() + 4;
+            gui.fill(bx - 1, by - 1, br + 1, bb + 1, COL_BRASS_ACCENT);
+            gui.fill(bx, by, br, bb, COL_WOOD_WELL);
+            textEditBox.render(gui, mouseX, mouseY, partialTick);
+            if (textApplyBtn != null && textApplyBtn.visible) {
+                textApplyBtn.render(gui, mouseX, mouseY, partialTick);
+            }
+            gui.flush();
+        }
         gui.pose().popPose();
         this.renderTooltip(gui, mouseX, mouseY);
     }
