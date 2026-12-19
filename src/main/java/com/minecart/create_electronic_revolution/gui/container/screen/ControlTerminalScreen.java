@@ -2362,7 +2362,24 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
                 itemPickerOverlay.open(node, localX >= NODE_W / 2.0);
                 closeContextMenu();
             }
-            case CHANNEL_IN, CHANNEL_OUT, NET_DEVICE_READ, NET_DEVICE_ACTUATE, STOCK_READ, STOCK_REQUEST, TRAIN_STATUS, VAR_GET, VAR_SET, SUB_INPUT, SUB_OUTPUT, SUBGRAPH -> beginTextEdit(node);
+            case ITEM_PARAM -> {
+                itemPickerOverlay.open(node, false);
+                closeContextMenu();
+            }
+            case ITEM_TAG_PARAM -> {
+                beginItemIdTextEdit(node, false);
+                showToast("输入物品标签，例如 #forge:ingots/iron");
+            }
+            case STOCK_READ, STOCK_REQUEST, STOCK_ITEM_COUNT -> {
+                if (localX < NODE_W / 2.0) {
+                    itemPickerOverlay.open(node, false);
+                    closeContextMenu();
+                } else {
+                    beginTextEdit(node);
+                    showToast("输入仓储连接器频段名");
+                }
+            }
+            case CHANNEL_IN, CHANNEL_OUT, NET_DEVICE_READ, NET_DEVICE_ACTUATE, TRAIN_STATUS, VAR_GET, VAR_SET, SUB_INPUT, SUB_OUTPUT, SUBGRAPH -> beginTextEdit(node);
             default -> {
             }
         }
@@ -3140,6 +3157,17 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
                     case CHANNEL_IN, CHANNEL_OUT -> {
                         String ch = (node.textParam == null || node.textParam.isEmpty()) ? "(点设频段)" : node.textParam;
                         yield ch.length() > 11 ? ch.substring(0, 11) + ".." : ch;
+                    }
+                    case ITEM_PARAM, ITEM_TAG_PARAM -> {
+                        String p = (node.itemParamA == null || node.itemParamA.isBlank())
+                                ? (node.type == NodeType.ITEM_TAG_PARAM ? "点此设标签" : "点此选物品")
+                                : shortItemLabel(node.itemParamA);
+                        yield p;
+                    }
+                    case STOCK_ITEM_COUNT -> {
+                        String ch = (node.textParam == null || node.textParam.isBlank()) ? "频段?" : node.textParam;
+                        String it = (node.itemParamA == null || node.itemParamA.isBlank()) ? "物品" : shortItemLabel(node.itemParamA);
+                        yield it + "@" + ch;
                     }
                     case NET_DEVICE_READ, NET_DEVICE_ACTUATE, STOCK_READ, STOCK_REQUEST, TRAIN_STATUS -> {
                         String devLbl = (node.itemParamA != null && !node.itemParamA.isEmpty()) ? node.itemParamA : "";

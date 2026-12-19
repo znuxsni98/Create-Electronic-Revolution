@@ -210,5 +210,8 @@
   "gui.create_electronic_revolution.node.rising_edge": "上升沿",
   "gui.create_electronic_revolution.node.falling_edge": "下降沿",
   "gui.create_electronic_revolution.node.toggle": "翻转器 (T-FF)",
-  "gui.create_electronic_revolution.node.integrator": "积分累加"
+  "gui.create_electronic_revolution.node.integrator": "积分累加",
+  "gui.create_electronic_revolution.node.item_param": "物品参数",
+  "gui.create_electronic_revolution.node.item_tag_param": "物品类型/标签",
+  "gui.create_electronic_revolution.node.stock_item_count": "物品库存读取"
 }

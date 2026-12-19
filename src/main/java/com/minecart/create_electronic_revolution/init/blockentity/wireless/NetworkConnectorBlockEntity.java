@@ -405,6 +405,7 @@ public class NetworkConnectorBlockEntity extends BlockEntity
             } else {
                 nextVal = readAttachedDeviceInfo(level, pos, targetPos, facing);
                 SimpleChannelBus.write(level, frequency, nextVal);
+                publishStockSnapshotIfPresent(level, targetPos, frequency);
             }
         } else {
             lastActuateBool = false;
@@ -495,6 +496,39 @@ public class NetworkConnectorBlockEntity extends BlockEntity
         };
     }
 
+
+
+    private void publishStockSnapshotIfPresent(Level level, BlockPos targetPos, String channelName) {
+        if (level == null || targetPos == null || channelName == null || channelName.isBlank()) {
+            return;
+        }
+        try {
+            BlockEntity be = level.getBlockEntity(targetPos);
+            InventorySummary sum = null;
+            if (be instanceof StockCheckingBlockEntity sc) {
+                sum = sc.getRecentSummary();
+            } else if (be instanceof PackagerLinkBlockEntity pl && pl.behaviour != null) {
+                sum = pl.behaviour.getSummary(null);
+            }
+            if (sum == null) {
+                return;
+            }
+            java.util.Map<String, Double> counts = new java.util.HashMap<>();
+            var stacks = sum.getStacks();
+            if (stacks != null) {
+                for (com.simibubi.create.content.logistics.BigItemStack bis : stacks) {
+                    if (bis == null || bis.stack == null || bis.stack.isEmpty() || bis.count <= 0) continue;
+                    net.minecraft.resources.ResourceLocation key =
+                            net.minecraftforge.registries.ForgeRegistries.ITEMS.getKey(bis.stack.getItem());
+                    if (key != null) {
+                        counts.merge(key.toString(), (double) bis.count, Double::sum);
+                    }
+                }
+            }
+            SimpleChannelBus.writeStockSnapshot(level, channelName, counts);
+        } catch (Throwable ignored) {
+        }
+    }
 
     private double readCreateStockTotal(@Nullable BlockEntity be) {
         try {

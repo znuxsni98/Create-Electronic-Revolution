@@ -156,7 +156,11 @@ final class TerminalItemPickerOverlay {
         gui.fill(ix, iy, ix + PANEL_W, iy + PANEL_H, ControlTerminalScreen.COL_WOOD_PANEL);
         gui.fill(ix, iy, ix + PANEL_W, iy + 20, ControlTerminalScreen.COL_PARCHMENT_MID);
         gui.fill(ix, iy + 19, ix + PANEL_W, iy + 20, ControlTerminalScreen.COL_WOOD_OUTER);
-        String title = slotB ? "选择机械无线频率物品 #2" : "选择机械无线频率物品 #1";
+        String title = (pickingNode != null
+                && (pickingNode.type == com.minecart.create_electronic_revolution.computer.graph.NodeType.CREATE_LINK_OUT
+                || pickingNode.type == com.minecart.create_electronic_revolution.computer.graph.NodeType.CREATE_LINK_IN))
+                ? (slotB ? "选择机械无线频率物品 #2" : "选择机械无线频率物品 #1")
+                : "选择物品参数 (背包点击 / 手动输入ID)";
         gui.drawString(font, title, ix + 10, iy + 6, 0xFF3A2618, false);
         gui.drawString(font, "点击背包中的物品设为频率（兼容机械动力无线红石）", ix + 10, iy + 24, 0xFFD9CCB2, false);
 

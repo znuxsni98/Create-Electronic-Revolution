@@ -77,6 +77,7 @@ public class GraphEvaluator {
     private final Map<Integer, Boolean> toggleState = new HashMap<>();
     private final Map<Integer, Double> integratorState = new HashMap<>();
     private final Set<String> connectedInputPins = new HashSet<>();
+    private NodeGraph currentEvalGraph = null;
 
     private int lastRedstoneOutput = 0;
 
@@ -339,6 +340,7 @@ public class GraphEvaluator {
 
     private void evaluateWithInjectedInputs(Level level, NodeGraph graph, int incomingRedstone,
                                             boolean timingUnlocked, Map<Long, Double> injectedInputs) {
+        this.currentEvalGraph = graph;
         if (compiledOrder.isEmpty() && !graph.isEmpty()) {
             recompile(graph);
         }
@@ -408,7 +410,7 @@ public class GraphEvaluator {
                         dirty.add(node.id);
                     }
                 }
-                case CHANNEL_IN, NET_DEVICE_READ, STOCK_READ, TRAIN_STATUS -> {
+                case CHANNEL_IN, NET_DEVICE_READ, STOCK_READ, STOCK_ITEM_COUNT, TRAIN_STATUS -> {
                     double cur = SimpleChannelBus.read(level, node.textParam);
                     Double prev = lastChannelReads.get(node.id);
                     if (prev == null || Math.abs(cur - prev) > EPS) {
@@ -581,7 +583,18 @@ public class GraphEvaluator {
             }
             case REDSTONE_IN -> incomingRedstone;
             case REDSTONE_OUT -> in[0];
-            case CHANNEL_IN, NET_DEVICE_READ, STOCK_READ, TRAIN_STATUS -> lastChannelReads.getOrDefault(node.id, SimpleChannelBus.read(level, node.textParam));
+            case ITEM_PARAM, ITEM_TAG_PARAM -> (node.itemParamA != null && !node.itemParamA.isBlank()) ? 1.0 : 0.0;
+            case STOCK_READ -> {
+                if (node.itemParamA != null && !node.itemParamA.isBlank()) {
+                    yield SimpleChannelBus.readStockItem(level, node.textParam, node.itemParamA);
+                }
+                yield lastChannelReads.getOrDefault(node.id, SimpleChannelBus.read(level, node.textParam));
+            }
+            case STOCK_ITEM_COUNT -> {
+                String filter = resolveItemFilterForNode(currentEvalGraph, node);
+                yield SimpleChannelBus.readStockItem(level, node.textParam, filter);
+            }
+            case CHANNEL_IN, NET_DEVICE_READ, TRAIN_STATUS -> lastChannelReads.getOrDefault(node.id, SimpleChannelBus.read(level, node.textParam));
             case CHANNEL_OUT, NET_DEVICE_ACTUATE, STOCK_REQUEST -> in[0];
             case CREATE_LINK_IN -> readCreateRedstoneLink(node.itemParamA, node.itemParamB);
             case CREATE_LINK_OUT -> isTruthy(in[0]) ? (in[0] > 1.0 ? Math.min(15.0, Math.round(in[0])) : 15.0) : 0.0;
@@ -832,6 +845,27 @@ public class GraphEvaluator {
     }
 
     
+    private String resolveItemFilterForNode(NodeGraph graph, GraphNode targetNode) {
+        if (targetNode == null) {
+            return "";
+        }
+        if (graph != null) {
+            // 优先从 pin 0 连接的 ITEM_PARAM / ITEM_TAG_PARAM 源节点读取物品/标签参数
+            for (GraphWire w : graph.getWires()) {
+                if (w.toNodeId == targetNode.id && w.toPin == 0) {
+                    GraphNode src = graph.getNode(w.fromNodeId);
+                if (src != null && (src.type == NodeType.ITEM_PARAM || src.type == NodeType.ITEM_TAG_PARAM)
+                        && src.itemParamA != null && !src.itemParamA.isBlank()) {
+                    return src.type == NodeType.ITEM_TAG_PARAM && !src.itemParamA.startsWith("#")
+                            ? "#" + src.itemParamA.trim()
+                            : src.itemParamA.trim();
+                    }
+                }
+            }
+        }
+        return targetNode.itemParamA == null ? "" : targetNode.itemParamA.trim();
+    }
+
     private static double readCreateRedstoneLink(String itemA, String itemB) {
         try {
             Item a = (itemA == null || itemA.isBlank()) ? null : ForgeRegistries.ITEMS.getValue(ResourceLocation.tryParse(itemA));

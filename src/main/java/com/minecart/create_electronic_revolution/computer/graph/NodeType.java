@@ -11,6 +11,8 @@ public enum NodeType {
     VAR_SET("var_set", Category.IO, false, new String[]{"值"}, new String[]{"透传"}),
     REDSTONE_IN("redstone_in", Category.IO, false, new String[]{}, new String[]{"强度"}),
     REDSTONE_OUT("redstone_out", Category.IO, false, new String[]{"强度"}, new String[]{}),
+    ITEM_PARAM("item_param", Category.IO, false, new String[]{}, new String[]{"物品"}),
+    ITEM_TAG_PARAM("item_tag_param", Category.IO, false, new String[]{}, new String[]{"类型"}),
 
     // ===== 1.5 网络与设备控制 (Network) =====
     NET_DEVICE_READ("net_device_read", Category.NETWORK, false, new String[]{}, new String[]{"数据"}),
@@ -20,6 +22,7 @@ public enum NodeType {
     CREATE_LINK_OUT("create_link_out", Category.NETWORK, false, new String[]{"触发"}, new String[]{}),
     CREATE_LINK_IN("create_link_in", Category.NETWORK, false, new String[]{}, new String[]{"信号"}),
     STOCK_READ("stock_read", Category.NETWORK, false, new String[]{}, new String[]{"库存"}),
+    STOCK_ITEM_COUNT("stock_item_count", Category.NETWORK, false, new String[]{"物品"}, new String[]{"数量"}),
     STOCK_REQUEST("stock_request", Category.NETWORK, false, new String[]{"触发"}, new String[]{"已发"}),
     TRAIN_STATUS("train_status", Category.NETWORK, false, new String[]{}, new String[]{"到站"}),
 
@@ -198,13 +201,16 @@ public enum NodeType {
             case VAR_SET -> "将输入值写入持久化变量并透传";
             case REDSTONE_IN -> "读取主控台周围最大红石强度 (0~15)";
             case REDSTONE_OUT -> "向主控台周围输出红石强度 (0~15)";
+            case ITEM_PARAM -> "物品参数节点：点击选择物品（可连线至仓储库存读取节点）";
+            case ITEM_TAG_PARAM -> "物品类型/标签参数：例如 #forge:ingots/iron 或 #minecraft:planks";
             case NET_DEVICE_READ -> "按频段读取无线网络连接器采集的数据";
             case NET_DEVICE_ACTUATE -> "按频段远程控制设备（无输入时不改变设备）";
             case CHANNEL_IN -> "从字符串信道总线读取数值";
             case CHANNEL_OUT -> "向字符串信道总线写入数值（无输入时不写入）";
             case CREATE_LINK_OUT -> "向机械动力无线红石网络发射信号";
             case CREATE_LINK_IN -> "监听机械动力无线红石网络信号";
-            case STOCK_READ -> "读取机械动力仓储物流网络库存";
+            case STOCK_READ -> "读取机械动力仓储库存（左侧选物品/右侧改频段，未选物品读总量）";
+            case STOCK_ITEM_COUNT -> "按物品/标签读取机械动力仓储库存（可连入物品参数或直接点击设置）";
             case STOCK_REQUEST -> "触发红石发包器请求（无输入时不触发）";
             case TRAIN_STATUS -> "读取列车站台/轨道观测器到站状态";
             case ADD -> "输出 A + B";

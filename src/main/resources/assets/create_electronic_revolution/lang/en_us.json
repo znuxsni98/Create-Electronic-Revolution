@@ -195,5 +195,8 @@
   "gui.create_electronic_revolution.node.rising_edge": "Rising Edge",
   "gui.create_electronic_revolution.node.falling_edge": "Falling Edge",
   "gui.create_electronic_revolution.node.toggle": "Toggle (T-FF)",
-  "gui.create_electronic_revolution.node.integrator": "Integrator"
+  "gui.create_electronic_revolution.node.integrator": "Integrator",
+  "gui.create_electronic_revolution.node.item_param": "Item Parameter",
+  "gui.create_electronic_revolution.node.item_tag_param": "Item Tag / Type",
+  "gui.create_electronic_revolution.node.stock_item_count": "Stock Item Count"
 }
