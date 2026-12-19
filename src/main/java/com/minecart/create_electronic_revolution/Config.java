@@ -20,6 +20,9 @@ public class Config {
     public static final ForgeConfigSpec.BooleanValue EDITOR_AUTO_FUSE_CONSTANT;
     public static final ForgeConfigSpec.BooleanValue EDITOR_OVERLAP_WIRE_COLOR;
     public static final ForgeConfigSpec.IntValue EDITOR_LOGIC_MATH_MODE;
+    public static final ForgeConfigSpec.BooleanValue EDITOR_SIGNAL_PULSES;
+    public static final ForgeConfigSpec.BooleanValue EDITOR_RELATION_HIGHLIGHT;
+    public static final ForgeConfigSpec.IntValue EDITOR_RELATION_DEPTH;
 
     // ==================== 机器参数 ====================
 
@@ -77,6 +80,15 @@ public class Config {
         EDITOR_LOGIC_MATH_MODE = BUILDER
                 .comment("逻辑节点接收数学输入时的处理方式：0=黄框提醒并转0/1（默认），1=静默转0/1（无黄框），2=严格布尔（非0/1按0并黄框警告）")
                 .defineInRange("logicMathInputMode", 0, 0, 2);
+        EDITOR_SIGNAL_PULSES = BUILDER
+                .comment("是否在激活连线上显示从输出端流向输入端的信号小方块")
+                .define("signalFlowPulses", true);
+        EDITOR_RELATION_HIGHLIGHT = BUILDER
+                .comment("选中节点时是否高亮上下游关联节点与连线")
+                .define("relationHighlight", true);
+        EDITOR_RELATION_DEPTH = BUILDER
+                .comment("上下游关联高亮最大层数：0=不限（全部），1~12=显示指定层数")
+                .defineInRange("relationHighlightDepth", 0, 0, 12);
         BUILDER.pop();
 
         BUILDER.push("wireless");

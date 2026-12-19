@@ -1,6 +1,6 @@
 {
-  "title": "应力过载自动调速控制（含停机保护）",
-  "description": "输入最小转速与最大转速：过载时每秒降速 16 RPM；若低于最小转速则自动停机并复位为 0，绝不会出现负数累加",
+  "title": "应力过载自动调速控制（含最小应力停机）",
+  "description": "绑定应力表（剩余应力模式）：设置最小应力、最小转速与最大转速；当剩余应力低于最小应力时每秒降速 16 RPM，若低于最小转速或剩余应力耗尽则自动停机为 0",
   "variables": {
     "目标转速": 128.0
   },
@@ -10,12 +10,26 @@
       "type": "net_device_read",
       "x": 20,
       "y": 40,
-      "textParam": "stress_overload"
+      "textParam": "stress_remaining"
+    },
+    {
+      "id": 17,
+      "type": "constant",
+      "x": 20,
+      "y": 125,
+      "paramA": 256.0,
+      "textParam": "最小应力"
+    },
+    {
+      "id": 18,
+      "type": "lt",
+      "x": 165,
+      "y": 55
     },
     {
       "id": 2,
       "type": "clock",
-      "x": 165,
+      "x": 310,
       "y": 40,
       "paramA": 20.0
     },
@@ -23,14 +37,14 @@
       "id": 3,
       "type": "var_get",
       "x": 20,
-      "y": 140,
+      "y": 215,
       "textParam": "目标转速"
     },
     {
       "id": 4,
       "type": "constant",
       "x": 20,
-      "y": 230,
+      "y": 300,
       "paramA": 16.0,
       "textParam": "降速步进"
     },
@@ -38,86 +52,88 @@
       "id": 5,
       "type": "sub",
       "x": 165,
-      "y": 175
+      "y": 235
     },
     {
       "id": 6,
       "type": "switch",
-      "x": 315,
-      "y": 110
+      "x": 455,
+      "y": 115
     },
     {
       "id": 7,
       "type": "constant",
-      "x": 315,
-      "y": 240,
+      "x": 455,
+      "y": 245,
       "paramA": 32.0,
       "textParam": "最小转速"
     },
     {
       "id": 8,
       "type": "constant",
-      "x": 315,
-      "y": 325,
+      "x": 455,
+      "y": 330,
       "paramA": 256.0,
       "textParam": "最大转速"
     },
     {
       "id": 9,
       "type": "min",
-      "x": 465,
-      "y": 210
+      "x": 605,
+      "y": 215
     },
     {
       "id": 10,
       "type": "gte",
-      "x": 465,
-      "y": 110
+      "x": 605,
+      "y": 115
     },
     {
       "id": 11,
       "type": "constant",
-      "x": 465,
-      "y": 310,
+      "x": 605,
+      "y": 315,
       "paramA": 0.0,
-      "textParam": "停机值"
+      "textParam": "停机转速"
     },
     {
       "id": 12,
       "type": "switch",
-      "x": 620,
-      "y": 140
+      "x": 760,
+      "y": 145
     },
     {
       "id": 13,
       "type": "max",
-      "x": 620,
-      "y": 265
+      "x": 760,
+      "y": 270
     },
     {
       "id": 14,
       "type": "var_set",
-      "x": 775,
-      "y": 60,
+      "x": 915,
+      "y": 65,
       "textParam": "目标转速"
     },
     {
       "id": 15,
       "type": "output_display",
-      "x": 775,
-      "y": 180,
+      "x": 915,
+      "y": 185,
       "paramA": 1.0
     },
     {
       "id": 16,
       "type": "net_device_actuate",
-      "x": 925,
-      "y": 180,
+      "x": 1065,
+      "y": 185,
       "textParam": "speed_ctrl"
     }
   ],
   "wires": [
-    { "from": 1, "fromPin": 0, "to": 2, "toPin": 0 },
+    { "from": 1, "fromPin": 0, "to": 18, "toPin": 0 },
+    { "from": 17, "fromPin": 0, "to": 18, "toPin": 1 },
+    { "from": 18, "fromPin": 0, "to": 2, "toPin": 0 },
     { "from": 3, "fromPin": 0, "to": 5, "toPin": 0 },
     { "from": 4, "fromPin": 0, "to": 5, "toPin": 1 },
     { "from": 2, "fromPin": 0, "to": 6, "toPin": 0 },

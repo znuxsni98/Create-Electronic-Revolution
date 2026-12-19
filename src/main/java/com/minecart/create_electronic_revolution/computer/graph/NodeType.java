@@ -203,13 +203,13 @@ public enum NodeType {
             case REDSTONE_OUT -> "向主控台周围输出红石强度 (0~15)";
             case ITEM_PARAM -> "物品参数节点：点击选择物品（可连线至仓储库存读取节点）";
             case ITEM_TAG_PARAM -> "物品类型/标签参数：例如 #forge:ingots/iron 或 #minecraft:planks";
-            case NET_DEVICE_READ -> "按频段读取无线网络连接器采集的数据";
-            case NET_DEVICE_ACTUATE -> "按频段远程控制设备（无输入时不改变设备）";
+            case NET_DEVICE_READ -> "按名称/ID读取无线网络连接器采集的数据";
+            case NET_DEVICE_ACTUATE -> "按名称/ID远程控制设备（无输入时不改变设备）";
             case CHANNEL_IN -> "从字符串信道总线读取数值";
             case CHANNEL_OUT -> "向字符串信道总线写入数值（无输入时不写入）";
             case CREATE_LINK_OUT -> "向机械动力无线红石网络发射信号";
             case CREATE_LINK_IN -> "监听机械动力无线红石网络信号";
-            case STOCK_READ -> "读取机械动力仓储库存（左侧选物品/右侧改频段，未选物品读总量）";
+            case STOCK_READ -> "读取机械动力仓储库存（左侧选物品/右侧改名称，未选物品读总量）";
             case STOCK_ITEM_COUNT -> "按物品/标签读取机械动力仓储库存（可连入物品参数或直接点击设置）";
             case STOCK_REQUEST -> "触发红石发包器请求（无输入时不触发）";
             case TRAIN_STATUS -> "读取列车站台/轨道观测器到站状态";

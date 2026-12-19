@@ -114,8 +114,6 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
     private final TerminalProjectTreePanel projectTreePanel = new TerminalProjectTreePanel(this);
     private boolean projectTreeMode = false;
     private boolean sidebarHidden = false;
-    private boolean signalPulsesEnabled = true;
-    private boolean relationHighlightEnabled = true;
     private final Set<Integer> upstreamHighlightIds = new HashSet<>();
     private final Set<Integer> downstreamHighlightIds = new HashSet<>();
 
@@ -125,9 +123,17 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
     private boolean editingLabelBoxTitle = false;
     private NodeGraph.LabelBox editingLabelBox = null;
     private NodeGraph.LabelBox draggingLabelBox = null;
+    private NodeGraph.LabelBox resizingLabelBox = null;
     private int dragLabelStartX = 0;
     private int dragLabelStartY = 0;
+    private int resizeLabelStartW = 0;
+    private int resizeLabelStartH = 0;
+    private boolean placingLabelBox = false;
+    private boolean draggingNewLabelBox = false;
+    private double newLabelStartWX, newLabelStartWY;
+    private double newLabelCurWX, newLabelCurWY;
     private int rightPressLabelBoxId = -1;
+    private final TerminalNodeHelpOverlay nodeHelpOverlay = new TerminalNodeHelpOverlay();
     private String lastHoveredPaletteKey = null;
     private long paletteHoverStartMs = 0L;
     private static final int[] LABEL_BOX_COLORS = {
@@ -182,7 +188,7 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
     private CompoundTag pendingDragUndoSnapshot = null;
 
     // 撤销 / 重做快照栈
-    private static final int MAX_UNDO_STEPS = 30;
+    private static final int MAX_UNDO_STEPS = 120;
     private final java.util.Deque<CompoundTag> undoStack = new java.util.ArrayDeque<>();
     private final java.util.Deque<CompoundTag> redoStack = new java.util.ArrayDeque<>();
 
@@ -273,8 +279,8 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
 
     @Override
     protected void init() {
-        this.imageWidth = Math.min(this.width - 18, 496);
-        this.imageHeight = Math.min(this.height - 18, 306);
+        this.imageWidth = this.width;
+        this.imageHeight = this.height;
         super.init();
 
         ControlTerminalBlockEntity be = menu.getBlockEntity();
@@ -507,6 +513,7 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
 
         // 初始化各独立浮层子组件
         settingsOverlay.init(this.leftPos, this.topPos, this.imageWidth, this.imageHeight, this::refreshSettingsWidgets);
+        nodeHelpOverlay.init(this.leftPos, this.topPos, this.imageWidth, this.imageHeight);
         groupManagerOverlay.init(this.font, this.leftPos, this.topPos, this.imageWidth, this.imageHeight);
         scopeConfirmOverlay.init(this.leftPos, this.topPos, this.imageWidth, this.imageHeight, this::setScopeSize);
         itemPickerOverlay.init(this.leftPos, this.topPos, this.imageWidth, this.imageHeight,
@@ -548,7 +555,8 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
 
     private boolean isAnyModalOpen() {
         return settingsOverlay.isOpen() || groupManagerOverlay.isOpen()
-                || scopeConfirmOverlay.isOpen() || itemPickerOverlay.isOpen();
+                || scopeConfirmOverlay.isOpen() || itemPickerOverlay.isOpen()
+                || nodeHelpOverlay.isOpen();
     }
 
     private void updateModeButtonVisual() {
@@ -1309,10 +1317,10 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
             }
             int spawnX = (int) Math.round(wx) - NODE_W / 2;
             int spawnY = (int) Math.round(wy) - 20;
-            entries.add(new TerminalContextMenuOverlay.MenuItem("新建标签框", () -> {
-                NodeGraph.LabelBox created = target.addLabelBox((int) Math.round(wx) - 20, (int) Math.round(wy) - 16, 220, 140, "§e标签分组", LABEL_BOX_COLORS[0]);
-                if (editingModule == null) syncGraphToServer();
-                beginLabelBoxTitleEdit(created);
+            entries.add(new TerminalContextMenuOverlay.MenuItem("新建标签框 (拖拉范围)", () -> {
+                placingLabelBox = true;
+                draggingNewLabelBox = false;
+                showToast("在画布按住左键拖出标签框大小 (Esc 取消)");
             }));
             if (!selectedNodeIds.isEmpty()) {
                 entries.add(new TerminalContextMenuOverlay.MenuItem("复制已选 (" + selectedNodeIds.size() + ")", () -> {
@@ -1333,21 +1341,7 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
                 routingMode = !routingMode;
                 updateModeButtonVisual();
             }));
-            entries.add(new TerminalContextMenuOverlay.MenuItem(sidebarHidden ? "显示左侧栏" : "隐藏左侧栏", () -> {
-                sidebarHidden = !sidebarHidden;
-                boolean showPaletteWidgets = !sidebarHidden && !projectTreeMode;
-                for (CreateStyleButton cb : categoryButtons) cb.visible = showPaletteWidgets;
-                if (devicesTabBtn != null) devicesTabBtn.visible = showPaletteWidgets;
-                if (paletteSearchBox != null) paletteSearchBox.setVisible(showPaletteWidgets);
-            }));
-            entries.add(new TerminalContextMenuOverlay.MenuItem(signalPulsesEnabled ? "关闭信号流动方块" : "开启信号流动方块", () -> {
-                signalPulsesEnabled = !signalPulsesEnabled;
-                showToast(signalPulsesEnabled ? "已开启信号流动方块" : "已关闭信号流动方块");
-            }));
-            entries.add(new TerminalContextMenuOverlay.MenuItem(relationHighlightEnabled ? "关闭上下游高亮" : "开启上下游高亮", () -> {
-                relationHighlightEnabled = !relationHighlightEnabled;
-                showToast(relationHighlightEnabled ? "已开启上下游关联高亮" : "已关闭上下游关联高亮");
-            }));
+
             if (!undoStack.isEmpty()) {
                 entries.add(new TerminalContextMenuOverlay.MenuItem("撤销 (Ctrl+Z)", this::performUndo));
             }
@@ -1525,6 +1519,7 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
         closeContextMenu();
         settingsOverlay.close();
         itemPickerOverlay.close();
+        nodeHelpOverlay.close();
         scopeConfirmOverlay.close();
         groupManagerOverlay.open(tab);
         refreshSettingsWidgets();
@@ -1636,7 +1631,59 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
         showToast("已重做");
     }
 
-    private static int pinSignalColor(GraphNode node, boolean isOutput, int pinIndex) {
+    private static boolean isSignalPulsesEnabled() {
+        return !Config.SPEC.isLoaded() || Config.EDITOR_SIGNAL_PULSES.get();
+    }
+
+    private static boolean isRelationHighlightEnabled() {
+        return !Config.SPEC.isLoaded() || Config.EDITOR_RELATION_HIGHLIGHT.get();
+    }
+
+    private static int getRelationHighlightDepth() {
+        return Config.SPEC.isLoaded() ? Math.max(0, Config.EDITOR_RELATION_DEPTH.get()) : 0;
+    }
+
+    private void toggleSidebarHidden() {
+        sidebarHidden = !sidebarHidden;
+        boolean showPaletteWidgets = !sidebarHidden && !projectTreeMode;
+        for (CreateStyleButton cb : categoryButtons) cb.visible = showPaletteWidgets;
+        if (devicesTabBtn != null) devicesTabBtn.visible = showPaletteWidgets;
+        if (paletteSearchBox != null) paletteSearchBox.setVisible(showPaletteWidgets);
+    }
+
+    private int sidebarToggleX() { return canvasLeft(); }
+    private int sidebarToggleY() { return canvasTop() + Math.max(8, (canvasBottom() - canvasTop() - 44) / 2); }
+    private static final int SIDEBAR_TOGGLE_W = 11;
+    private static final int SIDEBAR_TOGGLE_H = 44;
+
+    static ItemStack resolveDeviceIcon(WirelessNetworkManager.NetworkDeviceInfo dev) {
+        if (dev == null) return ItemStack.EMPTY;
+        net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.getInstance();
+        if (mc != null && mc.level != null && dev.pos() != null && mc.level.isLoaded(dev.pos())) {
+            net.minecraft.world.level.block.entity.BlockEntity be = mc.level.getBlockEntity(dev.pos());
+            if (be instanceof com.minecart.create_electronic_revolution.init.blockentity.wireless.NetworkConnectorBlockEntity) {
+                net.minecraft.core.Direction facing = mc.level.getBlockState(dev.pos())
+                        .getOptionalValue(com.minecart.create_electronic_revolution.init.block.custom.wireless.NetworkConnectorBlock.FACING)
+                        .orElse(net.minecraft.core.Direction.UP);
+                net.minecraft.world.level.block.state.BlockState attached = mc.level.getBlockState(dev.pos().relative(facing.getOpposite()));
+                if (!attached.isAir()) {
+                    ItemStack st = new ItemStack(attached.getBlock());
+                    if (!st.isEmpty()) return st;
+                }
+            }
+            ItemStack self = new ItemStack(mc.level.getBlockState(dev.pos()).getBlock());
+            if (!self.isEmpty()) return self;
+        }
+        return switch (dev.deviceType()) {
+            case "connector" -> new ItemStack(com.minecart.create_electronic_revolution.init.block.ModBlocks.NETWORK_CONNECTOR.get());
+            case "terminal" -> new ItemStack(com.minecart.create_electronic_revolution.init.block.ModBlocks.WIRELESS_TERMINAL.get());
+            case "advanced" -> new ItemStack(com.minecart.create_electronic_revolution.init.block.ModBlocks.ADVANCED_WIRELESS_TERMINAL.get());
+            case "relay" -> new ItemStack(com.minecart.create_electronic_revolution.init.block.ModBlocks.WIRELESS_RELAY.get());
+            default -> new ItemStack(com.minecart.create_electronic_revolution.init.block.ModBlocks.RADIO_HUB.get());
+        };
+    }
+
+    static int pinSignalColor(GraphNode node, boolean isOutput, int pinIndex) {
         if (node == null) return COL_BRASS_ACCENT;
         NodeType t = node.type;
         // 物品 / 标签 / 过滤器信号：柔和翠绿
@@ -1919,6 +1966,7 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
         return switch (type) {
             case CONSTANT, VAR_GET, VAR_SET, COMPARE, CLAMP, MAP, HYSTERESIS,
                  DELAY, PULSE, CLOCK, SMOOTH, PID, CHANNEL_IN, CHANNEL_OUT, CREATE_LINK_OUT, CREATE_LINK_IN,
+                 ITEM_PARAM, ITEM_TAG_PARAM, STOCK_ITEM_COUNT,
                  NET_DEVICE_READ, NET_DEVICE_ACTUATE, STOCK_READ, STOCK_REQUEST, TRAIN_STATUS,
                  SUB_INPUT, SUB_OUTPUT, SUBGRAPH -> true;
             default -> false;
@@ -2147,6 +2195,7 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
         // 浮层按优先级依次拦截点击
         if (scopeConfirmOverlay.mouseClicked(mouseX, mouseY, button)) return true;
+        if (nodeHelpOverlay.mouseClicked(mouseX, mouseY, button)) return true;
         if (itemPickerOverlay.mouseClicked(this.minecraft, mouseX, mouseY, button)) return true;
         if (groupManagerOverlay.mouseClicked(mouseX, mouseY, button)) return true;
         if (settingsOverlay.mouseClicked(mouseX, mouseY, button)) return true;
@@ -2215,6 +2264,31 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
         }
         this.setFocused(null);
 
+        // 左侧栏右边缘折叠/展开开关
+        if (button == 0 && !isAnyModalOpen() && !globalSearchOpen && !contextMenuOverlay.isOpen()) {
+            int stx = sidebarToggleX();
+            int sty = sidebarToggleY();
+            if (mouseX >= stx && mouseX <= stx + SIDEBAR_TOGGLE_W && mouseY >= sty && mouseY <= sty + SIDEBAR_TOGGLE_H) {
+                toggleSidebarHidden();
+                return true;
+            }
+        }
+        // 新建标签框拖拉模式：按住左键画矩形
+        if (placingLabelBox && insideCanvas(mouseX, mouseY)) {
+            if (button == 0) {
+                draggingNewLabelBox = true;
+                newLabelStartWX = screenToWorldX(mouseX);
+                newLabelStartWY = screenToWorldY(mouseY);
+                newLabelCurWX = newLabelStartWX;
+                newLabelCurWY = newLabelStartWY;
+                return true;
+            } else if (button == 1) {
+                placingLabelBox = false;
+                draggingNewLabelBox = false;
+                showToast("已取消新建标签框");
+                return true;
+            }
+        }
         if (!insideCanvas(mouseX, mouseY)) {
             wiringFromNodeId = -1;
             wiringFromPin = -1;
@@ -2336,6 +2410,13 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
                     }
                 }
 
+                // 3a. 问号帮助按钮 -> 打开图文详细介绍弹窗
+                if (button == 0 && !Screen.hasControlDown() && node.type != NodeType.OUTPUT_DISPLAY
+                        && wx >= nx + NODE_W - 24 && wx < nx + NODE_W - 14 && wy <= ny + HEADER_H) {
+                    nodeHelpOverlay.open(node);
+                    return true;
+                }
+
                 // 3b. 删除按钮
                 if (button == 0 && !Screen.hasControlDown() && wx >= nx + NODE_W - 14 && wy <= ny + HEADER_H) {
                     pushUndoSnapshot();
@@ -2434,16 +2515,29 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
             return true;
         }
 
-        // 标签框标题栏左键拖拽
+        // 标签框右下角缩放手柄 / 标题栏左键拖拽
         if (button == 0 && !Screen.hasControlDown()) {
             NodeGraph.LabelBox hitLabel = findLabelBoxAt(target, wx, wy);
-            if (hitLabel != null && wy <= hitLabel.y + 14) {
-                draggingLabelBox = hitLabel;
-                dragStartWorldX = wx;
-                dragStartWorldY = wy;
-                dragLabelStartX = hitLabel.x;
-                dragLabelStartY = hitLabel.y;
-                return true;
+            if (hitLabel != null) {
+                boolean onResizeHandle = wx >= hitLabel.x + hitLabel.w - 12 && wy >= hitLabel.y + hitLabel.h - 12;
+                if (onResizeHandle) {
+                    resizingLabelBox = hitLabel;
+                    dragStartWorldX = wx;
+                    dragStartWorldY = wy;
+                    resizeLabelStartW = hitLabel.w;
+                    resizeLabelStartH = hitLabel.h;
+                    pendingDragUndoSnapshot = target.toWorkingCanvasNbt();
+                    return true;
+                }
+                if (wy <= hitLabel.y + 14) {
+                    draggingLabelBox = hitLabel;
+                    dragStartWorldX = wx;
+                    dragStartWorldY = wy;
+                    dragLabelStartX = hitLabel.x;
+                    dragLabelStartY = hitLabel.y;
+                    pendingDragUndoSnapshot = target.toWorkingCanvasNbt();
+                    return true;
+                }
             }
         }
 
@@ -2585,6 +2679,16 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
                 && Math.hypot(mouseX - rightPressStartX, mouseY - rightPressStartY) > 4.0) {
             rightPressPendingMenu = false;
         }
+        if (draggingNewLabelBox && button == 0) {
+            newLabelCurWX = screenToWorldX(mouseX);
+            newLabelCurWY = screenToWorldY(mouseY);
+            return true;
+        }
+        if (resizingLabelBox != null && button == 0) {
+            resizingLabelBox.w = Math.max(80, resizeLabelStartW + (int) Math.round(screenToWorldX(mouseX) - dragStartWorldX));
+            resizingLabelBox.h = Math.max(50, resizeLabelStartH + (int) Math.round(screenToWorldY(mouseY) - dragStartWorldY));
+            return true;
+        }
         if (draggingLabelBox != null && button == 0) {
             draggingLabelBox.x = dragLabelStartX + (int) Math.round(screenToWorldX(mouseX) - dragStartWorldX);
             draggingLabelBox.y = dragLabelStartY + (int) Math.round(screenToWorldY(mouseY) - dragStartWorldY);
@@ -2644,7 +2748,37 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
     @Override
     public boolean mouseReleased(double mouseX, double mouseY, int button) {
         this.setDragging(false);
+        if (draggingNewLabelBox && button == 0) {
+            draggingNewLabelBox = false;
+            placingLabelBox = false;
+            int bx = (int) Math.round(Math.min(newLabelStartWX, newLabelCurWX));
+            int by = (int) Math.round(Math.min(newLabelStartWY, newLabelCurWY));
+            int bw = Math.max(80, (int) Math.round(Math.abs(newLabelCurWX - newLabelStartWX)));
+            int bh = Math.max(50, (int) Math.round(Math.abs(newLabelCurWY - newLabelStartWY)));
+            pushUndoSnapshot();
+            NodeGraph.LabelBox created = activeGraph().addLabelBox(bx, by, bw, bh, "§e标签分组", LABEL_BOX_COLORS[0]);
+            if (editingModule == null) syncGraphToServer();
+            beginLabelBoxTitleEdit(created);
+            return true;
+        }
+        if (resizingLabelBox != null && button == 0) {
+            if ((resizingLabelBox.w != resizeLabelStartW || resizingLabelBox.h != resizeLabelStartH) && pendingDragUndoSnapshot != null) {
+                undoStack.push(pendingDragUndoSnapshot);
+                while (undoStack.size() > MAX_UNDO_STEPS) undoStack.removeLast();
+                redoStack.clear();
+            }
+            pendingDragUndoSnapshot = null;
+            resizingLabelBox = null;
+            if (editingModule == null) syncGraphToServer();
+            return true;
+        }
         if (draggingLabelBox != null && button == 0) {
+            if ((draggingLabelBox.x != dragLabelStartX || draggingLabelBox.y != dragLabelStartY) && pendingDragUndoSnapshot != null) {
+                undoStack.push(pendingDragUndoSnapshot);
+                while (undoStack.size() > MAX_UNDO_STEPS) undoStack.removeLast();
+                redoStack.clear();
+            }
+            pendingDragUndoSnapshot = null;
             draggingLabelBox = null;
             if (editingModule == null) syncGraphToServer();
             return true;
@@ -2729,6 +2863,13 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
     @Override
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
         if (scopeConfirmOverlay.keyPressed(keyCode)) return true;
+        if (nodeHelpOverlay.keyPressed(keyCode)) return true;
+        if (placingLabelBox && keyCode == 256) {
+            placingLabelBox = false;
+            draggingNewLabelBox = false;
+            showToast("已取消新建标签框");
+            return true;
+        }
         if (itemPickerOverlay.keyPressed(keyCode)) return true;
         if (groupManagerOverlay.keyPressed(keyCode, scanCode, modifiers)) return true;
         if (settingsOverlay.keyPressed(keyCode)) return true;
@@ -2993,11 +3134,11 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
                     ? fromMulti[wire.fromPin]
                     : live.getOrDefault(wire.fromNodeId, 0.0);
             boolean activeWire = Math.abs(val) > 1e-4;
-            boolean isUpWire = relationHighlightEnabled && !selectedNodeIds.isEmpty()
+            boolean isUpWire = isRelationHighlightEnabled() && !selectedNodeIds.isEmpty()
                     && (upstreamHighlightIds.contains(wire.fromNodeId) || selectedNodeIds.contains(wire.fromNodeId))
                     && (upstreamHighlightIds.contains(wire.toNodeId) || selectedNodeIds.contains(wire.toNodeId))
                     && upstreamHighlightIds.contains(wire.fromNodeId);
-            boolean isDownWire = relationHighlightEnabled && !selectedNodeIds.isEmpty()
+            boolean isDownWire = isRelationHighlightEnabled() && !selectedNodeIds.isEmpty()
                     && (downstreamHighlightIds.contains(wire.fromNodeId) || selectedNodeIds.contains(wire.fromNodeId))
                     && (downstreamHighlightIds.contains(wire.toNodeId) || selectedNodeIds.contains(wire.toNodeId))
                     && downstreamHighlightIds.contains(wire.toNodeId);
@@ -3023,7 +3164,7 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
             }
 
             // 沿有效连线从输出端向输入端移动的信号小方块（可在设置/右键菜单关闭）
-            if (signalPulsesEnabled && (activeWire || isUpWire || isDownWire) && poly.size() >= 2) {
+            if (isSignalPulsesEnabled() && (activeWire || isUpWire || isDownWire) && poly.size() >= 2) {
                 drawSignalPulsesAlongPolyline(gui, poly, nowMs, wireColor);
             }
 
@@ -3272,8 +3413,8 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
             gui.fill(nx - 2, ny - 2, nx + NODE_W + 2, ny + nh + 2, COL_SELECT_GOLD);
         }
 
-        boolean isUpNode = relationHighlightEnabled && upstreamHighlightIds.contains(node.id);
-        boolean isDownNode = relationHighlightEnabled && downstreamHighlightIds.contains(node.id);
+        boolean isUpNode = isRelationHighlightEnabled() && upstreamHighlightIds.contains(node.id);
+        boolean isDownNode = isRelationHighlightEnabled() && downstreamHighlightIds.contains(node.id);
         if (isUpNode && !selected) {
             gui.fill(nx - 2, ny - 2, nx + NODE_W + 2, ny + nh + 2, 0xCC4CC9F0);
         } else if (isDownNode && !selected) {
@@ -3450,24 +3591,29 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
                     case SUBGRAPH -> "双击查看内部 (改名)";
                     default -> "";
                 };
-                if (showsInlineItemIcons(node)) {
+                if (node.type == NodeType.ITEM_PARAM || node.type == NodeType.STOCK_ITEM_COUNT || showsInlineItemIcons(node)) {
                     java.util.List<String> items = com.minecart.create_electronic_revolution.computer.graph.CreateFilterHelper.splitMulti(node.itemParamA);
-                    int shown = Math.min(4, items.size());
-                    for (int ii = 0; ii < shown; ii++) {
+                    int slotCount = 4;
+                    int shown = Math.min(slotCount, items.size());
+                    for (int ii = 0; ii < slotCount; ii++) {
                         int sx = nx + 6 + ii * 18;
-                        gui.fill(sx, paramY + 1, sx + 16, paramY + 15, 0xFF4B3626);
+                        gui.fill(sx, paramY + 1, sx + 16, paramY + 15, 0xFF3E2B1E);
                         gui.fill(sx + 1, paramY + 2, sx + 15, paramY + 14, 0xFF7D5D43);
-                        ItemStack icon = com.minecart.create_electronic_revolution.computer.graph.CreateFilterHelper.decodeDisplayStack(items.get(ii));
-                        if (!icon.isEmpty()) {
-                            gui.pose().pushPose();
-                            gui.pose().translate(sx + 1, paramY + 1, 0.0F);
-                            gui.pose().scale(0.82F, 0.82F, 1.0F);
-                            gui.renderItem(icon, 0, 0);
-                            gui.pose().popPose();
+                        if (ii < shown) {
+                            ItemStack icon = com.minecart.create_electronic_revolution.computer.graph.CreateFilterHelper.decodeDisplayStack(items.get(ii));
+                            if (!icon.isEmpty()) {
+                                gui.pose().pushPose();
+                                gui.pose().translate(sx + 1, paramY + 1, 0.0F);
+                                gui.pose().scale(0.82F, 0.82F, 1.0F);
+                                gui.renderItem(icon, 0, 0);
+                                gui.pose().popPose();
+                            }
+                        } else if (ii == shown) {
+                            gui.drawString(this.font, "+", sx + 5, paramY + 4, 0xFFE6CFA0, false);
                         }
                     }
-                    if (items.size() > 4) {
-                        drawNodeText(gui, "+" + (items.size() - 4), nx + 6 + 4 * 18, paramY + 4, 24, 0xFFF2D272, false);
+                    if (items.size() > slotCount) {
+                        drawNodeText(gui, "+" + (items.size() - slotCount), nx + 6 + slotCount * 18, paramY + 4, 22, 0xFFF2D272, false);
                     }
                 } else {
                     int tw = Math.min(NODE_W - 10, this.font.width(paramText));
@@ -3509,6 +3655,9 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
         } else if ((node.type == NodeType.STOCK_ITEM_COUNT || node.type == NodeType.ITEM_PARAM)
                 && (node.itemParamA == null || node.itemParamA.isBlank())) {
             drawNodeText(gui, "未设物品", nx + 5, footY + 3, NODE_W - 10, 0xFFF2C14E, false);
+        } else if (node.type == NodeType.ITEM_TAG_PARAM
+                && (node.itemParamA == null || node.itemParamA.isBlank())) {
+            drawNodeText(gui, "未设标签", nx + 5, footY + 3, NODE_W - 10, 0xFFF2C14E, false);
         } else {
             double displayVal = (node.type == NodeType.CONSTANT && Math.abs(liveValue) < 1e-6) ? node.paramA : liveValue;
             if (node.type == NodeType.NET_DEVICE_READ && Math.abs(displayVal) < 1e-6) {
@@ -3687,7 +3836,18 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
         }
         contextMenuOverlay.render(gui, this.font, mouseX, mouseY);
         gui.flush();
+        // 左侧栏右边缘折叠/展开标签按钮
+        if (!isAnyModalOpen()) {
+            int stx = sidebarToggleX();
+            int sty = sidebarToggleY();
+            boolean hovToggle = mouseX >= stx && mouseX <= stx + SIDEBAR_TOGGLE_W && mouseY >= sty && mouseY <= sty + SIDEBAR_TOGGLE_H;
+            gui.fill(stx, sty, stx + SIDEBAR_TOGGLE_W, sty + SIDEBAR_TOGGLE_H, COL_WOOD_OUTER);
+            gui.fill(stx, sty + 1, stx + SIDEBAR_TOGGLE_W - 1, sty + SIDEBAR_TOGGLE_H - 1, hovToggle ? 0xFF6B4C35 : 0xFF473324);
+            gui.fill(stx + SIDEBAR_TOGGLE_W - 2, sty + 2, stx + SIDEBAR_TOGGLE_W - 1, sty + SIDEBAR_TOGGLE_H - 2, hovToggle ? COL_BRASS_ACCENT : COL_WOOD_LIGHT);
+            gui.drawString(this.font, sidebarHidden ? "▶" : "◀", stx + 2, sty + 18, hovToggle ? 0xFFF2D272 : 0xFFD8C8AE, false);
+        }
         settingsOverlay.render(gui, this.font, mouseX, mouseY, partialTick);
+        nodeHelpOverlay.render(gui, this.font, mouseX, mouseY, partialTick);
         gui.flush();
         groupManagerOverlay.render(gui, this.font, mouseX, mouseY, partialTick);
         gui.flush();
@@ -3728,6 +3888,7 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
                     if (desc != null && !desc.isEmpty()) {
                         tip.add(Component.literal(desc).withStyle(net.minecraft.ChatFormatting.GRAY));
                     }
+                    tip.add(Component.literal("点击打开图文详细介绍").withStyle(net.minecraft.ChatFormatting.AQUA));
                     gui.renderComponentTooltip(this.font, tip, mouseX, mouseY);
                     break;
                 }
@@ -3803,6 +3964,24 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
             gui.fill(box.x + box.w - 1, box.y, box.x + box.w, box.y + box.h, border);
             String title = (box.title == null || box.title.isEmpty()) ? "标签框" : box.title;
             gui.drawString(this.font, Component.literal(title), box.x + 4, box.y + 3, 0xFFFFFFFF, true);
+            // 右下角缩放拖拽手柄
+            int hx = box.x + box.w - 8;
+            int hy = box.y + box.h - 8;
+            gui.fill(hx + 5, hy + 1, hx + 7, hy + 7, border);
+            gui.fill(hx + 1, hy + 5, hx + 7, hy + 7, border);
+            gui.fill(hx + 3, hy + 3, hx + 5, hy + 5, border);
+        }
+        if (draggingNewLabelBox) {
+            int bx = (int) Math.round(Math.min(newLabelStartWX, newLabelCurWX));
+            int by = (int) Math.round(Math.min(newLabelStartWY, newLabelCurWY));
+            int bw = Math.max(20, (int) Math.round(Math.abs(newLabelCurWX - newLabelStartWX)));
+            int bh = Math.max(20, (int) Math.round(Math.abs(newLabelCurWY - newLabelStartWY)));
+            gui.fill(bx, by, bx + bw, by + bh, 0x33F2D272);
+            gui.fill(bx, by, bx + bw, by + 1, 0xFFF2D272);
+            gui.fill(bx, by + bh - 1, bx + bw, by + bh, 0xFFF2D272);
+            gui.fill(bx, by, bx + 1, by + bh, 0xFFF2D272);
+            gui.fill(bx + bw - 1, by, bx + bw, by + bh, 0xFFF2D272);
+            gui.drawString(this.font, bw + "×" + bh, bx + 4, by + 4, 0xFFF2D272, true);
         }
     }
 
@@ -3839,27 +4018,36 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
     private void recomputeUpstreamDownstream(NodeGraph target) {
         upstreamHighlightIds.clear();
         downstreamHighlightIds.clear();
-        if (!relationHighlightEnabled || selectedNodeIds.isEmpty() || target == null) {
+        if (!isRelationHighlightEnabled() || selectedNodeIds.isEmpty() || target == null) {
             return;
         }
+        int maxDepth = getRelationHighlightDepth(); // 0 = 不限层数
         List<GraphWire> wires = target.getWires();
-        // BFS 上游
-        java.util.Deque<Integer> qUp = new java.util.ArrayDeque<>(selectedNodeIds);
+        // BFS 上游（按层统计）
+        java.util.Deque<int[]> qUp = new java.util.ArrayDeque<>();
+        for (int sid : selectedNodeIds) qUp.add(new int[]{sid, 0});
         while (!qUp.isEmpty()) {
-            int cur = qUp.poll();
+            int[] pair = qUp.poll();
+            int cur = pair[0];
+            int depth = pair[1];
+            if (maxDepth > 0 && depth >= maxDepth) continue;
             for (GraphWire w : wires) {
                 if (w.toNodeId == cur && !selectedNodeIds.contains(w.fromNodeId) && upstreamHighlightIds.add(w.fromNodeId)) {
-                    qUp.add(w.fromNodeId);
+                    qUp.add(new int[]{w.fromNodeId, depth + 1});
                 }
             }
         }
-        // BFS 下游
-        java.util.Deque<Integer> qDown = new java.util.ArrayDeque<>(selectedNodeIds);
+        // BFS 下游（按层统计）
+        java.util.Deque<int[]> qDown = new java.util.ArrayDeque<>();
+        for (int sid : selectedNodeIds) qDown.add(new int[]{sid, 0});
         while (!qDown.isEmpty()) {
-            int cur = qDown.poll();
+            int[] pair = qDown.poll();
+            int cur = pair[0];
+            int depth = pair[1];
+            if (maxDepth > 0 && depth >= maxDepth) continue;
             for (GraphWire w : wires) {
                 if (w.fromNodeId == cur && !selectedNodeIds.contains(w.toNodeId) && downstreamHighlightIds.add(w.toNodeId)) {
-                    qDown.add(w.toNodeId);
+                    qDown.add(new int[]{w.toNodeId, depth + 1});
                 }
             }
         }

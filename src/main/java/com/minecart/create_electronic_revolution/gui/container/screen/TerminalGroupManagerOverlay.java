@@ -642,10 +642,23 @@ final class TerminalGroupManagerOverlay {
                     } else {
                         WirelessNetworkManager.NetworkDeviceInfo dev = devMap.get(key);
                         if (dev != null) {
-                            String freqTag = (dev.frequency() != null && !dev.frequency().isEmpty()) ? ("[" + dev.frequency() + "]") : "";
-                            String lbl = (dev.online() ? "● " : "○ ") + dev.label() + freqTag + "=" + ControlTerminalScreen.formatValue(dev.liveValue());
-                            if (lbl.length() > 17) lbl = lbl.substring(0, 17) + "..";
-                            gui.drawString(font, lbl, vx + 14 + indent, ry + 4, dev.online() ? 0xFF9BE8B4 : 0xFFE89B90, false);
+                            int iconX = vx + 12 + indent;
+                            gui.fill(iconX - 4, ry + 5, iconX - 1, ry + 9, dev.online() ? 0xFF6CE896 : 0xFFE86C6C);
+                            net.minecraft.world.item.ItemStack devIcon = ControlTerminalScreen.resolveDeviceIcon(dev);
+                            if (!devIcon.isEmpty()) {
+                                gui.pose().pushPose();
+                                gui.pose().translate(iconX, ry + 1, 0.0F);
+                                gui.pose().scale(0.75F, 0.75F, 1.0F);
+                                gui.renderItem(devIcon, 0, 0);
+                                gui.pose().popPose();
+                            }
+                            String devName = (dev.label() != null && !dev.label().isBlank()) ? dev.label() : dev.deviceType();
+                            String idSuffix = (dev.frequency() != null && !dev.frequency().isBlank() && !dev.frequency().equals(devName))
+                                    ? (" §8#" + dev.frequency()) : "";
+                            String valSuffix = " §7=" + ControlTerminalScreen.formatValue(dev.liveValue());
+                            int maxTextW = Math.max(40, (vx + 162) - (iconX + 14));
+                            String lbl = font.plainSubstrByWidth(devName + idSuffix + valSuffix, maxTextW);
+                            gui.drawString(font, lbl, iconX + 14, ry + 4, dev.online() ? 0xFF9BE8B4 : 0xFFE89B90, false);
 
                             drawMiniPill(gui, font, vx + 194, ry + 1, 48, 13, "读信息", mouseX, mouseY, 0xFF3B5A47);
                             drawMiniPill(gui, font, vx + 248, ry + 1, 50, 13, "操作设备", mouseX, mouseY, 0xFF5A4530);

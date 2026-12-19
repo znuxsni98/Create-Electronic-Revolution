@@ -227,17 +227,25 @@ public class RadioHubScreen extends Screen {
                 gui.fill(listX + 1, ry, listX + 1 + rowW, ry + ROW_H - 2, rowBg);
                 gui.fill(listX + 1, ry + ROW_H - 2, listX + 1 + rowW, ry + ROW_H - 1, 0xFF3E3E3E);
 
-                // 在线绿点 / 离线红点
+                // 在线绿点 / 离线红点 + 设备图标
                 int dotCol = dev.online() ? 0xFF6CE896 : 0xFFE86C6C;
-                gui.fill(listX + 4, ry + 7, listX + 8, ry + 11, dotCol);
+                gui.fill(listX + 3, ry + 7, listX + 6, ry + 11, dotCol);
+                ItemStack devIcon = ControlTerminalScreen.resolveDeviceIcon(dev);
+                if (!devIcon.isEmpty()) {
+                    gui.pose().pushPose();
+                    gui.pose().translate(listX + 8, ry + 2, 0.0F);
+                    gui.pose().scale(0.9F, 0.9F, 1.0F);
+                    gui.renderItem(devIcon, 0, 0);
+                    gui.pose().popPose();
+                }
 
-                // 第一行：类型徽章 + 名称 + 频段
-                String title = deviceKindBadge(dev.deviceType()) + " " + dev.label();
+                // 第一行：名称 + 独立 ID
+                String title = dev.label();
                 if (dev.frequency() != null && !dev.frequency().isBlank()) {
                     title += "  §8ID:" + dev.frequency();
                 }
-                gui.drawString(this.font, this.font.plainSubstrByWidth(title, rowW - 44),
-                        listX + 11, ry + 2, 0xFFF2EFE8, false);
+                gui.drawString(this.font, this.font.plainSubstrByWidth(title, rowW - 56),
+                        listX + 25, ry + 2, 0xFFF2EFE8, false);
 
                 // 右侧实时值
                 String valStr = ControlTerminalScreen.formatValue(dev.liveValue());
@@ -249,8 +257,8 @@ public class RadioHubScreen extends Screen {
                 String sub = String.format("(%d, %d, %d)  %s",
                         dev.pos().getX(), dev.pos().getY(), dev.pos().getZ(),
                         dev.online() ? (dev.hops() + "跳") : "离线");
-                gui.drawString(this.font, this.font.plainSubstrByWidth(sub, rowW - 14),
-                        listX + 11, ry + 11, 0xFFB8B4AA, false);
+                gui.drawString(this.font, this.font.plainSubstrByWidth(sub, rowW - 28),
+                        listX + 25, ry + 11, 0xFFB8B4AA, false);
             }
 
             // 滚动条
