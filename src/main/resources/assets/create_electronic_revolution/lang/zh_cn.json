@@ -90,6 +90,7 @@
   "gui.create_electronic_revolution.node.clock": "节拍器",
   "gui.create_electronic_revolution.node.smooth": "平滑滤波",
   "gui.create_electronic_revolution.node.probe": "实时探针",
+  "gui.create_electronic_revolution.node.output_display": "输出显示",
   "gui.create_electronic_revolution.node.subgraph": "封装模块",
   "gui.create_electronic_revolution.node_cat.module": "封装",
   "gui.create_electronic_revolution.node.sub_input": "封装输入",

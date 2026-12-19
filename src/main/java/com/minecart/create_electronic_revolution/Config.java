@@ -19,6 +19,7 @@ public class Config {
     public static final ForgeConfigSpec.BooleanValue EDITOR_LEFT_DRAG_PANS;
     public static final ForgeConfigSpec.BooleanValue EDITOR_AUTO_FUSE_CONSTANT;
     public static final ForgeConfigSpec.BooleanValue EDITOR_OVERLAP_WIRE_COLOR;
+    public static final ForgeConfigSpec.IntValue EDITOR_LOGIC_MATH_MODE;
 
     // ==================== 机器参数 ====================
 
@@ -72,6 +73,9 @@ public class Config {
         EDITOR_OVERLAP_WIRE_COLOR = BUILDER
                 .comment("多条连线发生重叠时是否自动为重叠线切换区分颜色")
                 .define("overlapWireAutoColor", true);
+        EDITOR_LOGIC_MATH_MODE = BUILDER
+                .comment("逻辑节点接收数学输入时的处理方式：0=黄框提醒并转0/1（默认），1=静默转0/1（无黄框），2=严格布尔（非0/1按0并黄框警告）")
+                .defineInRange("logicMathInputMode", 0, 0, 2);
         BUILDER.pop();
 
         BUILDER.push("wireless");

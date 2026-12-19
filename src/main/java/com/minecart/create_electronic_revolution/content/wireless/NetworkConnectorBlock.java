@@ -1,6 +1,9 @@
 package com.minecart.create_electronic_revolution.content.wireless;
 
+import com.minecart.create_electronic_revolution.client.screen.NetworkConnectorScreen;
 import com.minecart.create_electronic_revolution.init.ModBlockEntities;
+import net.minecraftforge.api.distmarker.Dist;
+import net.minecraftforge.fml.DistExecutor;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.InteractionHand;
@@ -103,21 +106,24 @@ public class NetworkConnectorBlock extends DirectionalBlock implements EntityBlo
         if (held.getItem() instanceof NetworkConnectorItem) {
             return InteractionResult.PASS;
         }
-        if (level.isClientSide) {
-            return InteractionResult.SUCCESS;
-        }
         BlockEntity be = level.getBlockEntity(pos);
         if (be instanceof NetworkConnectorBlockEntity connector) {
             if (held.is(Items.NAME_TAG) && held.hasCustomHoverName()) {
-                connector.setFrequency(held.getHoverName().getString().trim(), player);
-                return InteractionResult.CONSUME;
+                if (!level.isClientSide) {
+                    connector.setFrequency(held.getHoverName().getString().trim(), player);
+                }
+                return InteractionResult.sidedSuccess(level.isClientSide);
             }
             if (player.isShiftKeyDown()) {
-                connector.cyclePresetFrequency(player);
-            } else {
-                connector.cycleMode(player);
+                if (!level.isClientSide) {
+                    connector.cyclePresetFrequency(player);
+                }
+                return InteractionResult.sidedSuccess(level.isClientSide);
             }
-            return InteractionResult.CONSUME;
+            if (level.isClientSide) {
+                DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> () -> NetworkConnectorScreen.open(connector));
+            }
+            return InteractionResult.sidedSuccess(level.isClientSide);
         }
         return InteractionResult.PASS;
     }

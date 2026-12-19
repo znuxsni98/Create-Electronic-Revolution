@@ -6,12 +6,12 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
 
 /**
- * 控制终端编辑器设置弹窗（鼠标操作方式、常数拖入融合、重叠连线分色）。
+ * 控制终端编辑器设置弹窗（鼠标操作方式、常数拖入融合、重叠连线分色、逻辑接收数学输入策略）。
  */
 final class TerminalSettingsOverlay {
 
-    private static final int PANEL_W = 250;
-    private static final int PANEL_H = 124;
+    private static final int PANEL_W = 264;
+    private static final int PANEL_H = 148;
 
     private boolean open = false;
     private int leftPos;
@@ -23,6 +23,7 @@ final class TerminalSettingsOverlay {
     private CreateStyleButton mouseBtn;
     private CreateStyleButton fuseBtn;
     private CreateStyleButton wireColorBtn;
+    private CreateStyleButton logicMathBtn;
     private CreateStyleButton closeBtn;
 
     void init(int leftPos, int topPos, int imageWidth, int imageHeight, Runnable onStateChanged) {
@@ -35,7 +36,7 @@ final class TerminalSettingsOverlay {
         int sx = leftPos + (imageWidth - PANEL_W) / 2;
         int sy = topPos + (imageHeight - PANEL_H) / 2;
 
-        this.mouseBtn = new CreateStyleButton(sx + 122, sy + 28, 114, 18, Component.empty(), b -> {
+        this.mouseBtn = new CreateStyleButton(sx + 124, sy + 28, 128, 18, Component.empty(), b -> {
             if (Config.SPEC.isLoaded()) {
                 Config.EDITOR_LEFT_DRAG_PANS.set(!Config.EDITOR_LEFT_DRAG_PANS.get());
                 Config.SPEC.save();
@@ -44,7 +45,7 @@ final class TerminalSettingsOverlay {
             this.onStateChanged.run();
         }, CreateStyleButton.Style.WOOD);
 
-        this.fuseBtn = new CreateStyleButton(sx + 122, sy + 52, 114, 18, Component.empty(), b -> {
+        this.fuseBtn = new CreateStyleButton(sx + 124, sy + 52, 128, 18, Component.empty(), b -> {
             if (Config.SPEC.isLoaded()) {
                 Config.EDITOR_AUTO_FUSE_CONSTANT.set(!Config.EDITOR_AUTO_FUSE_CONSTANT.get());
                 Config.SPEC.save();
@@ -53,7 +54,7 @@ final class TerminalSettingsOverlay {
             this.onStateChanged.run();
         }, CreateStyleButton.Style.WOOD);
 
-        this.wireColorBtn = new CreateStyleButton(sx + 122, sy + 76, 114, 18, Component.empty(), b -> {
+        this.wireColorBtn = new CreateStyleButton(sx + 124, sy + 76, 128, 18, Component.empty(), b -> {
             if (Config.SPEC.isLoaded()) {
                 Config.EDITOR_OVERLAP_WIRE_COLOR.set(!Config.EDITOR_OVERLAP_WIRE_COLOR.get());
                 Config.SPEC.save();
@@ -62,7 +63,17 @@ final class TerminalSettingsOverlay {
             this.onStateChanged.run();
         }, CreateStyleButton.Style.WOOD);
 
-        this.closeBtn = new CreateStyleButton(sx + 92, sy + 100, 66, 18, Component.literal("完成"), b -> {
+        this.logicMathBtn = new CreateStyleButton(sx + 124, sy + 100, 128, 18, Component.empty(), b -> {
+            if (Config.SPEC.isLoaded()) {
+                int next = (Config.EDITOR_LOGIC_MATH_MODE.get() + 1) % 3;
+                Config.EDITOR_LOGIC_MATH_MODE.set(next);
+                Config.SPEC.save();
+            }
+            refreshWidgets();
+            this.onStateChanged.run();
+        }, CreateStyleButton.Style.WOOD);
+
+        this.closeBtn = new CreateStyleButton(sx + 99, sy + 124, 66, 18, Component.literal("完成"), b -> {
             this.open = false;
             this.onStateChanged.run();
         }, CreateStyleButton.Style.BRASS);
@@ -95,11 +106,20 @@ final class TerminalSettingsOverlay {
         boolean leftPan = !Config.SPEC.isLoaded() || Config.EDITOR_LEFT_DRAG_PANS.get();
         boolean autoFuse = !Config.SPEC.isLoaded() || Config.EDITOR_AUTO_FUSE_CONSTANT.get();
         boolean overlapColor = !Config.SPEC.isLoaded() || Config.EDITOR_OVERLAP_WIRE_COLOR.get();
+        int logicMathMode = Config.SPEC.isLoaded() ? Config.EDITOR_LOGIC_MATH_MODE.get() : 0;
+
         mouseBtn.setMessage(Component.literal(leftPan ? "左键移动 / 右键选择" : "左键选择 / 右键移动"));
         fuseBtn.setMessage(Component.literal(autoFuse ? "已开启" : "已关闭"));
         fuseBtn.setSelected(autoFuse);
         wireColorBtn.setMessage(Component.literal(overlapColor ? "已开启" : "已关闭"));
         wireColorBtn.setSelected(overlapColor);
+        String logicLabel = switch (logicMathMode) {
+            case 1 -> "静默转0/1 (无黄框)";
+            case 2 -> "严格布尔 (仅0/1)";
+            default -> "黄框提醒并转0/1";
+        };
+        logicMathBtn.setMessage(Component.literal(logicLabel));
+        logicMathBtn.setSelected(logicMathMode == 0);
     }
 
     boolean mouseClicked(double mouseX, double mouseY, int button) {
@@ -107,6 +127,7 @@ final class TerminalSettingsOverlay {
         if (mouseBtn.mouseClicked(mouseX, mouseY, button)
                 || fuseBtn.mouseClicked(mouseX, mouseY, button)
                 || wireColorBtn.mouseClicked(mouseX, mouseY, button)
+                || logicMathBtn.mouseClicked(mouseX, mouseY, button)
                 || closeBtn.mouseClicked(mouseX, mouseY, button)) {
             return true;
         }
@@ -145,10 +166,12 @@ final class TerminalSettingsOverlay {
         gui.drawString(font, "鼠标操作方式:", sx + 12, sy + 33, 0xFFF2E6D0, false);
         gui.drawString(font, "常数拖入融合:", sx + 12, sy + 57, 0xFFF2E6D0, false);
         gui.drawString(font, "重叠连线分色:", sx + 12, sy + 81, 0xFFF2E6D0, false);
+        gui.drawString(font, "逻辑接收数学:", sx + 12, sy + 105, 0xFFF2E6D0, false);
 
         mouseBtn.render(gui, mouseX, mouseY, partialTick);
         fuseBtn.render(gui, mouseX, mouseY, partialTick);
         wireColorBtn.render(gui, mouseX, mouseY, partialTick);
+        logicMathBtn.render(gui, mouseX, mouseY, partialTick);
         closeBtn.render(gui, mouseX, mouseY, partialTick);
     }
 }

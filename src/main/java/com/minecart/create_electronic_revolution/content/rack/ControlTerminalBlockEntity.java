@@ -74,8 +74,11 @@ public class ControlTerminalBlockEntity extends BlockEntity implements MenuProvi
     private NodeGraph nodeGraph = new NodeGraph();
     private final GraphEvaluator evaluator = new GraphEvaluator();
     private Map<Integer, Double> clientLiveValues = new HashMap<>();
+    private Map<Integer, double[]> clientLiveMultiOutputs = new HashMap<>();
     private Map<String, Double> clientLiveVariables = new HashMap<>();
     private List<WirelessNetworkManager.NetworkDeviceInfo> clientNetworkDevices = new ArrayList<>();
+    private int graphRevision = 0;
+    private int lastSyncedSignature = Integer.MIN_VALUE;
     private final Map<Integer, CreateLinkTransmitter> createLinkTransmitters = new HashMap<>();
 
     private final MiniEnergyStorage miniEnergy;
@@ -119,6 +122,10 @@ public class ControlTerminalBlockEntity extends BlockEntity implements MenuProvi
 
     public Map<Integer, Double> getLiveValues() {
         return (level != null && level.isClientSide) ? clientLiveValues : evaluator.getLastOutputs();
+    }
+
+    public Map<Integer, double[]> getLiveMultiOutputs() {
+        return (level != null && level.isClientSide) ? clientLiveMultiOutputs : evaluator.getLastMultiOutputs();
     }
 
     public Map<String, Double> getLiveVariables() {
@@ -200,6 +207,7 @@ public class ControlTerminalBlockEntity extends BlockEntity implements MenuProvi
         }
         NodeGraph previous = this.nodeGraph;
         this.nodeGraph = newGraph.copy();
+        this.graphRevision++;
         this.evaluator.updateGraphIncremental(previous, this.nodeGraph);
         if (this.computerState == ComputerState.RUNNING) {
             onComputerCycle();
@@ -239,6 +247,7 @@ public class ControlTerminalBlockEntity extends BlockEntity implements MenuProvi
                     NodeGraph loaded = NodeGraph.fromNbt(data);
                     if (loaded.compileTopologicalOrder() != null) {
                         this.nodeGraph = loaded;
+                        this.graphRevision++;
                         this.evaluator.recompile(this.nodeGraph);
                         setChanged();
                         syncToClients();
@@ -384,9 +393,13 @@ public class ControlTerminalBlockEntity extends BlockEntity implements MenuProvi
         }
 
         syncTickCounter++;
-        if (syncTickCounter >= 5) {
+        if (syncTickCounter >= 10) {
             syncTickCounter = 0;
-            syncToClients();
+            int sig = computeSyncSignature();
+            if (sig != lastSyncedSignature) {
+                lastSyncedSignature = sig;
+                syncToClients();
+            }
         }
     }
 
@@ -551,9 +564,37 @@ public class ControlTerminalBlockEntity extends BlockEntity implements MenuProvi
         }
     }
 
+    private int computeSyncSignature() {
+        int h = Objects.hash(computerState, autoBoot, bootTicksRemaining,
+                snapshot.totalEnergyStored, snapshot.totalBlocks, snapshot.maxNodes,
+                graphRevision, redstoneOutputSignal);
+        for (Map.Entry<Integer, Double> e : evaluator.getLastOutputs().entrySet()) {
+            h = 31 * h + e.getKey();
+            h = 31 * h + (int) Math.round(e.getValue() * 100.0);
+        }
+        for (Map.Entry<Integer, double[]> e : evaluator.getLastMultiOutputs().entrySet()) {
+            double[] arr = e.getValue();
+            if (arr != null && arr.length > 1) {
+                h = 31 * h + e.getKey();
+                for (double v : arr) h = 31 * h + (int) Math.round(v * 100.0);
+            }
+        }
+        for (Map.Entry<String, Double> e : evaluator.getVariables().entrySet()) {
+            h = 31 * h + e.getKey().hashCode();
+            h = 31 * h + (int) Math.round(e.getValue() * 100.0);
+        }
+        List<WirelessNetworkManager.NetworkDeviceInfo> devs = getNetworkDevices();
+        h = 31 * h + devs.size();
+        for (WirelessNetworkManager.NetworkDeviceInfo d : devs) {
+            h = 31 * h + Objects.hash(d.pos(), d.online(), d.hops(), (int) Math.round(d.liveValue() * 10.0), d.frequency(), d.label());
+        }
+        return h;
+    }
+
     private void syncToClients() {
         if (level != null && !level.isClientSide) {
-            level.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(), 3);
+            lastSyncedSignature = computeSyncSignature();
+            level.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(), 2);
         }
     }
 
@@ -564,6 +605,7 @@ public class ControlTerminalBlockEntity extends BlockEntity implements MenuProvi
         snapshot.toBytes(buf);
         buf.writeNbt(nodeGraph.toNbt());
         buf.writeNbt(evaluator.serializeLiveValues());
+        buf.writeNbt(evaluator.serializeLiveMultiOutputs());
         buf.writeNbt(evaluator.serializeLiveVariables());
         buf.writeNbt(WirelessNetworkManager.serializeDeviceList(getNetworkDevices()));
     }
@@ -575,6 +617,7 @@ public class ControlTerminalBlockEntity extends BlockEntity implements MenuProvi
         this.snapshot = RackClusterSnapshot.fromBytes(buf);
         this.nodeGraph = NodeGraph.fromNbt(buf.readNbt());
         this.clientLiveValues = GraphEvaluator.deserializeLiveValues(buf.readNbt());
+        this.clientLiveMultiOutputs = GraphEvaluator.deserializeLiveMultiOutputs(buf.readNbt());
         this.clientLiveVariables = GraphEvaluator.deserializeLiveVariables(buf.readNbt());
         this.clientNetworkDevices = WirelessNetworkManager.deserializeDeviceList(buf.readNbt());
     }
@@ -609,8 +652,10 @@ public class ControlTerminalBlockEntity extends BlockEntity implements MenuProvi
         tag.putInt("MiniEnergy", miniEnergy.getEnergyStored());
         tag.putInt("RedstoneOut", redstoneOutputSignal);
         tag.put("Snapshot", snapshot.toNbt());
+        tag.putInt("GraphRev", graphRevision);
         tag.put("NodeGraph", nodeGraph.toNbt());
         tag.put("LiveValues", evaluator.serializeLiveValues());
+        tag.put("LiveMultiOutputs", evaluator.serializeLiveMultiOutputs());
         tag.put("LiveVariables", evaluator.serializeLiveVariables());
         if (level != null && !level.isClientSide) {
             tag.put("NetDevices", WirelessNetworkManager.serializeDeviceList(getNetworkDevices()));
@@ -629,12 +674,24 @@ public class ControlTerminalBlockEntity extends BlockEntity implements MenuProvi
         if (tag.contains("Snapshot", CompoundTag.TAG_COMPOUND)) {
             this.snapshot = RackClusterSnapshot.fromNbt(tag.getCompound("Snapshot"));
         }
+        boolean isClient = (level != null && level.isClientSide);
+        int incomingRev = tag.contains("GraphRev") ? tag.getInt("GraphRev") : -1;
         if (tag.contains("NodeGraph", CompoundTag.TAG_COMPOUND)) {
-            this.nodeGraph = NodeGraph.fromNbt(tag.getCompound("NodeGraph"));
-            this.evaluator.recompile(this.nodeGraph);
+            if (!isClient || incomingRev < 0 || incomingRev != this.graphRevision || this.nodeGraph.isEmpty()) {
+                this.nodeGraph = NodeGraph.fromNbt(tag.getCompound("NodeGraph"));
+                if (!isClient) {
+                    this.evaluator.recompile(this.nodeGraph);
+                }
+            }
+        }
+        if (incomingRev >= 0) {
+            this.graphRevision = incomingRev;
         }
         if (tag.contains("LiveValues", CompoundTag.TAG_COMPOUND)) {
             this.clientLiveValues = GraphEvaluator.deserializeLiveValues(tag.getCompound("LiveValues"));
+        }
+        if (tag.contains("LiveMultiOutputs", CompoundTag.TAG_COMPOUND)) {
+            this.clientLiveMultiOutputs = GraphEvaluator.deserializeLiveMultiOutputs(tag.getCompound("LiveMultiOutputs"));
         }
         if (tag.contains("LiveVariables", CompoundTag.TAG_COMPOUND)) {
             this.clientLiveVariables = GraphEvaluator.deserializeLiveVariables(tag.getCompound("LiveVariables"));
@@ -642,7 +699,9 @@ public class ControlTerminalBlockEntity extends BlockEntity implements MenuProvi
         if (tag.contains("NetDevices", CompoundTag.TAG_COMPOUND)) {
             this.clientNetworkDevices = WirelessNetworkManager.deserializeDeviceList(tag.getCompound("NetDevices"));
         }
-        this.dirtyTopology = true;
+        if (!isClient) {
+            this.dirtyTopology = true;
+        }
     }
 
     @Override

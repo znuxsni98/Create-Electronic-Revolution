@@ -49,6 +49,7 @@ public enum NodeType {
 
     // ===== 5. 调试 (Debug) =====
     PROBE("probe", Category.DEBUG, false, new String[]{"监测"}, new String[]{"透传"}),
+    OUTPUT_DISPLAY("output_display", Category.DEBUG, false, new String[]{"输入1"}, new String[]{"输出1"}),
 
     // ===== 6. 封装模块与内部端口 (Module) =====
     SUB_INPUT("sub_input", Category.MODULE, false, new String[]{}, new String[]{"信号"}),

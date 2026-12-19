@@ -90,6 +90,7 @@
   "gui.create_electronic_revolution.node.clock": "Clock",
   "gui.create_electronic_revolution.node.smooth": "Smooth",
   "gui.create_electronic_revolution.node.probe": "Live Probe",
+  "gui.create_electronic_revolution.node.output_display": "Output Display",
   "gui.create_electronic_revolution.node.subgraph": "Module",
   "block.create_electronic_revolution.wireless_relay": "Wireless Relay Station",
   "block.create_electronic_revolution.wireless_terminal": "Wireless Network Terminal",

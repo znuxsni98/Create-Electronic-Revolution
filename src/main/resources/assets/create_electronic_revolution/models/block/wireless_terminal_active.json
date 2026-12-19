@@ -1,8 +1,9 @@
 {
   "parent": "minecraft:block/block",
   "textures": {
-    "all": "create_electronic_revolution:block/wireless_terminal_active",
-    "particle": "create_electronic_revolution:block/wireless_terminal_active"
+    "particle": "create_electronic_revolution:block/wireless_terminal_active",
+    "body": "create_electronic_revolution:block/wireless_terminal_active",
+    "brass": "create_electronic_revolution:block/rack_side"
   },
   "elements": [
     {
@@ -13,91 +14,129 @@
       ],
       "to": [
         14,
-        8,
+        3,
         14
       ],
       "faces": {
-        "north": {
-          "texture": "#all"
-        },
-        "south": {
-          "texture": "#all"
-        },
-        "east": {
-          "texture": "#all"
-        },
-        "west": {
-          "texture": "#all"
-        },
         "up": {
-          "texture": "#all"
+          "texture": "#body",
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ]
         },
         "down": {
-          "texture": "#all"
+          "texture": "#brass"
+        },
+        "north": {
+          "texture": "#brass"
+        },
+        "south": {
+          "texture": "#brass"
+        },
+        "east": {
+          "texture": "#brass"
+        },
+        "west": {
+          "texture": "#brass"
         }
       }
     },
     {
       "from": [
-        4,
-        8,
-        4
+        5.5,
+        3,
+        5.5
       ],
       "to": [
-        12,
-        10,
-        12
+        10.5,
+        5,
+        10.5
       ],
       "faces": {
         "north": {
-          "texture": "#all"
+          "texture": "#brass"
         },
         "south": {
-          "texture": "#all"
+          "texture": "#brass"
         },
         "east": {
-          "texture": "#all"
+          "texture": "#brass"
         },
         "west": {
-          "texture": "#all"
+          "texture": "#brass"
         },
         "up": {
-          "texture": "#all"
+          "texture": "#brass"
         },
         "down": {
-          "texture": "#all"
+          "texture": "#brass"
         }
       }
     },
     {
       "from": [
         7,
-        10,
+        5,
         7
       ],
       "to": [
         9,
-        15,
+        10,
         9
       ],
       "faces": {
         "north": {
-          "texture": "#all"
+          "texture": "#brass"
         },
         "south": {
-          "texture": "#all"
+          "texture": "#brass"
         },
         "east": {
-          "texture": "#all"
+          "texture": "#brass"
         },
         "west": {
-          "texture": "#all"
+          "texture": "#brass"
         },
         "up": {
-          "texture": "#all"
+          "texture": "#brass"
         },
         "down": {
-          "texture": "#all"
+          "texture": "#brass"
+        }
+      }
+    },
+    {
+      "from": [
+        6,
+        10,
+        6
+      ],
+      "to": [
+        10,
+        13,
+        10
+      ],
+      "faces": {
+        "north": {
+          "texture": "#body"
+        },
+        "south": {
+          "texture": "#body"
+        },
+        "east": {
+          "texture": "#body"
+        },
+        "west": {
+          "texture": "#body"
+        },
+        "up": {
+          "texture": "#body"
+        },
+        "down": {
+          "texture": "#body"
         }
       }
     }

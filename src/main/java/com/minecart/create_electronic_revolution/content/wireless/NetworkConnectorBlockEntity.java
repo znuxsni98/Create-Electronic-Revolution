@@ -66,6 +66,7 @@ public class NetworkConnectorBlockEntity extends BlockEntity
 
     private @Nullable BlockPos boundTerminal = null;
     private String frequency = "link_1";
+    private String customLabel = "";
     private int mode = MODE_AUTO_READ;
 
     private boolean signalOnline = false;
@@ -103,6 +104,61 @@ public class NetworkConnectorBlockEntity extends BlockEntity
 
     public int getMode() {
         return mode;
+    }
+
+    public @Nullable BlockPos getBoundTerminal() {
+        return boundTerminal;
+    }
+
+    public String getFrequency() {
+        return frequency;
+    }
+
+    public String getCustomLabel() {
+        return customLabel == null ? "" : customLabel;
+    }
+
+    public boolean isSignalOnline() {
+        return signalOnline;
+    }
+
+    public int getLastHops() {
+        return lastHops;
+    }
+
+    public double getLiveValue() {
+        return liveValue;
+    }
+
+    public ItemStack getAttachedBlockStack() {
+        if (level == null) return ItemStack.EMPTY;
+        Direction facing = getBlockState().getValue(NetworkConnectorBlock.FACING);
+        BlockPos targetPos = worldPosition.relative(facing.getOpposite());
+        Block targetBlock = level.getBlockState(targetPos).getBlock();
+        return new ItemStack(targetBlock);
+    }
+
+    public String getAttachedBlockName() {
+        if (level == null) return "未知设备";
+        Direction facing = getBlockState().getValue(NetworkConnectorBlock.FACING);
+        BlockPos targetPos = worldPosition.relative(facing.getOpposite());
+        return level.getBlockState(targetPos).getBlock().getName().getString();
+    }
+
+    public void applyGuiConfig(int nextMode, String nextFreq, String nextLabel) {
+        this.mode = Math.max(0, Math.min(MODE_COUNT - 1, nextMode));
+        if (nextFreq != null && !nextFreq.isBlank()) {
+            this.frequency = nextFreq.trim();
+        }
+        this.customLabel = nextLabel == null ? "" : nextLabel.trim();
+        if (!isActuatorMode() && this.redstoneOutput != 0) {
+            this.redstoneOutput = 0;
+            if (level != null) {
+                notifyTargetRedstone(level, worldPosition, getBlockState());
+            }
+        }
+        setChanged();
+        syncToClient();
     }
 
     public boolean isActuatorMode() {
@@ -208,7 +264,9 @@ public class NetworkConnectorBlockEntity extends BlockEntity
         }
 
         if (boundTerminal != null) {
-            String targetName = level.getBlockState(targetPos).getBlock().getName().getString();
+            String targetName = (customLabel != null && !customLabel.isBlank())
+                    ? customLabel
+                    : level.getBlockState(targetPos).getBlock().getName().getString();
             WirelessNetworkManager.registerDevice(level, boundTerminal,
                     new WirelessNetworkManager.NetworkDeviceInfo(
                             pos, "connector", targetName, frequency, isActuatorMode(), online, status.hops(), nextVal));
@@ -413,7 +471,7 @@ public class NetworkConnectorBlockEntity extends BlockEntity
 
     private void syncToClient() {
         if (level != null && !level.isClientSide) {
-            level.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(), Block.UPDATE_ALL);
+            level.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(), Block.UPDATE_CLIENTS);
         }
     }
 
@@ -424,6 +482,7 @@ public class NetworkConnectorBlockEntity extends BlockEntity
             tag.putLong("BoundTerminal", boundTerminal.asLong());
         }
         tag.putString("Frequency", frequency);
+        tag.putString("CustomLabel", customLabel == null ? "" : customLabel);
         tag.putInt("Mode", mode);
         tag.putBoolean("SignalOnline", signalOnline);
         tag.putInt("LastHops", lastHops);
@@ -438,6 +497,7 @@ public class NetworkConnectorBlockEntity extends BlockEntity
         if (tag.contains("Frequency")) {
             frequency = tag.getString("Frequency");
         }
+        customLabel = tag.getString("CustomLabel");
         mode = Math.max(0, Math.min(MODE_COUNT - 1, tag.getInt("Mode")));
         signalOnline = tag.getBoolean("SignalOnline");
         lastHops = tag.getInt("LastHops");

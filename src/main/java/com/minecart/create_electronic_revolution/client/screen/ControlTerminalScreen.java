@@ -1319,7 +1319,7 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
         return switch (type) {
             case CONSTANT, VAR_GET, VAR_SET, COMPARE, CLAMP, MAP, HYSTERESIS,
                  DELAY, PULSE, CLOCK, SMOOTH, CHANNEL_IN, CHANNEL_OUT, CREATE_LINK_OUT,
-                 NET_DEVICE_READ, NET_DEVICE_ACTUATE,
+                 NET_DEVICE_READ, NET_DEVICE_ACTUATE, OUTPUT_DISPLAY,
                  SUB_INPUT, SUB_OUTPUT, SUBGRAPH -> true;
             default -> false;
         };
@@ -1851,6 +1851,18 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
                 }
                 if (editingModule == null) syncGraphToServer();
             }
+            case OUTPUT_DISPLAY -> {
+                int cur = node.getDisplayChannelCount();
+                int next = Math.max(1, Math.min(6, cur + ((localX < NODE_W / 2.0) ? -1 : 1)));
+                if (next != cur) {
+                    node.paramA = next;
+                    NodeGraph target = activeGraph();
+                    target.getWires().removeIf(w ->
+                            (w.toNodeId == node.id && w.toPin >= next)
+                                    || (w.fromNodeId == node.id && w.fromPin >= next));
+                    if (editingModule == null) syncGraphToServer();
+                }
+            }
             case CREATE_LINK_OUT -> {
                 itemPickerOverlay.open(node, localX >= NODE_W / 2.0);
                 closeContextMenu();
@@ -2124,18 +2136,21 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
         gui.fill(cl, ct, cr, cb, bgCol);
 
         double step = 16.0 * zoom;
-        if (step >= 5.0) {
-            double startX = cl + ((panX % step) + step) % step;
-            double startY = ct + ((panY % step) + step) % step;
-            for (double gx = startX; gx < cr; gx += step) {
-                for (double gy = startY; gy < cb; gy += step) {
-                    gui.fill((int) gx, (int) gy, (int) gx + 1, (int) gy + 1, dotCol);
-                }
+        while (step < 10.0) {
+            step *= 2.0;
+        }
+        double startX = cl + ((panX % step) + step) % step;
+        double startY = ct + ((panY % step) + step) % step;
+        for (double gx = startX; gx < cr; gx += step) {
+            for (double gy = startY; gy < cb; gy += step) {
+                gui.fill((int) gx, (int) gy, (int) gx + 1, (int) gy + 1, dotCol);
             }
         }
 
         gui.pose().pushPose();
-        gui.pose().translate(cl + panX, ct + panY, 0.0F);
+        float tx = Math.abs(zoom - 1.0F) < 0.02F ? Math.round(cl + panX) : (float) (cl + panX);
+        float ty = Math.abs(zoom - 1.0F) < 0.02F ? Math.round(ct + panY) : (float) (ct + panY);
+        gui.pose().translate(tx, ty, 0.0F);
         gui.pose().scale(zoom, zoom, 1.0F);
 
         if (editingModule != null) {
@@ -2150,6 +2165,7 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
 
         ControlTerminalBlockEntity be = menu.getBlockEntity();
         Map<Integer, Double> live = (editingModule == null && be != null) ? be.getLiveValues() : Map.of();
+        Map<Integer, double[]> liveMulti = (editingModule == null && be != null) ? be.getLiveMultiOutputs() : Map.of();
         boolean timingUnlocked = be != null && be.getSnapshot().timingUnlocked;
         double wxMouse = screenToWorldX(mouseX);
         double wyMouse = screenToWorldY(mouseY);
@@ -2178,7 +2194,10 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
                     }
                 }
             }
-            double val = live.getOrDefault(wire.fromNodeId, 0.0);
+            double[] fromMulti = liveMulti.get(wire.fromNodeId);
+            double val = (fromMulti != null && wire.fromPin >= 0 && wire.fromPin < fromMulti.length)
+                    ? fromMulti[wire.fromPin]
+                    : live.getOrDefault(wire.fromNodeId, 0.0);
             int wireColor;
             if (overlapsEarlier) {
                 wireColor = OVERLAP_WIRE_PALETTE[(overlapCounter++) % OVERLAP_WIRE_PALETTE.length];
@@ -2217,7 +2236,9 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
         }
 
         for (GraphNode node : target.getNodes()) {
-            renderNode(gui, node, live.getOrDefault(node.id, 0.0), timingUnlocked, wxMouse, wyMouse);
+            boolean logicMathWarn = shouldShowLogicMathWarning(target, node, live, liveMulti);
+            renderNode(gui, node, live.getOrDefault(node.id, 0.0), liveMulti.get(node.id),
+                    timingUnlocked, logicMathWarn, wxMouse, wyMouse);
         }
 
         gui.pose().popPose();
@@ -2262,20 +2283,89 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
         return false;
     }
 
-    private void renderNode(GuiGraphics gui, GraphNode node, double liveValue, boolean timingUnlocked,
-                            double wxMouse, double wyMouse) {
+    private boolean shouldShowLogicMathWarning(NodeGraph target, GraphNode node,
+                                               Map<Integer, Double> live, Map<Integer, double[]> liveMulti) {
+        int mode = Config.SPEC.isLoaded() ? Config.EDITOR_LOGIC_MATH_MODE.get() : 0;
+        if (mode == 1) {
+            return false; // 静默转换模式不显示黄框
+        }
+        boolean isBoolLogic = switch (node.type) {
+            case AND, OR, XOR, NOT, SWITCH -> true;
+            default -> false;
+        };
+        if (!isBoolLogic) {
+            return false;
+        }
+        for (GraphWire w : target.getWires()) {
+            if (w.toNodeId != node.id) continue;
+            if (node.type == NodeType.SWITCH && w.toPin != 0) continue;
+            GraphNode src = target.getNode(w.fromNodeId);
+            if (src == null) continue;
+            if (src.type.getCategory() == NodeType.Category.MATH) {
+                return true;
+            }
+            double[] m = liveMulti.get(src.id);
+            double v = (m != null && w.fromPin >= 0 && w.fromPin < m.length)
+                    ? m[w.fromPin]
+                    : (src.type == NodeType.CONSTANT ? src.paramA : live.getOrDefault(src.id, 0.0));
+            if (Math.abs(v) > 1e-4 && Math.abs(v - 1.0) > 1e-4) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * 缩放友好的节点文字绘制：在缩小视图（zoom < 0.85）时启用阴影并适当补偿字号，
+     * 同时按像素宽度精确裁剪，避免中文笔画在低缩放下缺笔断字或溢出。
+     */
+    private void drawNodeText(GuiGraphics gui, String text, int x, int y, int maxWorldW, int color, boolean rightAlign) {
+        if (text == null || text.isEmpty() || maxWorldW <= 4) {
+            return;
+        }
+        boolean shadow = zoom < 0.98F;
+        float textScale = 1.0F;
+        if (zoom < 0.85F) {
+            // 补偿低缩放时的字体可读性，同时保证不超出可用像素宽度
+            textScale = Math.min(1.22F, 0.85F / Math.max(0.35F, zoom));
+        }
+        int availPx = Math.max(8, (int) Math.floor(maxWorldW / textScale));
+        String clipped = this.font.width(text) > availPx
+                ? this.font.plainSubstrByWidth(text, Math.max(4, availPx - 6)) + ".."
+                : text;
+        int tw = this.font.width(clipped);
+
+        if (Math.abs(textScale - 1.0F) < 0.02F) {
+            int dx = rightAlign ? (x - tw) : x;
+            gui.drawString(this.font, clipped, dx, y, color, shadow);
+        } else {
+            gui.pose().pushPose();
+            float drawX = rightAlign ? (x - tw * textScale) : x;
+            float drawY = y - (textScale - 1.0F) * 4.0F;
+            gui.pose().translate(drawX, drawY, 0.0F);
+            gui.pose().scale(textScale, textScale, 1.0F);
+            gui.drawString(this.font, clipped, 0, 0, color, shadow);
+            gui.pose().popPose();
+        }
+    }
+
+    private void renderNode(GuiGraphics gui, GraphNode node, double liveValue, double[] multiVals,
+                            boolean timingUnlocked, boolean logicMathWarn, double wxMouse, double wyMouse) {
         int nx = node.x;
         int ny = node.y;
         int nh = getNodeHeight(node);
         boolean selected = selectedNodeIds.contains(node.id);
 
-        // 投影与外框
+        // 投影与外框（逻辑节点收到数学输入时显示醒目黄框提醒）
         gui.fill(nx + 2, ny + 2, nx + NODE_W + 2, ny + nh + 2, 0x66000000);
-        if (selected) {
+        if (logicMathWarn) {
+            gui.fill(nx - 2, ny - 2, nx + NODE_W + 2, ny + nh + 2, 0xFFF5C842);
+        } else if (selected) {
             gui.fill(nx - 2, ny - 2, nx + NODE_W + 2, ny + nh + 2, COL_SELECT_GOLD);
         }
 
-        gui.fill(nx - 1, ny - 1, nx + NODE_W + 1, ny + nh + 1, selected ? 0xFFFFF0B0 : COL_WOOD_OUTER);
+        int borderCol = logicMathWarn ? 0xFFFFE680 : (selected ? 0xFFFFF0B0 : COL_WOOD_OUTER);
+        gui.fill(nx - 1, ny - 1, nx + NODE_W + 1, ny + nh + 1, borderCol);
         gui.fill(nx, ny, nx + NODE_W, ny + nh, 0xFF28292D);
         int headerCol = switch (node.type) {
             case SUB_INPUT -> 0xFF3E7A55;
@@ -2294,10 +2384,8 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
         } else {
             titleStr = Component.translatable(node.type.getTranslationKey()).getString();
         }
-        if (titleStr.length() > 12) {
-            titleStr = titleStr.substring(0, 12) + "..";
-        }
-        gui.drawString(this.font, titleStr, nx + 4, ny + 4, 0xFFFFFFFF, false);
+        String headerLabel = logicMathWarn ? ("⚠ " + titleStr) : titleStr;
+        drawNodeText(gui, headerLabel, nx + 4, ny + 4, NODE_W - 18, logicMathWarn ? 0xFFFFEB8A : 0xFFFFFFFF, false);
 
         boolean hoverDel = wxMouse >= nx + NODE_W - 14 && wxMouse <= nx + NODE_W
                 && wyMouse >= ny && wyMouse <= ny + HEADER_H;
@@ -2308,32 +2396,37 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
 
         // 输入引脚
         String[] inNames = node.getInputNames();
+        String[] outNames = node.getOutputNames();
+        boolean showPerPinVal = outNames.length > 1 || node.type == NodeType.OUTPUT_DISPLAY;
+        int inMaxW = showPerPinVal ? 42 : 52;
         for (int i = 0; i < inNames.length; i++) {
             int py = inputPinWorldY(node, i);
             boolean fused = isPinFused(node, i);
             if (fused) {
-                gui.fill(nx + 4, py - 5, nx + 44, py + 5, 0xFF3E3122);
-                gui.drawString(this.font, inNames[i], nx + 6, py - 4, 0xFFF2D272, false);
+                gui.fill(nx + 4, py - 5, nx + 46, py + 5, 0xFF3E3122);
+                drawNodeText(gui, inNames[i], nx + 6, py - 4, 38, 0xFFF2D272, false);
             } else {
                 boolean hoverPin = Math.abs(wxMouse - nx) <= pinHitX && Math.abs(wyMouse - py) <= pinHitY;
                 int outer = hoverPin ? 0xFFFFFFFF : (wiringFromNodeId >= 0 ? 0xFF7BE0FF : COL_BRASS_ACCENT);
                 gui.fill(nx - 4, py - 4, nx + 4, py + 4, outer);
                 gui.fill(nx - 2, py - 2, nx + 2, py + 2, hoverPin ? 0xFF7BE09C : 0xFF2B2D33);
-                gui.drawString(this.font, inNames[i], nx + 6, py - 4, 0xFFD8D4C8, false);
+                drawNodeText(gui, inNames[i], nx + 6, py - 4, inMaxW, 0xFFD8D4C8, false);
             }
         }
 
-        // 输出引脚
-        String[] outNames = node.getOutputNames();
+        // 输出引脚（多输出节点 / 输出显示模块在每个引脚旁实时显示独立数值）
         for (int i = 0; i < outNames.length; i++) {
             int py = outputPinWorldY(node, i);
             int px = outputPinWorldX(node);
+            double pinVal = (multiVals != null && i < multiVals.length) ? multiVals[i] : liveValue;
+            boolean activePin = Math.abs(pinVal) > 1e-4;
             boolean hoverPin = Math.abs(wxMouse - px) <= pinHitX && Math.abs(wyMouse - py) <= pinHitY;
-            int pinColor = hoverPin ? 0xFFFFFFFF : (Math.abs(liveValue) > 1e-4 ? 0xFF7BE09C : COL_BRASS_ACCENT);
+            int pinColor = hoverPin ? 0xFFFFFFFF : (activePin ? 0xFF7BE09C : COL_BRASS_ACCENT);
             gui.fill(px - 4, py - 4, px + 4, py + 4, 0xFF1A1B1E);
             gui.fill(px - 3, py - 3, px + 3, py + 3, pinColor);
-            int tw = this.font.width(outNames[i]);
-            gui.drawString(this.font, outNames[i], px - tw - 6, py - 4, 0xFFEAE4D5, false);
+            String outLabel = showPerPinVal ? (outNames[i] + ":" + formatValue(pinVal)) : outNames[i];
+            int outCol = showPerPinVal ? (activePin ? 0xFF7BE09C : 0xFFD8D4C8) : 0xFFEAE4D5;
+            drawNodeText(gui, outLabel, px - 6, py - 4, showPerPinVal ? 62 : 52, outCol, true);
         }
 
         // 参数行
@@ -2383,11 +2476,12 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
                         String pn = (node.textParam == null || node.textParam.isEmpty()) ? "(点改端口名)" : ("端口: " + node.textParam);
                         yield pn.length() > 11 ? pn.substring(0, 11) + ".." : pn;
                     }
+                    case OUTPUT_DISPLAY -> String.format("-  通道:%d  +", node.getDisplayChannelCount());
                     case SUBGRAPH -> "双击查看内部 (改名)";
                     default -> "";
                 };
-                int tw = this.font.width(paramText);
-                gui.drawString(this.font, paramText, nx + (NODE_W - tw) / 2, paramY + 4, 0xFFE6CFA0, false);
+                int tw = Math.min(NODE_W - 10, this.font.width(paramText));
+                drawNodeText(gui, paramText, nx + (NODE_W - tw) / 2, paramY + 4, NODE_W - 10, 0xFFE6CFA0, false);
             }
         }
 
@@ -2403,13 +2497,25 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
             boolean active = Math.abs(liveValue) > 1e-4;
             gui.drawString(this.font, active ? "无线发射: 开(15)" : "无线发射: 关",
                     nx + 5, footY + 3, active ? 0xFF7BE09C : 0xFFAFA89C, false);
+        } else if (logicMathWarn) {
+            int mode = Config.SPEC.isLoaded() ? Config.EDITOR_LOGIC_MATH_MODE.get() : 0;
+            String warnTxt = (mode == 2 ? "非布尔→0 | =" : "数学→0/1 | =") + formatValue(liveValue);
+            drawNodeText(gui, warnTxt, nx + 5, footY + 3, NODE_W - 10, 0xFFF5C842, false);
+        } else if (outNames.length > 1 || node.type == NodeType.OUTPUT_DISPLAY) {
+            StringBuilder sb = new StringBuilder(node.type == NodeType.OUTPUT_DISPLAY ? "显示: " : "输出: ");
+            for (int i = 0; i < outNames.length; i++) {
+                if (i > 0) sb.append(" | ");
+                double pv = (multiVals != null && i < multiVals.length) ? multiVals[i] : (i == 0 ? liveValue : 0.0);
+                sb.append(formatValue(pv));
+            }
+            drawNodeText(gui, sb.toString(), nx + 5, footY + 3, NODE_W - 10, 0xFF8CE09C, false);
         } else {
             double displayVal = (node.type == NodeType.CONSTANT && Math.abs(liveValue) < 1e-6) ? node.paramA : liveValue;
             String valStr = (node.type == NodeType.PROBE ? "实时: " : "= ") + formatValue(displayVal);
             int col = node.type == NodeType.PROBE
                     ? (Math.abs(displayVal) > 1e-4 ? 0xFF7BE09C : 0xFFE88672)
                     : 0xFFAFA89C;
-            gui.drawString(this.font, valStr, nx + 5, footY + 3, col, false);
+            drawNodeText(gui, valStr, nx + 5, footY + 3, NODE_W - 10, col, false);
         }
     }
 

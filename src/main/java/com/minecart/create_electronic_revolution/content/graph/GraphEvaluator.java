@@ -1,6 +1,8 @@
 package com.minecart.create_electronic_revolution.content.graph;
 
+import com.minecart.create_electronic_revolution.Config;
 import net.minecraft.nbt.CompoundTag;
+import java.util.Arrays;
 import net.minecraft.world.level.Level;
 
 import java.util.ArrayDeque;
@@ -128,6 +130,9 @@ public class GraphEvaluator {
         for (GraphWire w : newGraph.getWires()) {
             if (!oldWireKeys.contains(wireKey(w)) && liveIds.contains(w.toNodeId)) {
                 pendingDirtyNodes.add(w.toNodeId);
+                if (liveIds.contains(w.fromNodeId)) {
+                    pendingDirtyNodes.add(w.fromNodeId);
+                }
             }
         }
     }
@@ -262,6 +267,10 @@ public class GraphEvaluator {
 
     public Map<Integer, Double> getLastOutputs() {
         return lastOutputs;
+    }
+
+    public Map<Integer, double[]> getLastMultiOutputs() {
+        return lastMultiOutputs;
     }
 
     public Map<String, Double> getVariables() {
@@ -432,6 +441,13 @@ public class GraphEvaluator {
                             : child.lastOutputs.getOrDefault(bind[0], 0.0);
                     multiOut[i] = Double.isFinite(v) ? v : 0.0;
                 }
+            } else if (node.type == NodeType.OUTPUT_DISPLAY) {
+                int ch = Math.max(1, node.getOutputCount());
+                multiOut = new double[ch];
+                for (int i = 0; i < ch; i++) {
+                    double v = (i < in.length && Double.isFinite(in[i])) ? in[i] : 0.0;
+                    multiOut[i] = v;
+                }
             } else {
                 double out;
                 if (node.type.requiresTiming() && !timingUnlocked) {
@@ -477,7 +493,8 @@ public class GraphEvaluator {
                     if (targetIn != null && wire.toPin >= 0 && wire.toPin < targetIn.length) {
                         double val = (wire.fromPin >= 0 && wire.fromPin < multiOut.length)
                                 ? multiOut[wire.fromPin] : 0.0;
-                        boolean changed = fullPass || prevMulti == null || Math.abs(targetIn[wire.toPin] - val) > EPS;
+                        boolean targetUncomputed = !lastOutputs.containsKey(wire.toNodeId);
+                        boolean changed = fullPass || prevMulti == null || targetUncomputed || Math.abs(targetIn[wire.toPin] - val) > EPS;
                         targetIn[wire.toPin] = val;
                         if (changed) {
                             dirty.add(wire.toNodeId);
@@ -545,11 +562,11 @@ public class GraphEvaluator {
                 };
                 yield res ? 1.0 : 0.0;
             }
-            case AND -> (isTruthy(in[0]) && isTruthy(in[1])) ? 1.0 : 0.0;
-            case OR -> (isTruthy(in[0]) || isTruthy(in[1])) ? 1.0 : 0.0;
-            case XOR -> (isTruthy(in[0]) ^ isTruthy(in[1])) ? 1.0 : 0.0;
-            case NOT -> isTruthy(in[0]) ? 0.0 : 1.0;
-            case SWITCH -> isTruthy(in[0]) ? in[1] : in[2];
+            case AND -> (isLogicTruthy(in[0]) && isLogicTruthy(in[1])) ? 1.0 : 0.0;
+            case OR -> (isLogicTruthy(in[0]) || isLogicTruthy(in[1])) ? 1.0 : 0.0;
+            case XOR -> (isLogicTruthy(in[0]) ^ isLogicTruthy(in[1])) ? 1.0 : 0.0;
+            case NOT -> isLogicTruthy(in[0]) ? 0.0 : 1.0;
+            case SWITCH -> isLogicTruthy(in[0]) ? in[1] : in[2];
             case HYSTERESIS -> {
                 double lo = Math.min(node.paramA, node.paramB);
                 double hi = Math.max(node.paramA, node.paramB);
@@ -630,7 +647,7 @@ public class GraphEvaluator {
                 smoothStates.put(node.id, next);
                 yield next;
             }
-            case PROBE -> in[0];
+            case PROBE, OUTPUT_DISPLAY -> in.length > 0 ? in[0] : 0.0;
             case SUB_INPUT -> currentInjectedInputs.getOrDefault((((long) node.id) << 32), 0.0);
             case SUB_OUTPUT -> in[0];
             case SUBGRAPH -> 0.0;
@@ -643,6 +660,49 @@ public class GraphEvaluator {
 
     private static boolean isTruthy(double v) {
         return Math.abs(v) > 1e-4;
+    }
+
+    private static boolean isLogicTruthy(double v) {
+        int mode = Config.SPEC.isLoaded() ? Config.EDITOR_LOGIC_MATH_MODE.get() : 0;
+        if (mode == 2) {
+            return Math.abs(v - 1.0) < 1e-4;
+        }
+        return Math.abs(v) > 1e-4;
+    }
+
+    public CompoundTag serializeLiveMultiOutputs() {
+        CompoundTag tag = new CompoundTag();
+        for (Map.Entry<Integer, double[]> entry : lastMultiOutputs.entrySet()) {
+            double[] arr = entry.getValue();
+            if (arr != null && arr.length > 1) {
+                CompoundTag sub = new CompoundTag();
+                sub.putInt("Len", arr.length);
+                for (int i = 0; i < arr.length; i++) {
+                    sub.putDouble("V" + i, arr[i]);
+                }
+                tag.put(Integer.toString(entry.getKey()), sub);
+            }
+        }
+        return tag;
+    }
+
+    public static Map<Integer, double[]> deserializeLiveMultiOutputs(CompoundTag tag) {
+        Map<Integer, double[]> map = new HashMap<>();
+        if (tag == null) return map;
+        for (String key : tag.getAllKeys()) {
+            try {
+                int id = Integer.parseInt(key);
+                CompoundTag sub = tag.getCompound(key);
+                int len = Math.max(0, Math.min(32, sub.getInt("Len")));
+                double[] arr = new double[len];
+                for (int i = 0; i < len; i++) {
+                    arr[i] = sub.getDouble("V" + i);
+                }
+                map.put(id, arr);
+            } catch (NumberFormatException ignored) {
+            }
+        }
+        return map;
     }
 
     public CompoundTag serializeLiveValues() {
