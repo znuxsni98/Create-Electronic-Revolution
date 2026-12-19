@@ -37,6 +37,14 @@ public enum NodeType {
     MOD("mod", Category.MATH, false, new String[]{"A", "B"}, new String[]{"余数"}),
     SIN("sin", Category.MATH, false, new String[]{"角度"}, new String[]{"正弦"}),
     AVG("avg", Category.MATH, false, new String[]{"A", "B"}, new String[]{"均值"}),
+    RANDOM("random", Category.MATH, false, new String[]{"最小", "最大"}, new String[]{"随机"}),
+    SQRT("sqrt", Category.MATH, false, new String[]{"输入"}, new String[]{"根"}),
+    POW("pow", Category.MATH, false, new String[]{"底数", "指数"}, new String[]{"幂"}),
+    COS("cos", Category.MATH, false, new String[]{"角度"}, new String[]{"余弦"}),
+    FLOOR("floor", Category.MATH, false, new String[]{"输入"}, new String[]{"整数"}),
+    CEIL("ceil", Category.MATH, false, new String[]{"输入"}, new String[]{"整数"}),
+    LERP("lerp", Category.MATH, false, new String[]{"A", "B", "比例"}, new String[]{"值"}),
+    SIGN("sign", Category.MATH, false, new String[]{"输入"}, new String[]{"符号"}),
 
     // ===== 3. 逻辑判断 (Logic) =====
     COMPARE("compare", Category.LOGIC, false, new String[]{"A", "B"}, new String[]{"真假"}),
@@ -48,6 +56,7 @@ public enum NodeType {
     NOR("nor", Category.LOGIC, false, new String[]{"A", "B"}, new String[]{"结果"}),
     SWITCH("switch", Category.LOGIC, false, new String[]{"条件", "真值", "假值"}, new String[]{"输出"}),
     HYSTERESIS("hysteresis", Category.LOGIC, false, new String[]{"输入"}, new String[]{"开关"}),
+    IN_RANGE("in_range", Category.LOGIC, false, new String[]{"值", "最小", "最大"}, new String[]{"真假"}),
 
     // ===== 4. 时序与进阶控制 (Timing - 需紫水晶晶体管解锁) =====
     DELAY("delay", Category.TIMING, true, new String[]{"输入"}, new String[]{"输出"}),
@@ -58,6 +67,8 @@ public enum NodeType {
     SMOOTH("smooth", Category.TIMING, true, new String[]{"输入"}, new String[]{"平滑"}),
     EDGE_DETECT("edge_detect", Category.TIMING, true, new String[]{"信号"}, new String[]{"沿脉冲"}),
     PID("pid", Category.TIMING, true, new String[]{"设定值", "反馈值"}, new String[]{"控制量"}),
+    MEM_HOLD("mem_hold", Category.TIMING, true, new String[]{"输入", "锁存"}, new String[]{"保持"}),
+    DIFF("diff", Category.TIMING, true, new String[]{"输入"}, new String[]{"增量"}),
 
     // ===== 5. 调试 (Debug) =====
     PROBE("probe", Category.DEBUG, false, new String[]{"监测"}, new String[]{"透传"}),
@@ -158,5 +169,70 @@ public enum NodeType {
             }
         }
         return CONSTANT;
+    }
+
+    public String getDescription() {
+        return switch (this) {
+            case CONSTANT -> "输出固定的常数值（可点击数值手动输入）";
+            case VAR_GET -> "读取持久化变量的值";
+            case VAR_SET -> "将输入值写入持久化变量并透传";
+            case REDSTONE_IN -> "读取主控台周围最大红石强度 (0~15)";
+            case REDSTONE_OUT -> "向主控台周围输出红石强度 (0~15)";
+            case NET_DEVICE_READ -> "按频段读取无线网络连接器采集的数据";
+            case NET_DEVICE_ACTUATE -> "按频段远程控制设备（无输入时不改变设备）";
+            case CHANNEL_IN -> "从字符串信道总线读取数值";
+            case CHANNEL_OUT -> "向字符串信道总线写入数值（无输入时不写入）";
+            case CREATE_LINK_OUT -> "向机械动力无线红石网络发射信号";
+            case CREATE_LINK_IN -> "监听机械动力无线红石网络信号";
+            case STOCK_READ -> "读取机械动力仓储物流网络库存";
+            case STOCK_REQUEST -> "触发红石发包器请求（无输入时不触发）";
+            case TRAIN_STATUS -> "读取列车站台/轨道观测器到站状态";
+            case ADD -> "输出 A + B";
+            case SUB -> "输出 A - B";
+            case MUL -> "输出 A × B";
+            case DIV -> "输出 A ÷ B（除数为 0 时输出 0）";
+            case ABS -> "输出输入值的绝对值";
+            case MIN -> "输出 A 与 B 中较小的值";
+            case MAX -> "输出 A 与 B 中较大的值";
+            case CLAMP -> "将输入限制在 [最小, 最大] 区间（点击手动输入）";
+            case MAP -> "将输入按预设区间线性映射";
+            case ROUND -> "对输入四舍五入取整";
+            case MOD -> "输出 A 除以 B 的余数";
+            case SIN -> "输出角度（度）的正弦值";
+            case AVG -> "输出 A 与 B 的平均值";
+            case RANDOM -> "在 [最小, 最大] 间生成随机数（未连线默认 0~1）";
+            case SQRT -> "输出输入值的平方根（负数按 0 处理）";
+            case POW -> "输出 底数 的 指数 次幂";
+            case COS -> "输出角度（度）的余弦值";
+            case FLOOR -> "向下取整为不大于输入的最大整数";
+            case CEIL -> "向上取整为不小于输入的最小整数";
+            case LERP -> "按比例(0~1)在 A 与 B 之间线性插值";
+            case SIGN -> "正数输出 1，负数输出 -1，0 输出 0";
+            case COMPARE -> "比较 A 与 B，满足条件输出 1，否则 0";
+            case AND -> "A 和 B 都非 0 时输出 1";
+            case OR -> "A 或 B 任一非 0 时输出 1";
+            case XOR -> "A 与 B 布尔状态不同时输出 1";
+            case NOT -> "输入为 0 时输出 1，否则输出 0";
+            case NAND -> "A 和 B 都非 0 时输出 0，否则输出 1";
+            case NOR -> "A 和 B 都为 0 时输出 1，否则输出 0";
+            case SWITCH -> "条件非 0 输出真值，否则输出假值";
+            case HYSTERESIS -> "双阈值施密特触发器防抖开关（点击手动输入）";
+            case IN_RANGE -> "当 最小 ≤ 值 ≤ 最大 时输出 1，否则输出 0";
+            case DELAY -> "将输入信号延迟指定刻数后输出";
+            case LATCH -> "RS 锁存器：置位S置1，复位R清0";
+            case PULSE -> "输入上升沿时输出指定刻数的脉冲";
+            case COUNTER -> "计数输入上升沿时累计加 1，归零非 0 时清 0";
+            case CLOCK -> "启用时按设定周期输出方波/脉冲节拍";
+            case SMOOTH -> "对输入进行指数平滑滤波";
+            case EDGE_DETECT -> "检测上升沿/跳变并输出单周期脉冲";
+            case PID -> "PID 比例积分闭环控制器（点击手动输入 Kp/Ki）";
+            case MEM_HOLD -> "锁存非 0 时保持上次数值，否则跟随输入";
+            case DIFF -> "输出当前值与上一周期值的差值";
+            case PROBE -> "实时监测信号并原样透传";
+            case OUTPUT_DISPLAY -> "多通道实时数值显示并透传";
+            case SUB_INPUT -> "封装模块内部输入端口";
+            case SUB_OUTPUT -> "封装模块内部输出端口";
+            case SUBGRAPH -> "双击进入查看或编辑封装模块内部逻辑";
+        };
     }
 }

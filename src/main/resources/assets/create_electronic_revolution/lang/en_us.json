@@ -164,5 +164,16 @@
   "gui.create_electronic_revolution.node.edge_detect": "Edge Detect",
   "gui.create_electronic_revolution.node.pid": "PID Controller",
   "gui.create_electronic_revolution.connector.mode_stress_capacity": "[Read] Total Stress Capacity (su)",
-  "gui.create_electronic_revolution.connector.mode_stress_remaining": "[Read] Remaining Stress (su)"
+  "gui.create_electronic_revolution.connector.mode_stress_remaining": "[Read] Remaining Stress (su)",
+  "gui.create_electronic_revolution.node.random": "Random",
+  "gui.create_electronic_revolution.node.sqrt": "Sqrt",
+  "gui.create_electronic_revolution.node.pow": "Power",
+  "gui.create_electronic_revolution.node.cos": "Cosine",
+  "gui.create_electronic_revolution.node.floor": "Floor",
+  "gui.create_electronic_revolution.node.ceil": "Ceil",
+  "gui.create_electronic_revolution.node.lerp": "Lerp",
+  "gui.create_electronic_revolution.node.sign": "Sign",
+  "gui.create_electronic_revolution.node.in_range": "In Range",
+  "gui.create_electronic_revolution.node.mem_hold": "Mem Hold",
+  "gui.create_electronic_revolution.node.diff": "Delta"
 }

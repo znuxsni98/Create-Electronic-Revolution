@@ -179,5 +179,16 @@
   "gui.create_electronic_revolution.node.edge_detect": "上升沿检测",
   "gui.create_electronic_revolution.node.pid": "PID 调节器",
   "gui.create_electronic_revolution.connector.mode_stress_capacity": "[采集] 总应力容量 (su)",
-  "gui.create_electronic_revolution.connector.mode_stress_remaining": "[采集] 剩余应力 (su)"
+  "gui.create_electronic_revolution.connector.mode_stress_remaining": "[采集] 剩余应力 (su)",
+  "gui.create_electronic_revolution.node.random": "随机数",
+  "gui.create_electronic_revolution.node.sqrt": "开方",
+  "gui.create_electronic_revolution.node.pow": "乘方",
+  "gui.create_electronic_revolution.node.cos": "余弦",
+  "gui.create_electronic_revolution.node.floor": "向下取整",
+  "gui.create_electronic_revolution.node.ceil": "向上取整",
+  "gui.create_electronic_revolution.node.lerp": "线性插值",
+  "gui.create_electronic_revolution.node.sign": "符号函数",
+  "gui.create_electronic_revolution.node.in_range": "区间判断",
+  "gui.create_electronic_revolution.node.mem_hold": "数值保持",
+  "gui.create_electronic_revolution.node.diff": "变化量"
 }

@@ -21,6 +21,67 @@ public class NodeGraph {
 
     private final List<GraphNode> nodes = new ArrayList<>();
     private final List<GraphWire> wires = new ArrayList<>();
+    private final List<LabelBox> labelBoxes = new ArrayList<>();
+    private int nextLabelBoxId = 1;
+
+    public static class LabelBox {
+        public int id;
+        public int x, y, w, h;
+        public String title;
+        public int color; // ARGB 边框与底色主色调（渲染时自动加半透明）
+
+        public LabelBox(int id, int x, int y, int w, int h, String title, int color) {
+            this.id = id;
+            this.x = x;
+            this.y = y;
+            this.w = Math.max(80, w);
+            this.h = Math.max(50, h);
+            this.title = (title == null || title.isEmpty()) ? "标签框" : title;
+            this.color = color;
+        }
+
+        public LabelBox copy() {
+            return new LabelBox(id, x, y, w, h, title, color);
+        }
+
+        public CompoundTag toNbt() {
+            CompoundTag t = new CompoundTag();
+            t.putInt("Id", id);
+            t.putInt("X", x);
+            t.putInt("Y", y);
+            t.putInt("W", w);
+            t.putInt("H", h);
+            t.putString("Title", title == null ? "" : title);
+            t.putInt("Color", color);
+            return t;
+        }
+
+        public static LabelBox fromNbt(CompoundTag t) {
+            return new LabelBox(
+                    t.getInt("Id"),
+                    t.getInt("X"),
+                    t.getInt("Y"),
+                    t.getInt("W"),
+                    t.getInt("H"),
+                    t.getString("Title"),
+                    t.contains("Color") ? t.getInt("Color") : 0xFF4A8BB8
+            );
+        }
+    }
+
+    public List<LabelBox> getLabelBoxes() {
+        return labelBoxes;
+    }
+
+    public LabelBox addLabelBox(int x, int y, int w, int h, String title, int color) {
+        LabelBox box = new LabelBox(nextLabelBoxId++, x, y, w, h, title, color);
+        labelBoxes.add(box);
+        return box;
+    }
+
+    public void removeLabelBox(int id) {
+        labelBoxes.removeIf(b -> b.id == id);
+    }
     /** 已完成的封装模块库：在左侧「封装」选择栏展示，支持反复放置与右侧按钮修改。 */
     private final List<GraphNode> moduleLibrary = new ArrayList<>();
     /** 在独立变量管理界面中创建/赋值的持久化变量表（名称 -> 初始/设定值）。 */
@@ -92,6 +153,12 @@ public class NodeGraph {
             wireList.add(wire.toNbt());
         }
         tag.put("Wires", wireList);
+        ListTag boxList = new ListTag();
+        for (LabelBox box : labelBoxes) {
+            boxList.add(box.toNbt());
+        }
+        tag.put("LabelBoxes", boxList);
+        tag.putInt("NextLabelBoxId", nextLabelBoxId);
         return tag;
     }
 
@@ -114,6 +181,15 @@ public class NodeGraph {
         for (int i = 0; i < wireList.size(); i++) {
             wires.add(GraphWire.fromNbt(wireList.getCompound(i)));
         }
+        labelBoxes.clear();
+        int maxBoxId = 0;
+        ListTag boxList = tag.getList("LabelBoxes", Tag.TAG_COMPOUND);
+        for (int i = 0; i < boxList.size(); i++) {
+            LabelBox box = LabelBox.fromNbt(boxList.getCompound(i));
+            labelBoxes.add(box);
+            if (box.id > maxBoxId) maxBoxId = box.id;
+        }
+        nextLabelBoxId = Math.max(tag.getInt("NextLabelBoxId"), maxBoxId + 1);
     }
 
     public void removeModuleFromLibrary(String moduleId) {
@@ -489,6 +565,14 @@ public class NodeGraph {
         for (int i = 0; i < wireList.size(); i++) {
             graph.wires.add(GraphWire.fromNbt(wireList.getCompound(i)));
         }
+        int maxBoxId = 0;
+        ListTag boxList = tag.getList("LabelBoxes", Tag.TAG_COMPOUND);
+        for (int i = 0; i < boxList.size(); i++) {
+            LabelBox box = LabelBox.fromNbt(boxList.getCompound(i));
+            graph.labelBoxes.add(box);
+            if (box.id > maxBoxId) maxBoxId = box.id;
+        }
+        graph.nextLabelBoxId = Math.max(tag.getInt("NextLabelBoxId"), maxBoxId + 1);
 
         ListTag libList = tag.getList("ModuleLibrary", Tag.TAG_COMPOUND);
         for (int i = 0; i < libList.size(); i++) {

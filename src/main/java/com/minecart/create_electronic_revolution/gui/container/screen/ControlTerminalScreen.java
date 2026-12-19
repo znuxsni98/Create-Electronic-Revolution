@@ -48,7 +48,7 @@ import java.util.UUID;
  */
 public class ControlTerminalScreen extends AbstractContainerScreen<ControlTerminalMenu> {
 
-    private static final int TOP_BAR_H = 34;
+    private static final int TOP_BAR_H = 50;
     private static final int TOOL_STRIP_W = 18;
     private static final int PALETTE_W = 114;
 
@@ -115,6 +115,16 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
 
     private boolean editingItemIdText = false;
     private boolean editingItemIdSlotB = false;
+    private boolean editingNumericParam = false;
+    private boolean editingLabelBoxTitle = false;
+    private NodeGraph.LabelBox editingLabelBox = null;
+    private NodeGraph.LabelBox draggingLabelBox = null;
+    private int dragLabelStartX = 0;
+    private int dragLabelStartY = 0;
+    private int rightPressLabelBoxId = -1;
+    private static final int[] LABEL_BOX_COLORS = {
+            0xFF3E6E8E, 0xFF4A7C59, 0xFF8C6239, 0xFF7A4B6E, 0xFF8C4646, 0xFF5A5D66
+    };
 
     // 多选复制剪贴板（支持 Ctrl+C / Ctrl+V / Ctrl+D 与右键多选复制）
     private final List<GraphNode> clipboardNodes = new ArrayList<>();
@@ -400,13 +410,14 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
                 b -> requestScopeSize(0),
                 CreateStyleButton.Style.WOOD));
 
-        // 顶部全局搜索 + 类型筛选（置于标题与右侧按钮之间）
-        int searchTypeW = 30;
-        int searchRight = Math.min(mainRx, subRx) - 4;
-        int searchLeft = Math.max(x + 162, searchRight - 102);
-        int searchBoxW = Math.max(46, searchRight - searchLeft - searchTypeW - 2);
+        // 顶部第二行：全局搜索 + 类型筛选（独立行，避免与左侧状态文字和右侧按钮重叠）
+        int searchTypeW = 34;
+        int searchRowY = y + 31;
+        int searchLeft = x + TOOL_STRIP_W + PALETTE_W + 2;
+        int searchRight = x + imageWidth - 6;
+        int searchBoxW = Math.max(60, searchRight - searchLeft - searchTypeW - 2);
         this.globalSearchTypeBtn = addRenderableWidget(new CreateStyleButton(
-                searchLeft, btnY + 1, searchTypeW, 16,
+                searchLeft, searchRowY, searchTypeW, 15,
                 Component.literal(GLOBAL_SEARCH_TYPES[globalSearchType]),
                 b -> {
                     globalSearchType = (globalSearchType + 1) % GLOBAL_SEARCH_TYPES.length;
@@ -416,8 +427,8 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
                 },
                 CreateStyleButton.Style.WOOD));
         this.globalSearchBox = new CreateStyleEditBox(this.font,
-                searchLeft + searchTypeW + 2, btnY + 1, searchBoxW, 16,
-                Component.literal("全局搜索")).withPlaceholder("搜索...");
+                searchLeft + searchTypeW + 2, searchRowY, searchBoxW, 15,
+                Component.literal("全局搜索")).withPlaceholder("搜索节点/变量/封装/设备...");
         this.globalSearchBox.setMaxLength(32);
         this.globalSearchBox.setResponder(s -> {
             rebuildGlobalSearchHits();
@@ -1228,8 +1239,40 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
                 }));
             }
         } else {
+            NodeGraph.LabelBox hitLabel = (rightPressLabelBoxId >= 0) ? findLabelBoxById(target, rightPressLabelBoxId) : findLabelBoxAt(target, wx, wy);
+            if (hitLabel != null) {
+                final NodeGraph.LabelBox box = hitLabel;
+                entries.add(new TerminalContextMenuOverlay.MenuItem("标签改名 (支持§)", () -> beginLabelBoxTitleEdit(box)));
+                entries.add(new TerminalContextMenuOverlay.MenuItem("切换标签颜色", () -> {
+                    int idx = 0;
+                    for (int i = 0; i < LABEL_BOX_COLORS.length; i++) {
+                        if (LABEL_BOX_COLORS[i] == box.color) { idx = (i + 1) % LABEL_BOX_COLORS.length; break; }
+                    }
+                    box.color = LABEL_BOX_COLORS[idx];
+                    if (editingModule == null) syncGraphToServer();
+                }));
+                entries.add(new TerminalContextMenuOverlay.MenuItem("放大标签框", () -> {
+                    box.w += 48;
+                    box.h += 32;
+                    if (editingModule == null) syncGraphToServer();
+                }));
+                entries.add(new TerminalContextMenuOverlay.MenuItem("缩小标签框", () -> {
+                    box.w = Math.max(80, box.w - 48);
+                    box.h = Math.max(50, box.h - 32);
+                    if (editingModule == null) syncGraphToServer();
+                }));
+                entries.add(new TerminalContextMenuOverlay.MenuItem("删除标签框", () -> {
+                    target.removeLabelBox(box.id);
+                    if (editingModule == null) syncGraphToServer();
+                }));
+            }
             int spawnX = (int) Math.round(wx) - NODE_W / 2;
             int spawnY = (int) Math.round(wy) - 20;
+            entries.add(new TerminalContextMenuOverlay.MenuItem("新建标签框", () -> {
+                NodeGraph.LabelBox created = target.addLabelBox((int) Math.round(wx) - 20, (int) Math.round(wy) - 16, 220, 140, "§e标签分组", LABEL_BOX_COLORS[0]);
+                if (editingModule == null) syncGraphToServer();
+                beginLabelBoxTitleEdit(created);
+            }));
             if (!selectedNodeIds.isEmpty()) {
                 entries.add(new TerminalContextMenuOverlay.MenuItem("复制已选 (" + selectedNodeIds.size() + ")", () -> {
                     duplicateNodeSet(target, new LinkedHashSet<>(selectedNodeIds), 24, 24);
@@ -1482,6 +1525,9 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
     private void beginTextEdit(GraphNode node) {
         this.editingModuleTitle = false;
         this.editingItemIdText = false;
+        this.editingNumericParam = false;
+        this.editingLabelBoxTitle = false;
+        this.editingLabelBox = null;
         this.editingTextNode = node;
         this.textEditBox.setValue(node.textParam == null ? "" : node.textParam);
         this.textEditBox.setVisible(true);
@@ -1492,6 +1538,9 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
 
     private void beginItemIdTextEdit(GraphNode node, boolean slotB) {
         this.editingModuleTitle = false;
+        this.editingNumericParam = false;
+        this.editingLabelBoxTitle = false;
+        this.editingLabelBox = null;
         this.editingItemIdText = true;
         this.editingItemIdSlotB = slotB;
         this.editingTextNode = node;
@@ -1516,20 +1565,65 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
         this.textApplyBtn.visible = true;
     }
 
+    private void beginNumericParamEdit(GraphNode node) {
+        this.editingModuleTitle = false;
+        this.editingItemIdText = false;
+        this.editingLabelBoxTitle = false;
+        this.editingLabelBox = null;
+        this.editingNumericParam = true;
+        this.editingTextNode = node;
+        String init = switch (node.type) {
+            case CONSTANT -> formatValue(node.paramA);
+            case CLAMP, HYSTERESIS, PID -> formatValue(node.paramA) + ", " + formatValue(node.paramB);
+            default -> formatValue(node.paramA);
+        };
+        this.textEditBox.setValue(init);
+        this.textEditBox.setVisible(true);
+        this.textEditBox.setFocused(true);
+        this.setFocused(this.textEditBox);
+        this.textApplyBtn.visible = true;
+        showToast("输入数值 (双参数用逗号分隔)");
+    }
+
+    private void beginLabelBoxTitleEdit(NodeGraph.LabelBox box) {
+        if (box == null) return;
+        this.editingTextNode = null;
+        this.editingModuleTitle = false;
+        this.editingItemIdText = false;
+        this.editingNumericParam = false;
+        this.editingLabelBoxTitle = true;
+        this.editingLabelBox = box;
+        this.textEditBox.setValue(box.title == null ? "" : box.title);
+        this.textEditBox.setVisible(true);
+        this.textEditBox.setFocused(true);
+        this.setFocused(this.textEditBox);
+        this.textApplyBtn.visible = true;
+        showToast("支持 § 颜色代码，例如 §e主控区");
+    }
+
     private void commitTextEditIfOpen() {
-        if (editingTextNode != null || editingModuleTitle) {
+        if (editingTextNode != null || editingModuleTitle || editingLabelBoxTitle) {
             commitTextEdit();
         }
     }
 
     private void commitTextEdit() {
         String val = textEditBox.getValue().trim();
-        if (editingModuleTitle && editingModule != null) {
+        if (editingLabelBoxTitle && editingLabelBox != null) {
+            if (!val.isEmpty()) {
+                editingLabelBox.title = val;
+            }
+            if (editingModule == null) {
+                syncGraphToServer();
+            }
+        } else if (editingModuleTitle && editingModule != null) {
             if (!val.isEmpty()) {
                 editingModule.textParam = val;
             }
         } else if (editingTextNode != null) {
-            if (editingItemIdText) {
+            if (editingNumericParam) {
+                applyNumericParamText(editingTextNode, val);
+            } else if (editingItemIdText) {
                 if (editingItemIdSlotB) {
                     editingTextNode.itemParamB = val;
                 } else {
@@ -1545,9 +1639,37 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
         editingTextNode = null;
         editingModuleTitle = false;
         editingItemIdText = false;
+        editingNumericParam = false;
+        editingLabelBoxTitle = false;
+        editingLabelBox = null;
         textEditBox.setVisible(false);
         textEditBox.setFocused(false);
         textApplyBtn.visible = false;
+    }
+
+    private void applyNumericParamText(GraphNode node, String raw) {
+        if (raw == null || raw.isBlank()) return;
+        String cleaned = raw.replace('，', ',').replace('~', ',').replace(' ', ',');
+        String[] parts = cleaned.split(",+");
+        try {
+            if (node.type == NodeType.CONSTANT) {
+                node.paramA = Double.parseDouble(parts[0].trim());
+            } else if (node.type == NodeType.CLAMP || node.type == NodeType.HYSTERESIS || node.type == NodeType.PID) {
+                if (parts.length >= 2) {
+                    node.paramA = Double.parseDouble(parts[0].trim());
+                    node.paramB = Double.parseDouble(parts[1].trim());
+                } else if (parts.length == 1) {
+                    node.paramB = Double.parseDouble(parts[0].trim());
+                }
+                if (node.type == NodeType.CLAMP && node.paramA > node.paramB) {
+                    double tmp = node.paramA;
+                    node.paramA = node.paramB;
+                    node.paramB = tmp;
+                }
+            }
+        } catch (NumberFormatException ignored) {
+            showToast("数值格式无效");
+        }
     }
 
     private void requestBindScannedDevice(WirelessNetworkManager.NetworkDeviceInfo dev) {
@@ -2122,12 +2244,27 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
             return true;
         }
 
+        // 标签框标题栏左键拖拽
+        if (button == 0 && !Screen.hasControlDown()) {
+            NodeGraph.LabelBox hitLabel = findLabelBoxAt(target, wx, wy);
+            if (hitLabel != null && wy <= hitLabel.y + 14) {
+                draggingLabelBox = hitLabel;
+                dragStartWorldX = wx;
+                dragStartWorldY = wy;
+                dragLabelStartX = hitLabel.x;
+                dragLabelStartY = hitLabel.y;
+                return true;
+            }
+        }
+
         // 空白画布右键：记录以便短按弹出右键菜单、长拖执行框选或平移
         if (button == 1) {
             rightPressPendingMenu = true;
             rightPressStartX = mouseX;
             rightPressStartY = mouseY;
             rightPressNodeId = -1;
+            NodeGraph.LabelBox hitLabel = findLabelBoxAt(target, wx, wy);
+            rightPressLabelBoxId = hitLabel != null ? hitLabel.id : -1;
         }
 
         if (button == panBtn) {
@@ -2175,8 +2312,15 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
         double step = Screen.hasShiftDown() ? 10.0 : 1.0;
         switch (node.type) {
             case CONSTANT -> {
-                node.paramA += (localX < NODE_W / 2.0) ? -step : step;
-                if (editingModule == null) syncGraphToServer();
+                if (localX < NODE_W * 0.30) {
+                    node.paramA -= step;
+                    if (editingModule == null) syncGraphToServer();
+                } else if (localX > NODE_W * 0.70) {
+                    node.paramA += step;
+                    if (editingModule == null) syncGraphToServer();
+                } else {
+                    beginNumericParamEdit(node);
+                }
             }
             case DELAY, PULSE -> {
                 double next = node.paramA + ((localX < NODE_W / 2.0) ? -step : step);
@@ -2201,30 +2345,7 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
                 node.paramA = (Math.floorMod((int) Math.round(node.paramA), 3) + 1) % 3;
                 if (editingModule == null) syncGraphToServer();
             }
-            case CLAMP -> {
-                if (node.paramA == 0 && node.paramB == 15) {
-                    node.paramA = 0; node.paramB = 1;
-                } else if (node.paramA == 0 && node.paramB == 1) {
-                    node.paramA = 0; node.paramB = 100;
-                } else if (node.paramA == 0 && node.paramB == 100) {
-                    node.paramA = -256; node.paramB = 256;
-                } else {
-                    node.paramA = 0; node.paramB = 15;
-                }
-                if (editingModule == null) syncGraphToServer();
-            }
-            case HYSTERESIS -> {
-                if (node.paramA == 4 && node.paramB == 10) {
-                    node.paramA = 2; node.paramB = 8;
-                } else if (node.paramA == 2 && node.paramB == 8) {
-                    node.paramA = 25; node.paramB = 75;
-                } else if (node.paramA == 25 && node.paramB == 75) {
-                    node.paramA = 0.2; node.paramB = 0.8;
-                } else {
-                    node.paramA = 4; node.paramB = 10;
-                }
-                if (editingModule == null) syncGraphToServer();
-            }
+            case CLAMP, HYSTERESIS, PID -> beginNumericParamEdit(node);
             case OUTPUT_DISPLAY -> {
                 int cur = node.getDisplayChannelCount();
                 int next = Math.max(1, Math.min(6, cur + ((localX < NODE_W / 2.0) ? -1 : 1)));
@@ -2255,6 +2376,11 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
         if (button == 1 && rightPressPendingMenu
                 && Math.hypot(mouseX - rightPressStartX, mouseY - rightPressStartY) > 4.0) {
             rightPressPendingMenu = false;
+        }
+        if (draggingLabelBox != null && button == 0) {
+            draggingLabelBox.x = dragLabelStartX + (int) Math.round(screenToWorldX(mouseX) - dragStartWorldX);
+            draggingLabelBox.y = dragLabelStartY + (int) Math.round(screenToWorldY(mouseY) - dragStartWorldY);
+            return true;
         }
         if (draggingWaypointWire != null && button == 0) {
             if (draggingWaypointIndex >= 0 && draggingWaypointIndex < draggingWaypointWire.waypoints.size()) {
@@ -2310,6 +2436,11 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
     @Override
     public boolean mouseReleased(double mouseX, double mouseY, int button) {
         this.setDragging(false);
+        if (draggingLabelBox != null && button == 0) {
+            draggingLabelBox = null;
+            if (editingModule == null) syncGraphToServer();
+            return true;
+        }
         if (draggingWaypointWire != null && button == 0) {
             draggingWaypointWire = null;
             draggingWaypointIndex = -1;
@@ -2601,6 +2732,9 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
         double viewMinY = screenToWorldY(ct) - 16.0;
         double viewMaxX = screenToWorldX(cr) + 16.0;
         double viewMaxY = screenToWorldY(cb) + 16.0;
+
+        // 绘制标签框（底层半透明分组背景 + 左上角支持 § 格式的标题）
+        renderLabelBoxes(gui, target, viewMinX, viewMinY, viewMaxX, viewMaxY);
 
         // 缓存连线折线与重叠分色（仅节点/连线布局变更时重算，消除每帧 O(W^2) 卡顿）
         boolean autoColor = isOverlapWireColorEnabled();
@@ -3148,7 +3282,7 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
         int statusX = TOOL_STRIP_W + PALETTE_W + 6;
         if (statusToastTicks > 0 && !statusToast.isEmpty()) {
             gui.drawString(this.font, statusToast, statusX, imageHeight - 13, 0xFFF2D272, false);
-        } else if (editingTextNode == null && !editingModuleTitle) {
+        } else if (editingTextNode == null && !editingModuleTitle && !editingLabelBoxTitle) {
             String hint;
             if (wiringFromNodeId >= 0) {
                 hint = "点击左侧输入引脚完成连线（右键取消）";
@@ -3218,5 +3352,61 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
         }
         gui.pose().popPose();
         this.renderTooltip(gui, mouseX, mouseY);
+        if (!isAnyModalOpen() && !globalSearchOpen && !contextMenuOverlay.isOpen() && insideCanvas(mouseX, mouseY)) {
+            double wx = screenToWorldX(mouseX);
+            double wy = screenToWorldY(mouseY);
+            NodeGraph target = activeGraph();
+            List<GraphNode> allNodes = target.getNodes();
+            for (int i = allNodes.size() - 1; i >= 0; i--) {
+                GraphNode hn = allNodes.get(i);
+                if (wx >= hn.x && wx <= hn.x + NODE_W && wy >= hn.y && wy <= hn.y + HEADER_H) {
+                    List<Component> tip = new ArrayList<>();
+                    tip.add(Component.translatable(hn.type.getTranslationKey()).withStyle(net.minecraft.ChatFormatting.GOLD));
+                    String desc = hn.type.getDescription();
+                    if (desc != null && !desc.isEmpty()) {
+                        tip.add(Component.literal(desc).withStyle(net.minecraft.ChatFormatting.GRAY));
+                    }
+                    gui.renderComponentTooltip(this.font, tip, mouseX, mouseY);
+                    break;
+                }
+            }
+        }
+    }
+
+    private void renderLabelBoxes(GuiGraphics gui, NodeGraph target,
+                                  double viewMinX, double viewMinY, double viewMaxX, double viewMaxY) {
+        for (NodeGraph.LabelBox box : target.getLabelBoxes()) {
+            if (box.x + box.w < viewMinX || box.x > viewMaxX || box.y + box.h < viewMinY || box.y > viewMaxY) {
+                continue;
+            }
+            int rgb = box.color & 0x00FFFFFF;
+            gui.fill(box.x, box.y, box.x + box.w, box.y + box.h, rgb | 0x26000000);
+            gui.fill(box.x, box.y, box.x + box.w, box.y + 14, rgb | 0x44000000);
+            int border = rgb | 0xAA000000;
+            gui.fill(box.x, box.y, box.x + box.w, box.y + 1, border);
+            gui.fill(box.x, box.y + box.h - 1, box.x + box.w, box.y + box.h, border);
+            gui.fill(box.x, box.y, box.x + 1, box.y + box.h, border);
+            gui.fill(box.x + box.w - 1, box.y, box.x + box.w, box.y + box.h, border);
+            String title = (box.title == null || box.title.isEmpty()) ? "标签框" : box.title;
+            gui.drawString(this.font, Component.literal(title), box.x + 4, box.y + 3, 0xFFFFFFFF, true);
+        }
+    }
+
+    private NodeGraph.LabelBox findLabelBoxAt(NodeGraph target, double wx, double wy) {
+        List<NodeGraph.LabelBox> boxes = target.getLabelBoxes();
+        for (int i = boxes.size() - 1; i >= 0; i--) {
+            NodeGraph.LabelBox b = boxes.get(i);
+            if (wx >= b.x && wx <= b.x + b.w && wy >= b.y && wy <= b.y + b.h) {
+                return b;
+            }
+        }
+        return null;
+    }
+
+    private NodeGraph.LabelBox findLabelBoxById(NodeGraph target, int id) {
+        for (NodeGraph.LabelBox b : target.getLabelBoxes()) {
+            if (b.id == id) return b;
+        }
+        return null;
     }
 }

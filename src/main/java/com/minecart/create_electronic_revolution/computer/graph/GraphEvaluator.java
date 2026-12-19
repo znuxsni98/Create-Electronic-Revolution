@@ -69,6 +69,9 @@ public class GraphEvaluator {
     private final Map<Integer, Boolean> edgePrevInputs = new HashMap<>();
     private final Map<Integer, Double> pidIntegrals = new HashMap<>();
     private final Map<Integer, Double> pidPrevErrors = new HashMap<>();
+    private final Map<Integer, Double> memHoldState = new HashMap<>();
+    private final Map<Integer, Double> lastDiffInput = new HashMap<>();
+    private final Set<String> connectedInputPins = new HashSet<>();
 
     private int lastRedstoneOutput = 0;
 
@@ -151,9 +154,11 @@ public class GraphEvaluator {
         List<GraphNode> order = graph != null ? graph.compileTopologicalOrder() : null;
         this.compiledOrder = order == null ? Collections.emptyList() : order;
         this.wiresBySource.clear();
+        this.connectedInputPins.clear();
         if (graph != null) {
             for (GraphWire wire : graph.getWires()) {
                 this.wiresBySource.computeIfAbsent(wire.fromNodeId, k -> new ArrayList<>()).add(wire);
+                this.connectedInputPins.add(wire.toNodeId + ":" + wire.toPin);
             }
         }
     }
@@ -399,7 +404,7 @@ public class GraphEvaluator {
                         dirty.add(node.id);
                     }
                 }
-                case DELAY, PULSE, CLOCK, SMOOTH, CREATE_LINK_IN, EDGE_DETECT, PID, SUBGRAPH -> dirty.add(node.id);
+                case DELAY, PULSE, CLOCK, SMOOTH, CREATE_LINK_IN, EDGE_DETECT, PID, RANDOM, MEM_HOLD, DIFF, SUBGRAPH -> dirty.add(node.id);
                 default -> {
                 }
             }
@@ -507,7 +512,10 @@ public class GraphEvaluator {
                 int clamped = (int) Math.round(Math.max(0.0, Math.min(15.0, in[0])));
                 lastRedstoneByNode.put(node.id, clamped);
             } else if (node.type == NodeType.CHANNEL_OUT || node.type == NodeType.NET_DEVICE_ACTUATE || node.type == NodeType.STOCK_REQUEST) {
-                SimpleChannelBus.write(level, node.textParam, in[0]);
+                boolean hasIn = node.inlineConstA || connectedInputPins.contains(node.id + ":0");
+                if (hasIn) {
+                    SimpleChannelBus.write(level, node.textParam, in[0]);
+                }
             } else if (node.type == NodeType.CREATE_LINK_OUT) {
                 int strength = 0;
                 if (isTruthy(in[0])) {
@@ -581,6 +589,41 @@ public class GraphEvaluator {
             case MOD -> Math.abs(in[1]) < 1e-6 ? 0.0 : (in[0] % in[1]);
             case SIN -> Math.sin(Math.toRadians(in[0]));
             case AVG -> (in[0] + in[1]) * 0.5;
+            case RANDOM -> {
+                boolean hasMin = node.inlineConstA || connectedInputPins.contains(node.id + ":0");
+                boolean hasMax = node.inlineConstB || connectedInputPins.contains(node.id + ":1");
+                double lo = hasMin ? in[0] : 0.0;
+                double hi = hasMax ? in[1] : 1.0;
+                if (hi < lo) { double tmp = lo; lo = hi; hi = tmp; }
+                yield (Math.abs(hi - lo) < 1e-9) ? lo : (lo + Math.random() * (hi - lo));
+            }
+            case SQRT -> Math.sqrt(Math.max(0.0, in[0]));
+            case POW -> Math.pow(in[0], in[1]);
+            case COS -> Math.cos(Math.toRadians(in[0]));
+            case FLOOR -> Math.floor(in[0]);
+            case CEIL -> Math.ceil(in[0]);
+            case LERP -> {
+                double t = Math.max(0.0, Math.min(1.0, in.length > 2 ? in[2] : 0.0));
+                yield in[0] + (in[1] - in[0]) * t;
+            }
+            case SIGN -> in[0] > EPS ? 1.0 : (in[0] < -EPS ? -1.0 : 0.0);
+            case IN_RANGE -> {
+                double lo = Math.min(in[1], in.length > 2 ? in[2] : in[1]);
+                double hi = Math.max(in[1], in.length > 2 ? in[2] : in[1]);
+                yield (in[0] >= lo - EPS && in[0] <= hi + EPS) ? 1.0 : 0.0;
+            }
+            case MEM_HOLD -> {
+                if (isTruthy(in[1])) {
+                    yield memHoldState.getOrDefault(node.id, in[0]);
+                }
+                memHoldState.put(node.id, in[0]);
+                yield in[0];
+            }
+            case DIFF -> {
+                double prev = lastDiffInput.getOrDefault(node.id, in[0]);
+                lastDiffInput.put(node.id, in[0]);
+                yield in[0] - prev;
+            }
             case NAND -> !(isLogicTruthy(in[0]) && isLogicTruthy(in[1])) ? 1.0 : 0.0;
             case NOR -> !(isLogicTruthy(in[0]) || isLogicTruthy(in[1])) ? 1.0 : 0.0;
             case MAP -> {
