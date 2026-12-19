@@ -3,7 +3,10 @@ package com.minecart.create_electronic_revolution.init.block.custom.wireless;
 import com.minecart.create_electronic_revolution.init.blockentity.wireless.AdvancedWirelessTerminalBlockEntity;
 import com.minecart.create_electronic_revolution.init.item.custom.NetworkConnectorItem;
 
+import com.minecart.create_electronic_revolution.gui.container.screen.AdvancedWirelessTerminalScreen;
 import com.minecart.create_electronic_revolution.init.ModBlockEntities;
+import net.minecraftforge.api.distmarker.Dist;
+import net.minecraftforge.fml.DistExecutor;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.InteractionHand;
@@ -33,7 +36,7 @@ import org.jetbrains.annotations.Nullable;
 public class AdvancedWirelessTerminalBlock extends BaseEntityBlock {
 
     public static final BooleanProperty ACTIVE = BooleanProperty.create("active");
-    private static final VoxelShape SHAPE = Block.box(1.5, 0.0, 1.5, 14.5, 13.0, 14.5);
+    private static final VoxelShape SHAPE = Block.box(1.0, 0.0, 1.0, 15.0, 7.0, 15.0);
 
     public AdvancedWirelessTerminalBlock(Properties properties) {
         super(properties);
@@ -78,28 +81,31 @@ public class AdvancedWirelessTerminalBlock extends BaseEntityBlock {
         if (held.getItem() instanceof NetworkConnectorItem) {
             return InteractionResult.PASS;
         }
-        if (level.isClientSide) {
-            return InteractionResult.SUCCESS;
-        }
         BlockEntity be = level.getBlockEntity(pos);
         if (be instanceof AdvancedWirelessTerminalBlockEntity awt) {
             if ((held.is(Items.NAME_TAG) || held.is(Items.PAPER)) && held.hasCustomHoverName()) {
-                awt.setFrequency(held.getHoverName().getString(), player);
-                return InteractionResult.CONSUME;
+                if (!level.isClientSide) {
+                    awt.setFrequency(held.getHoverName().getString(), player);
+                }
+                return InteractionResult.sidedSuccess(level.isClientSide);
             }
-            if (held.isEmpty()) {
-                if (player.isShiftKeyDown()) {
-                    awt.cyclePresetFrequency(player);
-                } else {
+            if (player.isShiftKeyDown() && !held.isEmpty()
+                    && awt.getMode() == AdvancedWirelessTerminalBlockEntity.MODE_CREATE_BRIDGE) {
+                if (!level.isClientSide) {
+                    awt.setCreateLinkItem(0, held, player);
+                }
+                return InteractionResult.sidedSuccess(level.isClientSide);
+            }
+            if (player.isShiftKeyDown() && held.isEmpty()) {
+                if (!level.isClientSide) {
                     awt.cycleMode(player);
                 }
-                return InteractionResult.CONSUME;
+                return InteractionResult.sidedSuccess(level.isClientSide);
             }
-            // 在桥接机械动力无线模式下，手持任意物品右键可设置双物品频率槽
-            if (awt.getMode() == AdvancedWirelessTerminalBlockEntity.MODE_CREATE_BRIDGE) {
-                awt.setCreateLinkItem(player.isShiftKeyDown() ? 1 : 0, held, player);
-                return InteractionResult.CONSUME;
+            if (level.isClientSide) {
+                DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> () -> AdvancedWirelessTerminalScreen.open(awt));
             }
+            return InteractionResult.sidedSuccess(level.isClientSide);
         }
         return InteractionResult.PASS;
     }

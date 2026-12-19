@@ -1,7 +1,9 @@
 package com.minecart.create_electronic_revolution.init.block.custom.rack;
 
 import com.minecart.create_electronic_revolution.init.block.custom.base.AbstractRackBlock;
+import com.minecart.create_electronic_revolution.init.block.custom.wireless.RadioHubBlock;
 import com.minecart.create_electronic_revolution.init.blockentity.rack.ControlTerminalBlockEntity;
+import com.minecart.create_electronic_revolution.init.item.custom.NetworkConnectorItem;
 
 import com.minecart.create_electronic_revolution.init.ModBlockEntities;
 import net.minecraft.core.BlockPos;
@@ -13,6 +15,7 @@ import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
@@ -28,6 +31,7 @@ import org.jetbrains.annotations.Nullable;
  * 控制终端方块：
  * - 右键打开机械动力蓝图风格的可视化节点图编辑器；
  * - 潜行空手右键快速开关机（无需打开界面）；
+ * - 手持网络连接器时直接透传以绑定主机；手持机柜方块点击非正面时透传以顺畅拼装大型机；
  * - 支持节点图直接输出红石信号（0~15），并支持红石上升沿开机与比较器状态输出。
  */
 public class ControlTerminalBlock extends AbstractRackBlock {
@@ -56,13 +60,24 @@ public class ControlTerminalBlock extends AbstractRackBlock {
     @Override
     public InteractionResult use(BlockState state, Level level, BlockPos pos, Player player,
                                  InteractionHand hand, BlockHitResult hit) {
+        ItemStack held = player.getItemInHand(hand);
+        if (held.getItem() instanceof NetworkConnectorItem) {
+            return InteractionResult.PASS;
+        }
+        // 手持机柜/电波中枢方块点击非正面时，直接放行以便无缝搭建多方块大型机
+        Block heldBlock = Block.byItem(held.getItem());
+        if ((heldBlock instanceof AbstractRackBlock || heldBlock instanceof RadioHubBlock)
+                && hit.getDirection() != state.getValue(FACING)) {
+            return InteractionResult.PASS;
+        }
+
         if (!level.isClientSide && player instanceof ServerPlayer serverPlayer
                 && level.getBlockEntity(pos) instanceof ControlTerminalBlockEntity terminal) {
             ControlTerminalBlockEntity primary = terminal.resolvePrimaryTerminal();
             primary.forceRescanNow();
 
             // 潜行空手右键：世界中直接切换开机/关机
-            if (player.isShiftKeyDown() && player.getItemInHand(hand).isEmpty()) {
+            if (player.isShiftKeyDown() && held.isEmpty()) {
                 if (primary.getComputerState().isActive()) {
                     primary.requestShutdown();
                     level.playSound(null, pos, SoundEvents.LEVER_CLICK, SoundSource.BLOCKS, 0.8F, 0.7F);

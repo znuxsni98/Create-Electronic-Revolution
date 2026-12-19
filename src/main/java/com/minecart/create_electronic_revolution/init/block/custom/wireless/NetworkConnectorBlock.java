@@ -41,12 +41,12 @@ public class NetworkConnectorBlock extends DirectionalBlock implements EntityBlo
 
     public static final BooleanProperty ACTIVE = BooleanProperty.create("active");
 
-    private static final VoxelShape SHAPE_UP = Block.box(3, 0, 3, 13, 6, 13);
-    private static final VoxelShape SHAPE_DOWN = Block.box(3, 10, 3, 13, 16, 13);
-    private static final VoxelShape SHAPE_NORTH = Block.box(3, 3, 10, 13, 13, 16);
-    private static final VoxelShape SHAPE_SOUTH = Block.box(3, 3, 0, 13, 13, 6);
-    private static final VoxelShape SHAPE_WEST = Block.box(10, 3, 3, 16, 13, 13);
-    private static final VoxelShape SHAPE_EAST = Block.box(0, 3, 3, 6, 13, 13);
+    private static final VoxelShape SHAPE_UP = Block.box(1, 0, 1, 15, 11, 15);
+    private static final VoxelShape SHAPE_DOWN = Block.box(1, 5, 1, 15, 16, 15);
+    private static final VoxelShape SHAPE_NORTH = Block.box(1, 1, 5, 15, 15, 16);
+    private static final VoxelShape SHAPE_SOUTH = Block.box(1, 1, 0, 15, 15, 11);
+    private static final VoxelShape SHAPE_WEST = Block.box(5, 1, 1, 16, 15, 15);
+    private static final VoxelShape SHAPE_EAST = Block.box(0, 1, 1, 11, 15, 15);
 
     public NetworkConnectorBlock(Properties properties) {
         super(properties);

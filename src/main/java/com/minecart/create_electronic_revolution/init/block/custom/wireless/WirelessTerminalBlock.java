@@ -3,7 +3,10 @@ package com.minecart.create_electronic_revolution.init.block.custom.wireless;
 import com.minecart.create_electronic_revolution.init.blockentity.wireless.WirelessTerminalBlockEntity;
 import com.minecart.create_electronic_revolution.init.item.custom.NetworkConnectorItem;
 
+import com.minecart.create_electronic_revolution.gui.container.screen.WirelessTerminalScreen;
 import com.minecart.create_electronic_revolution.init.ModBlockEntities;
+import net.minecraftforge.api.distmarker.Dist;
+import net.minecraftforge.fml.DistExecutor;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.InteractionHand;
@@ -33,7 +36,7 @@ import org.jetbrains.annotations.Nullable;
 public class WirelessTerminalBlock extends BaseEntityBlock {
 
     public static final BooleanProperty ACTIVE = BooleanProperty.create("active");
-    private static final VoxelShape SHAPE = Block.box(2.0, 0.0, 2.0, 14.0, 11.0, 14.0);
+    private static final VoxelShape SHAPE = Block.box(1.0, 0.0, 1.0, 15.0, 6.0, 15.0);
 
     public WirelessTerminalBlock(Properties properties) {
         super(properties);
@@ -78,19 +81,24 @@ public class WirelessTerminalBlock extends BaseEntityBlock {
         if (held.getItem() instanceof NetworkConnectorItem) {
             return InteractionResult.PASS;
         }
-        if (level.isClientSide) {
-            return InteractionResult.SUCCESS;
-        }
         BlockEntity be = level.getBlockEntity(pos);
         if (be instanceof WirelessTerminalBlockEntity wt) {
             if ((held.is(Items.NAME_TAG) || held.is(Items.PAPER)) && held.hasCustomHoverName()) {
-                wt.setFrequency(held.getHoverName().getString(), player);
-                return InteractionResult.CONSUME;
+                if (!level.isClientSide) {
+                    wt.setFrequency(held.getHoverName().getString(), player);
+                }
+                return InteractionResult.sidedSuccess(level.isClientSide);
             }
-            if (held.isEmpty()) {
-                wt.cyclePresetFrequency(player);
-                return InteractionResult.CONSUME;
+            if (player.isShiftKeyDown() && held.isEmpty()) {
+                if (!level.isClientSide) {
+                    wt.cyclePresetFrequency(player);
+                }
+                return InteractionResult.sidedSuccess(level.isClientSide);
             }
+            if (level.isClientSide) {
+                DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> () -> WirelessTerminalScreen.open(wt));
+            }
+            return InteractionResult.sidedSuccess(level.isClientSide);
         }
         return InteractionResult.PASS;
     }

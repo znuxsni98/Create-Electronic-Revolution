@@ -2,6 +2,7 @@ package com.minecart.create_electronic_revolution.init.block.custom.rack;
 
 import com.minecart.create_electronic_revolution.init.block.custom.base.AbstractRackBlock;
 import com.minecart.create_electronic_revolution.init.blockentity.rack.DiskWriterBlockEntity;
+import com.minecart.create_electronic_revolution.init.item.custom.NetworkConnectorItem;
 
 import com.minecart.create_electronic_revolution.init.item.custom.ProgramDiskItem;
 import com.minecart.create_electronic_revolution.init.item.ModItems;
@@ -20,7 +21,7 @@ import net.minecraft.world.phys.BlockHitResult;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * 磁盘写入器方块：无容器 GUI，世界中直接插盘、退盘；潜行右键可切换引导盘状态。
+ * 磁盘写入器方块：无容器 GUI，世界中直接插盘、退盘；潜行空手右键可切换引导盘状态。
  */
 public class DiskWriterBlock extends AbstractRackBlock {
 
@@ -37,14 +38,17 @@ public class DiskWriterBlock extends AbstractRackBlock {
     @Override
     public InteractionResult use(BlockState state, Level level, BlockPos pos, Player player,
                                  InteractionHand hand, BlockHitResult hit) {
+        ItemStack held = player.getItemInHand(hand);
+        if (held.getItem() instanceof NetworkConnectorItem) {
+            return InteractionResult.PASS;
+        }
         if (!(level.getBlockEntity(pos) instanceof DiskWriterBlockEntity writer)) {
             return InteractionResult.PASS;
         }
 
-        ItemStack held = player.getItemInHand(hand);
         ItemStack existing = writer.getDisk();
 
-        // 槽位为空且手持程序磁盘 -> 插入
+        // 槽位为空且手持程序磁盘/老旧硬盘 -> 插入
         if (existing.isEmpty()) {
             if (held.is(ModItems.PROGRAM_DISK.get()) || held.is(ModItems.OLD_HARD_DRIVE.get())) {
                 if (!level.isClientSide) {
@@ -60,8 +64,8 @@ public class DiskWriterBlock extends AbstractRackBlock {
             return InteractionResult.PASS;
         }
 
-        // 潜行右键 -> 切换引导盘标记（老旧硬盘只读，跳过）
-        if (player.isShiftKeyDown() && !existing.is(ModItems.OLD_HARD_DRIVE.get())) {
+        // 潜行空手右键 -> 切换引导盘标记（老旧硬盘只读，跳过）
+        if (player.isShiftKeyDown() && held.isEmpty() && !existing.is(ModItems.OLD_HARD_DRIVE.get())) {
             if (!level.isClientSide) {
                 boolean nextBootable = !ProgramDiskItem.isBootable(existing);
                 String name = ProgramDiskItem.getProgramName(existing);

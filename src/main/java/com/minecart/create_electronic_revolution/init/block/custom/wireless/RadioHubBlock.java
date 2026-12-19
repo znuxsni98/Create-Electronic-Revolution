@@ -39,7 +39,7 @@ public class RadioHubBlock extends BaseEntityBlock {
     public static final DirectionProperty FACING = HorizontalDirectionalBlock.FACING;
     public static final BooleanProperty ACTIVE = BooleanProperty.create("active");
 
-    private static final VoxelShape SHAPE = Block.box(1.0, 0.0, 1.0, 15.0, 15.0, 15.0);
+    private static final VoxelShape SHAPE = Block.box(1.0, 0.0, 1.0, 15.0, 16.0, 15.0);
 
     public RadioHubBlock(Properties properties) {
         super(properties);
@@ -74,14 +74,13 @@ public class RadioHubBlock extends BaseEntityBlock {
     @Override
     public InteractionResult use(BlockState state, Level level, BlockPos pos, Player player,
                                  InteractionHand hand, BlockHitResult hit) {
-        if (level.isClientSide) {
-            return InteractionResult.SUCCESS;
+        if (!player.getItemInHand(hand).isEmpty()) {
+            return InteractionResult.PASS;
         }
-        if (level.getBlockEntity(pos) instanceof RadioHubBlockEntity hub) {
+        if (!level.isClientSide && level.getBlockEntity(pos) instanceof RadioHubBlockEntity hub) {
             hub.reportStatusToPlayer(player);
-            return InteractionResult.CONSUME;
         }
-        return InteractionResult.PASS;
+        return InteractionResult.sidedSuccess(level.isClientSide);
     }
 
     @Nullable
