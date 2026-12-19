@@ -2,13 +2,13 @@ package com.minecart.create_electronic_revolution.gui.container.screen;
 
 import com.minecart.create_electronic_revolution.Config;
 import com.minecart.create_electronic_revolution.gui.widget.CreateDisplayLinkGuiHelper;
-import com.minecart.create_electronic_revolution.gui.widget.CreateStyleEditBox;
 import com.minecart.create_electronic_revolution.init.block.ModBlocks;
 import com.minecart.create_electronic_revolution.init.blockentity.wireless.WirelessTerminalBlockEntity;
 import com.minecart.create_electronic_revolution.network.ModMessages;
 import com.minecart.create_electronic_revolution.network.packet.UpdateWirelessTerminalPacket;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
@@ -18,13 +18,12 @@ import net.minecraft.world.item.Items;
 import java.util.List;
 
 /**
- * 无线网络终端配置界面（机械动力显示链接器风格）。
+ * 无线网络终端配置界面（1:1 直接使用机械动力原生 {@code display_link.png} 贴图，227×162）。
  */
 public class WirelessTerminalScreen extends Screen {
 
-    private static final int PANEL_W = 236;
-    private static final int PANEL_H = 152;
-    private static final int DIVIDER_Y = 78;
+    private static final int PANEL_W = CreateDisplayLinkGuiHelper.NATIVE_W;
+    private static final int PANEL_H = CreateDisplayLinkGuiHelper.NATIVE_H;
 
     private static final String[] PRESETS = {"基地.警报", "防线.开关", "产线.启停", "电力.调度", "link_1", "alpha"};
 
@@ -33,8 +32,9 @@ public class WirelessTerminalScreen extends Screen {
     private int leftPos;
     private int topPos;
 
-    private CreateStyleEditBox freqBox;
-    private int presetBarX, presetBarY, presetBarW, presetBarH;
+    private EditBox freqBox;
+    private int barX, barW, barH;
+    private int freqBarY, presetBarY, rangeBarY, outBarY;
     private int topIconX, topIconY;
     private int botIconX, botIconY;
 
@@ -60,27 +60,26 @@ public class WirelessTerminalScreen extends Screen {
         this.leftPos = (this.width - PANEL_W) / 2;
         this.topPos = (this.height - PANEL_H) / 2;
 
-        int innerL = leftPos + CreateDisplayLinkGuiHelper.TRIM_W + 8;
-        int innerR = leftPos + PANEL_W - CreateDisplayLinkGuiHelper.TRIM_W - 8;
-        int barL = innerL + 29;
-        int barW = innerR - barL;
+        this.topIconX = leftPos + CreateDisplayLinkGuiHelper.SLOT_ICON_X;
+        this.topIconY = topPos + CreateDisplayLinkGuiHelper.SLOT_ROW1_Y;
+        this.botIconX = leftPos + CreateDisplayLinkGuiHelper.SLOT_ICON_X;
+        this.botIconY = topPos + CreateDisplayLinkGuiHelper.SLOT_BOT_Y;
 
-        this.topIconX = innerL;
-        this.topIconY = topPos + 31;
+        this.barX = leftPos + CreateDisplayLinkGuiHelper.SLOT_BAR_X;
+        this.barW = CreateDisplayLinkGuiHelper.SLOT_BAR_W;
+        this.barH = CreateDisplayLinkGuiHelper.SLOT_BAR_H;
+        this.freqBarY = topPos + CreateDisplayLinkGuiHelper.SLOT_ROW1_Y;
+        this.presetBarY = topPos + CreateDisplayLinkGuiHelper.SLOT_ROW2_Y;
+        this.rangeBarY = topPos + CreateDisplayLinkGuiHelper.SLOT_ROW3_Y;
+        this.outBarY = topPos + CreateDisplayLinkGuiHelper.SLOT_BOT_Y;
 
-        this.freqBox = new CreateStyleEditBox(this.font, barL, topPos + 31, barW, 18, Component.literal("监听频段"))
-                .withPlaceholder("输入监听频段名称");
+        this.freqBox = new EditBox(this.font, barX + 5, freqBarY + 5, barW - 10, 10, Component.literal("监听频段"));
+        this.freqBox.setBordered(false);
+        this.freqBox.setTextColor(0xFFF2F2F2);
+        this.freqBox.setTextColorUneditable(0xFFC2C2C2);
         this.freqBox.setMaxLength(32);
         this.freqBox.setValue(terminal.getFrequency());
         this.addRenderableWidget(this.freqBox);
-
-        this.presetBarX = barL;
-        this.presetBarY = topPos + 53;
-        this.presetBarW = barW;
-        this.presetBarH = 18;
-
-        this.botIconX = innerL;
-        this.botIconY = topPos + DIVIDER_Y + 14;
     }
 
     private void saveAndClose() {
@@ -109,7 +108,7 @@ public class WirelessTerminalScreen extends Screen {
 
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double delta) {
-        if (isIn(mouseX, mouseY, presetBarX, presetBarY, presetBarW, presetBarH)) {
+        if (isIn(mouseX, mouseY, barX, presetBarY, barW, barH)) {
             presetIdx = Math.floorMod(presetIdx + (delta > 0 ? -1 : 1), PRESETS.length);
             freqBox.setValue(PRESETS[presetIdx]);
             return true;
@@ -120,12 +119,18 @@ public class WirelessTerminalScreen extends Screen {
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
         if (button == 0) {
-            if (CreateDisplayLinkGuiHelper.isMouseOverConfirm(leftPos, topPos, PANEL_W, PANEL_H, mouseX, mouseY)) {
+            if (CreateDisplayLinkGuiHelper.isMouseOverNativeConfirm(leftPos, topPos, mouseX, mouseY)) {
                 saveAndClose();
                 return true;
             }
-            if (isIn(mouseX, mouseY, presetBarX, presetBarY, presetBarW, presetBarH)) {
+            if (isIn(mouseX, mouseY, barX, presetBarY, barW, barH)) {
                 presetIdx = (presetIdx + 1) % PRESETS.length;
+                freqBox.setValue(PRESETS[presetIdx]);
+                return true;
+            }
+        } else if (button == 1) {
+            if (isIn(mouseX, mouseY, barX, presetBarY, barW, barH)) {
+                presetIdx = Math.floorMod(presetIdx - 1, PRESETS.length);
                 freqBox.setValue(PRESETS[presetIdx]);
                 return true;
             }
@@ -151,27 +156,29 @@ public class WirelessTerminalScreen extends Screen {
         this.renderBackground(gui);
 
         ItemStack preview = new ItemStack(ModBlocks.WIRELESS_TERMINAL.get());
-        CreateDisplayLinkGuiHelper.drawDisplayLinkFrame(
-                gui, this.font, leftPos, topPos, PANEL_W, PANEL_H,
-                "无线网络终端", DIVIDER_Y, 38, DIVIDER_Y + 21,
-                mouseX, mouseY, preview);
+        CreateDisplayLinkGuiHelper.drawNativeDisplayLink(
+                gui, this.font, leftPos, topPos,
+                "无线网络终端", mouseX, mouseY, preview);
 
         BlockPos bound = terminal.getBoundTerminal();
-        CreateDisplayLinkGuiHelper.drawIconSlot(gui, topIconX, topIconY,
+        CreateDisplayLinkGuiHelper.drawNativeSlotItem(gui, topIconX, topIconY,
                 bound != null ? new ItemStack(ModBlocks.CONTROL_TERMINAL.get()) : ItemStack.EMPTY);
-        CreateDisplayLinkGuiHelper.drawIconSlot(gui, botIconX, botIconY, new ItemStack(Items.REDSTONE));
+        CreateDisplayLinkGuiHelper.drawNativeSlotItem(gui, botIconX, botIconY, new ItemStack(Items.REDSTONE));
 
-        boolean hovPreset = isIn(mouseX, mouseY, presetBarX, presetBarY, presetBarW, presetBarH);
-        CreateDisplayLinkGuiHelper.drawScrollBar(gui, this.font, presetBarX, presetBarY, presetBarW, presetBarH,
+        if (freqBox != null && freqBox.getValue().isEmpty() && !freqBox.isFocused()) {
+            gui.drawString(this.font, "输入监听频段名称", barX + 5, freqBarY + 5, 0xFFC2C2C2, false);
+        }
+
+        boolean hovPreset = isIn(mouseX, mouseY, barX, presetBarY, barW, barH);
+        CreateDisplayLinkGuiHelper.drawNativeSlotText(gui, this.font, barX, presetBarY, barW, barH,
                 "快捷预设: " + PRESETS[presetIdx], hovPreset, true);
 
-        // 下半区红石输出显示条
-        int outX = presetBarX;
-        int outY = topPos + DIVIDER_Y + 15;
         int range = Config.SPEC.isLoaded() ? Config.WIRELESS_TERMINAL_RANGE.get() : 64;
-        String outText = "红石输出强度: " + terminal.getRedstoneOutput() + " / 15  (半径 " + range + " 格)";
-        CreateDisplayLinkGuiHelper.drawScrollBar(gui, this.font, outX, outY, presetBarW, 18,
-                outText, false, false);
+        CreateDisplayLinkGuiHelper.drawNativeSlotText(gui, this.font, barX, rangeBarY, barW, barH,
+                "通信半径: " + range + " 格", false, false);
+
+        CreateDisplayLinkGuiHelper.drawNativeSlotText(gui, this.font, barX, outBarY, barW, barH,
+                "红石输出强度: " + terminal.getRedstoneOutput() + " / 15", false, false);
 
         String footerStatus;
         int footerCol;
@@ -179,14 +186,14 @@ public class WirelessTerminalScreen extends Screen {
             footerStatus = "未绑定主机 (用网络连接器右键绑定)";
             footerCol = 0xFF9E2B25;
         } else if (terminal.isSignalOnline()) {
-            footerStatus = String.format("● 在线 (%d跳) | 主机(%d,%d,%d)",
+            footerStatus = String.format("● 在线(%d跳) 主机(%d,%d,%d)",
                     Math.max(0, terminal.getLinkHops()), bound.getX(), bound.getY(), bound.getZ());
             footerCol = 0xFF206B38;
         } else {
             footerStatus = "○ 离线 / 超出有效信号范围";
             footerCol = 0xFF9E4B1A;
         }
-        gui.drawString(this.font, footerStatus, leftPos + 8, topPos + PANEL_H - 16, footerCol, false);
+        gui.drawString(this.font, footerStatus, leftPos + 8, topPos + 143, footerCol, false);
 
         super.render(gui, mouseX, mouseY, partialTick);
 
@@ -194,7 +201,7 @@ public class WirelessTerminalScreen extends Screen {
             gui.renderComponentTooltip(this.font,
                     CreateDisplayLinkGuiHelper.buildScrollTooltip("快捷频段预设", PRESETS, presetIdx),
                     mouseX, mouseY);
-        } else if (CreateDisplayLinkGuiHelper.isMouseOverConfirm(leftPos, topPos, PANEL_W, PANEL_H, mouseX, mouseY)) {
+        } else if (CreateDisplayLinkGuiHelper.isMouseOverNativeConfirm(leftPos, topPos, mouseX, mouseY)) {
             gui.renderComponentTooltip(this.font, List.of(Component.literal("§a确认并保存频段")), mouseX, mouseY);
         }
     }

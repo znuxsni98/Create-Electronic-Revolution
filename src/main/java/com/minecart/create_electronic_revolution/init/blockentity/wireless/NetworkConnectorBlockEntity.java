@@ -471,15 +471,21 @@ public class NetworkConnectorBlockEntity extends BlockEntity
             case MODE_READ_STOCK_TYPES -> readCreateStockTypes(targetBe);
             case MODE_READ_TRAIN_STATE -> readCreateTrainState(targetBe);
             default -> {
-                // MODE_AUTO_READ：按 物品 -> 流体 -> 能量 -> 机械动力应力占比 -> 比较器/红石 顺序自动识别
+                // MODE_AUTO_READ：按 物品 -> 流体 -> 能量 -> 转速表RPM -> 机械动力应力占比 -> 其他动力RPM -> 比较器/红石 顺序自动识别
                 Optional<Double> items = readItemsFillPercent(targetBe, querySide);
                 if (items.isPresent()) yield items.get();
                 Optional<Double> fluid = readFluidFillPercent(targetBe, querySide);
                 if (fluid.isPresent()) yield fluid.get();
                 Optional<Double> energy = readEnergyFillPercent(targetBe, querySide);
                 if (energy.isPresent()) yield energy.get();
+                if (targetBe instanceof SpeedGaugeBlockEntity) {
+                    Optional<Double> spd = readKineticSpeedRpm(targetBe);
+                    if (spd.isPresent()) yield spd.get();
+                }
                 Optional<Double> stress = readKineticStressPercent(targetBe);
                 if (stress.isPresent()) yield stress.get();
+                Optional<Double> speed = readKineticSpeedRpm(targetBe);
+                if (speed.isPresent()) yield speed.get();
                 yield readRedstoneOrComparator(level, targetPos, targetState, querySide);
             }
         };

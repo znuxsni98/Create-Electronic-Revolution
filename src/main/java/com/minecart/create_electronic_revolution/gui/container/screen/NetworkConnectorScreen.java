@@ -1,7 +1,6 @@
 package com.minecart.create_electronic_revolution.gui.container.screen;
 
 import com.minecart.create_electronic_revolution.gui.widget.CreateDisplayLinkGuiHelper;
-import com.minecart.create_electronic_revolution.gui.widget.CreateStyleEditBox;
 import com.minecart.create_electronic_revolution.init.block.ModBlocks;
 import com.minecart.create_electronic_revolution.init.blockentity.wireless.NetworkConnectorBlockEntity;
 import com.minecart.create_electronic_revolution.init.item.ModItems;
@@ -9,6 +8,7 @@ import com.minecart.create_electronic_revolution.network.ModMessages;
 import com.minecart.create_electronic_revolution.network.packet.UpdateNetworkConnectorPacket;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
@@ -18,22 +18,18 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * 网络连接器配置界面（完整还原机械动力 Display Link 的上下文二级信息选择机制）：
+ * 网络连接器配置界面（1:1 直接使用机械动力原生 {@code display_link.png} 贴图，227×162）：
  * <ul>
- *   <li>使用机械动力原生 {@code display_link.png} 贴图框架（227px 宽）；</li>
- *   <li>第一条滚轮栏（信息来源）：根据当前附着的真实方块动态过滤，仅列出该方块实际支持的来源/控制类别
- *       （如应力表仅显示「网络应力」与「基础红石」，草方块等无专用能力方块显示「非专用机械来源 / 红石」）；</li>
- *   <li>第二条滚轮栏（显示信息/具体指标）：随第一条选中的来源动态联动，仅显示该来源下的子指标
- *       （例如选中「网络应力」时仅在「应力占比 (%) / 应力过载 (0/1) / 当前转速 (RPM)」间滚动选择）；</li>
- *   <li>第三条滚轮栏：在显示面板写入模式下为「目标行号（第 1~16 行）」，其余模式下为「数据刷新周期」；</li>
- *   <li>下半区：目标控制终端图标槽 + 机械动力羊皮纸频段与备注输入框。</li>
+ *   <li>第一条原生凹槽（y=25）：信息来源（根据附着方块动态过滤）；</li>
+ *   <li>第二条原生凹槽（y=46）：显示信息 / 具体指标（随信息来源联动）；</li>
+ *   <li>第三条原生凹槽（y=67）：显示模式写入行号 / 数据刷新周期；</li>
+ *   <li>下半区原生凹槽（y=104）：无线频段输入槽（无边框透明输入框直接贴合原版凹槽）。</li>
  * </ul>
  */
 public class NetworkConnectorScreen extends Screen {
 
-    private static final int PANEL_W = CreateDisplayLinkGuiHelper.NATIVE_W; // 227px 原生宽度
-    private static final int PANEL_H = 194;
-    private static final int DIVIDER_Y = 104;
+    private static final int PANEL_W = CreateDisplayLinkGuiHelper.NATIVE_W; // 227
+    private static final int PANEL_H = CreateDisplayLinkGuiHelper.NATIVE_H; // 162
 
     private record MetricOption(int modeId, String label) {}
 
@@ -59,14 +55,12 @@ public class NetworkConnectorScreen extends Screen {
     private int leftPos;
     private int topPos;
 
-    private CreateStyleEditBox freqBox;
-    private CreateStyleEditBox labelBox;
+    private EditBox freqBox;
 
-    private int sourceBarX, sourceBarY, sourceBarW, sourceBarH;
-    private int metricBarX, metricBarY, metricBarW, metricBarH;
-    private int thirdBarX, thirdBarY, thirdBarW, thirdBarH;
     private int srcIconX, srcIconY;
     private int dstIconX, dstIconY;
+    private int barX, barW, barH;
+    private int sourceBarY, metricBarY, thirdBarY, freqBarY;
 
     public NetworkConnectorScreen(NetworkConnectorBlockEntity connector) {
         super(Component.translatable("block.create_electronic_revolution.network_connector"));
@@ -81,9 +75,6 @@ public class NetworkConnectorScreen extends Screen {
         Minecraft.getInstance().setScreen(new NetworkConnectorScreen(connector));
     }
 
-    /**
-     * 按机械动力 Display Link 逻辑，仅收集当前附着方块真正支持的信息来源与子指标。
-     */
     private static List<SourceGroup> buildCompatibleGroups(NetworkConnectorBlockEntity be) {
         List<SourceGroup> groups = new ArrayList<>();
 
@@ -172,7 +163,6 @@ public class NetworkConnectorScreen extends Screen {
             ), true));
         }
 
-        // 通用红石/生物扫描组始终作为兜底项（若方块无任何专用能力，则标注为非专用来源）
         boolean hasDedicated = !groups.isEmpty();
         List<MetricOption> generic = new ArrayList<>();
         generic.add(new MetricOption(NetworkConnectorBlockEntity.MODE_READ_REDSTONE, "读取红石 / 比较器强度"));
@@ -221,46 +211,26 @@ public class NetworkConnectorScreen extends Screen {
         this.leftPos = (this.width - PANEL_W) / 2;
         this.topPos = (this.height - PANEL_H) / 2;
 
-        int innerL = leftPos + CreateDisplayLinkGuiHelper.TRIM_W + 7;
-        int innerR = leftPos + PANEL_W - CreateDisplayLinkGuiHelper.TRIM_W - 7;
+        this.srcIconX = leftPos + CreateDisplayLinkGuiHelper.SLOT_ICON_X;
+        this.srcIconY = topPos + CreateDisplayLinkGuiHelper.SLOT_ROW1_Y;
+        this.dstIconX = leftPos + CreateDisplayLinkGuiHelper.SLOT_ICON_X;
+        this.dstIconY = topPos + CreateDisplayLinkGuiHelper.SLOT_BOT_Y;
 
-        // 上半区：附着方块图标 + 信息来源条 + 具体指标条 + 刷新/行号条
-        this.srcIconX = innerL;
-        this.srcIconY = topPos + 27;
+        this.barX = leftPos + CreateDisplayLinkGuiHelper.SLOT_BAR_X;
+        this.barW = CreateDisplayLinkGuiHelper.SLOT_BAR_W;
+        this.barH = CreateDisplayLinkGuiHelper.SLOT_BAR_H;
+        this.sourceBarY = topPos + CreateDisplayLinkGuiHelper.SLOT_ROW1_Y;
+        this.metricBarY = topPos + CreateDisplayLinkGuiHelper.SLOT_ROW2_Y;
+        this.thirdBarY = topPos + CreateDisplayLinkGuiHelper.SLOT_ROW3_Y;
+        this.freqBarY = topPos + CreateDisplayLinkGuiHelper.SLOT_BOT_Y;
 
-        int barL = innerL + 27;
-        int barW = innerR - barL;
-
-        this.sourceBarX = barL;
-        this.sourceBarY = topPos + 27;
-        this.sourceBarW = barW;
-        this.sourceBarH = 19;
-
-        this.metricBarX = barL;
-        this.metricBarY = topPos + 51;
-        this.metricBarW = barW;
-        this.metricBarH = 19;
-
-        this.thirdBarX = barL;
-        this.thirdBarY = topPos + 75;
-        this.thirdBarW = barW;
-        this.thirdBarH = 18;
-
-        // 下半区：目标控制终端图标 + 频段输入框 + 备注输入框
-        this.dstIconX = innerL;
-        this.dstIconY = topPos + DIVIDER_Y + 13;
-
-        this.freqBox = new CreateStyleEditBox(this.font, barL, topPos + DIVIDER_Y + 11, barW, 18, Component.literal("无线频段"))
-                .withPlaceholder("无线频段 (如 link_1 / stress)");
+        this.freqBox = new EditBox(this.font, barX + 5, freqBarY + 5, barW - 10, 10, Component.literal("无线频段"));
+        this.freqBox.setBordered(false);
+        this.freqBox.setTextColor(0xFFF2F2F2);
+        this.freqBox.setTextColorUneditable(0xFFC2C2C2);
         this.freqBox.setMaxLength(32);
         this.freqBox.setValue(connector.getFrequency());
         this.addRenderableWidget(this.freqBox);
-
-        this.labelBox = new CreateStyleEditBox(this.font, barL, topPos + DIVIDER_Y + 34, barW, 18, Component.literal("备注 / 前缀"))
-                .withPlaceholder("设备别名或显示前缀 (可选)");
-        this.labelBox.setMaxLength(32);
-        this.labelBox.setValue(connector.getCustomLabel());
-        this.addRenderableWidget(this.labelBox);
     }
 
     private void saveAndClose() {
@@ -268,12 +238,11 @@ public class NetworkConnectorScreen extends Screen {
         if (freq.isEmpty()) {
             freq = "link_1";
         }
-        String customLabel = labelBox.getValue().trim();
         ModMessages.sendToServer(new UpdateNetworkConnectorPacket(
                 connector.getBlockPos(),
                 currentMetric().modeId(),
                 freq,
-                customLabel,
+                connector.getCustomLabel(),
                 targetLine,
                 REFRESH_VALUES[refreshIdx]));
         this.onClose();
@@ -288,7 +257,6 @@ public class NetworkConnectorScreen extends Screen {
     public void tick() {
         super.tick();
         if (freqBox != null) freqBox.tick();
-        if (labelBox != null) labelBox.tick();
     }
 
     private boolean isIn(double mx, double my, int x, int y, int w, int h) {
@@ -318,15 +286,15 @@ public class NetworkConnectorScreen extends Screen {
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double delta) {
         int step = delta > 0 ? -1 : 1;
-        if (isIn(mouseX, mouseY, sourceBarX, sourceBarY, sourceBarW, sourceBarH)) {
+        if (isIn(mouseX, mouseY, barX, sourceBarY, barW, barH)) {
             stepGroup(step);
             return true;
         }
-        if (isIn(mouseX, mouseY, metricBarX, metricBarY, metricBarW, metricBarH)) {
+        if (isIn(mouseX, mouseY, barX, metricBarY, barW, barH)) {
             stepMetric(step);
             return true;
         }
-        if (isIn(mouseX, mouseY, thirdBarX, thirdBarY, thirdBarW, thirdBarH)) {
+        if (isIn(mouseX, mouseY, barX, thirdBarY, barW, barH)) {
             stepThird(step);
             return true;
         }
@@ -336,32 +304,32 @@ public class NetworkConnectorScreen extends Screen {
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
         if (button == 0) {
-            if (CreateDisplayLinkGuiHelper.isMouseOverConfirm(leftPos, topPos, PANEL_W, PANEL_H, mouseX, mouseY)) {
+            if (CreateDisplayLinkGuiHelper.isMouseOverNativeConfirm(leftPos, topPos, mouseX, mouseY)) {
                 saveAndClose();
                 return true;
             }
-            if (isIn(mouseX, mouseY, sourceBarX, sourceBarY, sourceBarW, sourceBarH)) {
+            if (isIn(mouseX, mouseY, barX, sourceBarY, barW, barH)) {
                 stepGroup(1);
                 return true;
             }
-            if (isIn(mouseX, mouseY, metricBarX, metricBarY, metricBarW, metricBarH)) {
+            if (isIn(mouseX, mouseY, barX, metricBarY, barW, barH)) {
                 stepMetric(1);
                 return true;
             }
-            if (isIn(mouseX, mouseY, thirdBarX, thirdBarY, thirdBarW, thirdBarH)) {
+            if (isIn(mouseX, mouseY, barX, thirdBarY, barW, barH)) {
                 stepThird(1);
                 return true;
             }
         } else if (button == 1) {
-            if (isIn(mouseX, mouseY, sourceBarX, sourceBarY, sourceBarW, sourceBarH)) {
+            if (isIn(mouseX, mouseY, barX, sourceBarY, barW, barH)) {
                 stepGroup(-1);
                 return true;
             }
-            if (isIn(mouseX, mouseY, metricBarX, metricBarY, metricBarW, metricBarH)) {
+            if (isIn(mouseX, mouseY, barX, metricBarY, barW, barH)) {
                 stepMetric(-1);
                 return true;
             }
-            if (isIn(mouseX, mouseY, thirdBarX, thirdBarY, thirdBarW, thirdBarH)) {
+            if (isIn(mouseX, mouseY, barX, thirdBarY, barW, barH)) {
                 stepThird(-1);
                 return true;
             }
@@ -387,38 +355,42 @@ public class NetworkConnectorScreen extends Screen {
         this.renderBackground(gui);
 
         ItemStack preview = new ItemStack(ModItems.NETWORK_CONNECTOR.get());
-        CreateDisplayLinkGuiHelper.drawDisplayLinkFrame(
-                gui, this.font, leftPos, topPos, PANEL_W, PANEL_H,
-                "网络连接器", DIVIDER_Y, 34, DIVIDER_Y + 20,
-                mouseX, mouseY, preview);
+        CreateDisplayLinkGuiHelper.drawNativeDisplayLink(
+                gui, this.font, leftPos, topPos,
+                "网络连接器", mouseX, mouseY, preview);
 
-        // 1. 源设备图标槽 & 目标主机图标槽
+        // 1. 原生图标凹槽内渲染方块
         ItemStack attachedStack = connector.getAttachedBlockStack();
-        CreateDisplayLinkGuiHelper.drawIconSlot(gui, srcIconX, srcIconY, attachedStack);
+        CreateDisplayLinkGuiHelper.drawNativeSlotItem(gui, srcIconX, srcIconY, attachedStack);
 
         BlockPos bound = connector.getBoundTerminal();
         ItemStack terminalStack = bound != null ? new ItemStack(ModBlocks.CONTROL_TERMINAL.get()) : ItemStack.EMPTY;
-        CreateDisplayLinkGuiHelper.drawIconSlot(gui, dstIconX, dstIconY, terminalStack);
+        CreateDisplayLinkGuiHelper.drawNativeSlotItem(gui, dstIconX, dstIconY, terminalStack);
 
-        // 2. 二级联动信息选择条（完全对照机械动力 Display Link）
+        // 2. 原生凹槽内绘制二级联动选项文字
         SourceGroup group = currentGroup();
         MetricOption metric = currentMetric();
         boolean isDisplayMode = metric.modeId() == NetworkConnectorBlockEntity.MODE_ACTUATE_DISPLAY;
 
-        boolean hovSrc = isIn(mouseX, mouseY, sourceBarX, sourceBarY, sourceBarW, sourceBarH);
-        CreateDisplayLinkGuiHelper.drawScrollBar(gui, this.font, sourceBarX, sourceBarY, sourceBarW, sourceBarH,
+        boolean hovSrc = isIn(mouseX, mouseY, barX, sourceBarY, barW, barH);
+        CreateDisplayLinkGuiHelper.drawNativeSlotText(gui, this.font, barX, sourceBarY, barW, barH,
                 group.title(), hovSrc, compatibleGroups.size() > 1 || group.dedicated());
 
-        boolean hovMetric = isIn(mouseX, mouseY, metricBarX, metricBarY, metricBarW, metricBarH);
-        CreateDisplayLinkGuiHelper.drawScrollBar(gui, this.font, metricBarX, metricBarY, metricBarW, metricBarH,
+        boolean hovMetric = isIn(mouseX, mouseY, barX, metricBarY, barW, barH);
+        CreateDisplayLinkGuiHelper.drawNativeSlotText(gui, this.font, barX, metricBarY, barW, barH,
                 metric.label(), hovMetric, group.metrics().size() > 1);
 
-        boolean hovThird = isIn(mouseX, mouseY, thirdBarX, thirdBarY, thirdBarW, thirdBarH);
+        boolean hovThird = isIn(mouseX, mouseY, barX, thirdBarY, barW, barH);
         String thirdText = isDisplayMode ? ("写入行号: " + LINE_LABELS[targetLine]) : REFRESH_LABELS[refreshIdx];
-        CreateDisplayLinkGuiHelper.drawScrollBar(gui, this.font, thirdBarX, thirdBarY, thirdBarW, thirdBarH,
+        CreateDisplayLinkGuiHelper.drawNativeSlotText(gui, this.font, barX, thirdBarY, barW, barH,
                 thirdText, hovThird, true);
 
-        // 3. 底部状态文字
+        // 空输入框提示
+        if (freqBox != null && freqBox.getValue().isEmpty() && !freqBox.isFocused()) {
+            gui.drawString(this.font, "无线频段 (如 link_1)", barX + 5, freqBarY + 5, 0xFFC2C2C2, false);
+        }
+
+        // 3. 底部浅灰确认栏状态文字
         String footerStatus;
         int footerCol;
         if (connector.isPausedByRedstone()) {
@@ -436,11 +408,12 @@ public class NetworkConnectorScreen extends Screen {
             footerStatus = "○ 离线或超出信号范围";
             footerCol = 0xFF9E4B1A;
         }
-        gui.drawString(this.font, footerStatus, leftPos + 8, topPos + PANEL_H - 16, footerCol, false);
+        gui.drawString(this.font, footerStatus, leftPos + 8, topPos + 143, footerCol, false);
 
         super.render(gui, mouseX, mouseY, partialTick);
 
         // 4. 机械动力原生风格悬停列表 Tooltip
+        boolean hovFreq = isIn(mouseX, mouseY, barX, freqBarY, barW, barH);
         if (hovSrc) {
             String[] opts = compatibleGroups.stream().map(SourceGroup::title).toArray(String[]::new);
             gui.renderComponentTooltip(this.font,
@@ -461,19 +434,24 @@ public class NetworkConnectorScreen extends Screen {
                         CreateDisplayLinkGuiHelper.buildScrollTooltip("数据刷新周期", REFRESH_LABELS, refreshIdx),
                         mouseX, mouseY);
             }
-        } else if (isIn(mouseX, mouseY, srcIconX, srcIconY, 20, 20)) {
+        } else if (hovFreq && !freqBox.isFocused()) {
+            gui.renderComponentTooltip(this.font, List.of(
+                    Component.literal("§9无线频段名称"),
+                    Component.literal("§7点击输入，按回车或点击 ✓ 保存")
+            ), mouseX, mouseY);
+        } else if (isIn(mouseX, mouseY, srcIconX, srcIconY, 18, 18)) {
             gui.renderComponentTooltip(this.font, List.of(
                     Component.literal("§7读取自:"),
                     Component.literal((group.dedicated() ? "§a" : "§c") + connector.getAttachedBlockName()),
                     Component.literal("§8连接的方块，右侧仅展示其兼容信息")
             ), mouseX, mouseY);
-        } else if (isIn(mouseX, mouseY, dstIconX, dstIconY, 20, 20)) {
+        } else if (isIn(mouseX, mouseY, dstIconX, dstIconY, 18, 18)) {
             List<Component> tip = bound == null
                     ? List.of(Component.literal("§c未绑定控制终端"), Component.literal("§8手持网络连接器右键控制终端再贴附"))
                     : List.of(Component.literal("§7绑定控制终端:"),
                     Component.literal(String.format("§a(%d, %d, %d)", bound.getX(), bound.getY(), bound.getZ())));
             gui.renderComponentTooltip(this.font, tip, mouseX, mouseY);
-        } else if (CreateDisplayLinkGuiHelper.isMouseOverConfirm(leftPos, topPos, PANEL_W, PANEL_H, mouseX, mouseY)) {
+        } else if (CreateDisplayLinkGuiHelper.isMouseOverNativeConfirm(leftPos, topPos, mouseX, mouseY)) {
             gui.renderComponentTooltip(this.font, List.of(Component.literal("§a确认并保存配置")), mouseX, mouseY);
         }
     }
