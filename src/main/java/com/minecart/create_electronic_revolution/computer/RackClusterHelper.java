@@ -107,7 +107,7 @@ public final class RackClusterHelper {
         List<BlockPos> diskWriterPositions = new ArrayList<>();
 
         RackClusterSnapshot snap = new RackClusterSnapshot();
-        BlockPos primaryTerminal = startPos;
+        BlockPos primaryTerminal = null;
         int installedDrives = 0;
 
         visited.add(startPos);
@@ -126,7 +126,7 @@ public final class RackClusterHelper {
 
             BlockEntity be = level.getBlockEntity(current);
             if (be instanceof ControlTerminalBlockEntity) {
-                if (current.compareTo(primaryTerminal) < 0) {
+                if (primaryTerminal == null || current.compareTo(primaryTerminal) < 0) {
                     primaryTerminal = current;
                 }
             } else if (be instanceof PowerSupplyBlockEntity powerSupply) {

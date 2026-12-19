@@ -14,63 +14,35 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.ItemStack;
 
+import java.util.ArrayList;
 import java.util.List;
 
 /**
- * 网络连接器配置界面（还原机械动力 Display Link 显示链接器布局）：
+ * 网络连接器配置界面（完整还原机械动力 Display Link 的上下文二级信息选择机制）：
  * <ul>
- *   <li>顶部金黄标题栏 + 左右木纹边与左侧银灰信号流导管；</li>
- *   <li>上半区：附着方块图标槽 + 模式滚轮条（悬停展示机械动力风格列表，支持滚轮/点击切换）+ 刷新间隔/目标行号滚轮条；</li>
- *   <li>下半区：控制终端图标槽 + 机械动力羊皮纸频段输入框 + 备注/显示前缀输入框；</li>
- *   <li>底部浅灰状态栏 + 「✓」确认按钮 + 右下角 3D 网络连接器预览。</li>
+ *   <li>使用机械动力原生 {@code display_link.png} 贴图框架（227px 宽）；</li>
+ *   <li>第一条滚轮栏（信息来源）：根据当前附着的真实方块动态过滤，仅列出该方块实际支持的来源/控制类别
+ *       （如应力表仅显示「网络应力」与「基础红石」，草方块等无专用能力方块显示「非专用机械来源 / 红石」）；</li>
+ *   <li>第二条滚轮栏（显示信息/具体指标）：随第一条选中的来源动态联动，仅显示该来源下的子指标
+ *       （例如选中「网络应力」时仅在「应力占比 (%) / 应力过载 (0/1) / 当前转速 (RPM)」间滚动选择）；</li>
+ *   <li>第三条滚轮栏：在显示面板写入模式下为「目标行号（第 1~16 行）」，其余模式下为「数据刷新周期」；</li>
+ *   <li>下半区：目标控制终端图标槽 + 机械动力羊皮纸频段与备注输入框。</li>
  * </ul>
  */
 public class NetworkConnectorScreen extends Screen {
 
-    private static final int PANEL_W = 248;
-    private static final int PANEL_H = 198;
-    private static final int DIVIDER_Y = 108;
+    private static final int PANEL_W = CreateDisplayLinkGuiHelper.NATIVE_W; // 227px 原生宽度
+    private static final int PANEL_H = 194;
+    private static final int DIVIDER_Y = 104;
 
-    private static final String[] ALL_MODE_NAMES = {
-            "采集: 自动识别",
-            "采集: 物品占比 %",
-            "采集: 物品总数",
-            "采集: 流体占比 %",
-            "采集: 流体量 (mB)",
-            "采集: 锅炉等级",
-            "采集: 电量占比 %",
-            "采集: 红石/比较器",
-            "采集: 应力占比 %",
-            "采集: 应力过载",
-            "采集: 当前转速 (RPM)",
-            "采集: 前方敌对生物",
-            "操作: 红石输出 (0~15)",
-            "操作: 开关门/拉杆",
-            "操作: 调控转速 (RPM)",
-            "操作: 显示面板/辉光管"
-    };
-    private static final int[] ALL_MODE_IDS = {
-            NetworkConnectorBlockEntity.MODE_AUTO_READ,
-            NetworkConnectorBlockEntity.MODE_READ_ITEMS_PCT,
-            NetworkConnectorBlockEntity.MODE_READ_ITEMS_COUNT,
-            NetworkConnectorBlockEntity.MODE_READ_FLUID_PCT,
-            NetworkConnectorBlockEntity.MODE_READ_FLUID_AMOUNT,
-            NetworkConnectorBlockEntity.MODE_READ_BOILER_LEVEL,
-            NetworkConnectorBlockEntity.MODE_READ_ENERGY_PCT,
-            NetworkConnectorBlockEntity.MODE_READ_REDSTONE,
-            NetworkConnectorBlockEntity.MODE_READ_STRESS_PCT,
-            NetworkConnectorBlockEntity.MODE_READ_OVERSTRESSED,
-            NetworkConnectorBlockEntity.MODE_READ_SPEED_RPM,
-            NetworkConnectorBlockEntity.MODE_READ_HOSTILES,
-            NetworkConnectorBlockEntity.MODE_ACTUATE_REDSTONE,
-            NetworkConnectorBlockEntity.MODE_ACTUATE_TOGGLE,
-            NetworkConnectorBlockEntity.MODE_ACTUATE_SPEED_RPM,
-            NetworkConnectorBlockEntity.MODE_ACTUATE_DISPLAY
-    };
+    private record MetricOption(int modeId, String label) {}
+
+    private record SourceGroup(String title, List<MetricOption> metrics, boolean dedicated) {}
 
     private static final int[] REFRESH_VALUES = {5, 10, 20, 40, 80};
     private static final String[] REFRESH_LABELS = {
-            "刷新: 5 刻 (极快)", "刷新: 10 刻 (较快)", "刷新: 20 刻 (1秒)", "刷新: 40 刻 (2秒)", "刷新: 80 刻 (4秒)"
+            "刷新周期: 5 刻 (0.25秒)", "刷新周期: 10 刻 (0.5秒)", "刷新周期: 20 刻 (1秒)",
+            "刷新周期: 40 刻 (2秒)", "刷新周期: 80 刻 (4秒)"
     };
     private static final String[] LINE_LABELS = {
             "第 1 行", "第 2 行", "第 3 行", "第 4 行", "第 5 行", "第 6 行", "第 7 行", "第 8 行",
@@ -78,7 +50,9 @@ public class NetworkConnectorScreen extends Screen {
     };
 
     private final NetworkConnectorBlockEntity connector;
-    private int modeIdx;
+    private final List<SourceGroup> compatibleGroups;
+    private int groupIdx;
+    private int metricIdx;
     private int refreshIdx;
     private int targetLine;
 
@@ -88,37 +62,126 @@ public class NetworkConnectorScreen extends Screen {
     private CreateStyleEditBox freqBox;
     private CreateStyleEditBox labelBox;
 
-    // 控件几何区
-    private int modeBarX, modeBarY, modeBarW, modeBarH;
-    private int refreshBarX, refreshBarY, refreshBarW, refreshBarH;
-    private int lineBarX, lineBarY, lineBarW, lineBarH;
+    private int sourceBarX, sourceBarY, sourceBarW, sourceBarH;
+    private int metricBarX, metricBarY, metricBarW, metricBarH;
+    private int thirdBarX, thirdBarY, thirdBarW, thirdBarH;
     private int srcIconX, srcIconY;
     private int dstIconX, dstIconY;
 
     public NetworkConnectorScreen(NetworkConnectorBlockEntity connector) {
         super(Component.translatable("block.create_electronic_revolution.network_connector"));
         this.connector = connector;
-        this.modeIdx = findModeIndex(connector.getMode());
+        this.compatibleGroups = buildCompatibleGroups(connector);
         this.targetLine = Math.max(0, Math.min(15, connector.getTargetLine()));
         this.refreshIdx = findRefreshIndex(connector.getRefreshInterval());
+        locateInitialSelection(connector.getMode());
     }
 
     public static void open(NetworkConnectorBlockEntity connector) {
         Minecraft.getInstance().setScreen(new NetworkConnectorScreen(connector));
     }
 
-    private static int findModeIndex(int modeId) {
-        for (int i = 0; i < ALL_MODE_IDS.length; i++) {
-            if (ALL_MODE_IDS[i] == modeId) return i;
+    /**
+     * 按机械动力 Display Link 逻辑，仅收集当前附着方块真正支持的信息来源与子指标。
+     */
+    private static List<SourceGroup> buildCompatibleGroups(NetworkConnectorBlockEntity be) {
+        List<SourceGroup> groups = new ArrayList<>();
+
+        if (be.isModeRecommendedForAttached(NetworkConnectorBlockEntity.MODE_ACTUATE_DISPLAY)) {
+            groups.add(new SourceGroup("显示目标写入", List.of(
+                    new MetricOption(NetworkConnectorBlockEntity.MODE_ACTUATE_DISPLAY, "写入显示文本 / 数值")
+            ), true));
         }
-        return 0;
+
+        if (be.isModeRecommendedForAttached(NetworkConnectorBlockEntity.MODE_ACTUATE_SPEED_RPM)) {
+            groups.add(new SourceGroup("转速控制器", List.of(
+                    new MetricOption(NetworkConnectorBlockEntity.MODE_ACTUATE_SPEED_RPM, "调控目标转速 (RPM)"),
+                    new MetricOption(NetworkConnectorBlockEntity.MODE_READ_SPEED_RPM, "读取当前转速 (RPM)")
+            ), true));
+        }
+
+        if (be.isModeRecommendedForAttached(NetworkConnectorBlockEntity.MODE_READ_STRESS_PCT)) {
+            groups.add(new SourceGroup("网络应力与动力", List.of(
+                    new MetricOption(NetworkConnectorBlockEntity.MODE_READ_STRESS_PCT, "应力占比 (%)"),
+                    new MetricOption(NetworkConnectorBlockEntity.MODE_READ_OVERSTRESSED, "应力过载状态 (0/1)"),
+                    new MetricOption(NetworkConnectorBlockEntity.MODE_READ_SPEED_RPM, "当前转速 (RPM)")
+            ), true));
+        }
+
+        if (be.isModeRecommendedForAttached(NetworkConnectorBlockEntity.MODE_READ_BOILER_LEVEL)) {
+            groups.add(new SourceGroup("蒸汽锅炉状态", List.of(
+                    new MetricOption(NetworkConnectorBlockEntity.MODE_READ_BOILER_LEVEL, "锅炉等级"),
+                    new MetricOption(NetworkConnectorBlockEntity.MODE_READ_FLUID_PCT, "储液占比 (%)"),
+                    new MetricOption(NetworkConnectorBlockEntity.MODE_READ_FLUID_AMOUNT, "储液量 (mB)")
+            ), true));
+        } else if (be.isModeRecommendedForAttached(NetworkConnectorBlockEntity.MODE_READ_FLUID_PCT)) {
+            groups.add(new SourceGroup("流体储量", List.of(
+                    new MetricOption(NetworkConnectorBlockEntity.MODE_READ_FLUID_PCT, "储液占比 (%)"),
+                    new MetricOption(NetworkConnectorBlockEntity.MODE_READ_FLUID_AMOUNT, "储液量 (mB)")
+            ), true));
+        }
+
+        if (be.isModeRecommendedForAttached(NetworkConnectorBlockEntity.MODE_READ_ITEMS_PCT)) {
+            groups.add(new SourceGroup("容器库存", List.of(
+                    new MetricOption(NetworkConnectorBlockEntity.MODE_READ_ITEMS_PCT, "物品占比 (%)"),
+                    new MetricOption(NetworkConnectorBlockEntity.MODE_READ_ITEMS_COUNT, "物品总数")
+            ), true));
+        }
+
+        if (be.isModeRecommendedForAttached(NetworkConnectorBlockEntity.MODE_READ_ENERGY_PCT)) {
+            groups.add(new SourceGroup("电力存储 (FE)", List.of(
+                    new MetricOption(NetworkConnectorBlockEntity.MODE_READ_ENERGY_PCT, "电量占比 (%)")
+            ), true));
+        }
+
+        if (be.isModeRecommendedForAttached(NetworkConnectorBlockEntity.MODE_ACTUATE_TOGGLE)) {
+            groups.add(new SourceGroup("开关 / 触发器", List.of(
+                    new MetricOption(NetworkConnectorBlockEntity.MODE_ACTUATE_TOGGLE, "远程开关 / 触发"),
+                    new MetricOption(NetworkConnectorBlockEntity.MODE_ACTUATE_REDSTONE, "红石信号输出 (0~15)")
+            ), true));
+        }
+
+        // 通用红石/生物扫描组始终作为兜底项（若方块无任何专用能力，则标注为非专用来源）
+        boolean hasDedicated = !groups.isEmpty();
+        List<MetricOption> generic = new ArrayList<>();
+        generic.add(new MetricOption(NetworkConnectorBlockEntity.MODE_READ_REDSTONE, "读取红石 / 比较器强度"));
+        generic.add(new MetricOption(NetworkConnectorBlockEntity.MODE_ACTUATE_REDSTONE, "输出红石信号 (0~15)"));
+        generic.add(new MetricOption(NetworkConnectorBlockEntity.MODE_READ_HOSTILES, "探测前方敌对生物数"));
+        generic.add(new MetricOption(NetworkConnectorBlockEntity.MODE_AUTO_READ, "自动识别读取"));
+        groups.add(new SourceGroup(hasDedicated ? "通用红石与环境" : "无专用来源 (红石/环境)", generic, hasDedicated));
+
+        return groups;
+    }
+
+    private void locateInitialSelection(int currentModeId) {
+        for (int g = 0; g < compatibleGroups.size(); g++) {
+            List<MetricOption> ms = compatibleGroups.get(g).metrics();
+            for (int m = 0; m < ms.size(); m++) {
+                if (ms.get(m).modeId() == currentModeId) {
+                    this.groupIdx = g;
+                    this.metricIdx = m;
+                    return;
+                }
+            }
+        }
+        this.groupIdx = 0;
+        this.metricIdx = 0;
     }
 
     private static int findRefreshIndex(int ticks) {
         for (int i = 0; i < REFRESH_VALUES.length; i++) {
             if (REFRESH_VALUES[i] == ticks) return i;
         }
-        return 2; // 默认 20 刻
+        return 2;
+    }
+
+    private SourceGroup currentGroup() {
+        return compatibleGroups.get(Math.floorMod(groupIdx, compatibleGroups.size()));
+    }
+
+    private MetricOption currentMetric() {
+        List<MetricOption> ms = currentGroup().metrics();
+        return ms.get(Math.floorMod(metricIdx, ms.size()));
     }
 
     @Override
@@ -127,42 +190,42 @@ public class NetworkConnectorScreen extends Screen {
         this.leftPos = (this.width - PANEL_W) / 2;
         this.topPos = (this.height - PANEL_H) / 2;
 
-        int innerL = leftPos + CreateDisplayLinkGuiHelper.TRIM_W + 8;
-        int innerR = leftPos + PANEL_W - CreateDisplayLinkGuiHelper.TRIM_W - 8;
+        int innerL = leftPos + CreateDisplayLinkGuiHelper.TRIM_W + 7;
+        int innerR = leftPos + PANEL_W - CreateDisplayLinkGuiHelper.TRIM_W - 7;
 
-        // 上半区：源设备图标 + 模式条 + 刷新/行号条
+        // 上半区：附着方块图标 + 信息来源条 + 具体指标条 + 刷新/行号条
         this.srcIconX = innerL;
-        this.srcIconY = topPos + 31;
+        this.srcIconY = topPos + 27;
 
-        int barL = innerL + 29;
+        int barL = innerL + 27;
         int barW = innerR - barL;
 
-        this.modeBarX = barL;
-        this.modeBarY = topPos + 31;
-        this.modeBarW = barW;
-        this.modeBarH = 20;
+        this.sourceBarX = barL;
+        this.sourceBarY = topPos + 27;
+        this.sourceBarW = barW;
+        this.sourceBarH = 19;
 
-        this.refreshBarX = barL;
-        this.refreshBarY = topPos + 57;
-        this.refreshBarW = barW;
-        this.refreshBarH = 18;
+        this.metricBarX = barL;
+        this.metricBarY = topPos + 51;
+        this.metricBarW = barW;
+        this.metricBarH = 19;
 
-        this.lineBarX = barL;
-        this.lineBarY = topPos + 81;
-        this.lineBarW = barW;
-        this.lineBarH = 18;
+        this.thirdBarX = barL;
+        this.thirdBarY = topPos + 75;
+        this.thirdBarW = barW;
+        this.thirdBarH = 18;
 
-        // 下半区：控制终端图标 + 羊皮纸频段输入框 + 备注/显示前缀输入框
+        // 下半区：目标控制终端图标 + 频段输入框 + 备注输入框
         this.dstIconX = innerL;
-        this.dstIconY = topPos + DIVIDER_Y + 14;
+        this.dstIconY = topPos + DIVIDER_Y + 13;
 
-        this.freqBox = new CreateStyleEditBox(this.font, barL, topPos + DIVIDER_Y + 12, barW, 18, Component.literal("无线频段"))
+        this.freqBox = new CreateStyleEditBox(this.font, barL, topPos + DIVIDER_Y + 11, barW, 18, Component.literal("无线频段"))
                 .withPlaceholder("无线频段 (如 link_1 / stress)");
         this.freqBox.setMaxLength(32);
         this.freqBox.setValue(connector.getFrequency());
         this.addRenderableWidget(this.freqBox);
 
-        this.labelBox = new CreateStyleEditBox(this.font, barL, topPos + DIVIDER_Y + 35, barW, 18, Component.literal("备注 / 前缀"))
+        this.labelBox = new CreateStyleEditBox(this.font, barL, topPos + DIVIDER_Y + 34, barW, 18, Component.literal("备注 / 前缀"))
                 .withPlaceholder("设备别名或显示前缀 (可选)");
         this.labelBox.setMaxLength(32);
         this.labelBox.setValue(connector.getCustomLabel());
@@ -177,7 +240,7 @@ public class NetworkConnectorScreen extends Screen {
         String customLabel = labelBox.getValue().trim();
         ModMessages.sendToServer(new UpdateNetworkConnectorPacket(
                 connector.getBlockPos(),
-                ALL_MODE_IDS[modeIdx],
+                currentMetric().modeId(),
                 freq,
                 customLabel,
                 targetLine,
@@ -201,20 +264,39 @@ public class NetworkConnectorScreen extends Screen {
         return mx >= x && mx <= x + w && my >= y && my <= y + h;
     }
 
+    private void stepGroup(int delta) {
+        if (compatibleGroups.size() <= 1) return;
+        groupIdx = Math.floorMod(groupIdx + delta, compatibleGroups.size());
+        metricIdx = 0;
+    }
+
+    private void stepMetric(int delta) {
+        List<MetricOption> ms = currentGroup().metrics();
+        if (ms.size() <= 1) return;
+        metricIdx = Math.floorMod(metricIdx + delta, ms.size());
+    }
+
+    private void stepThird(int delta) {
+        if (currentMetric().modeId() == NetworkConnectorBlockEntity.MODE_ACTUATE_DISPLAY) {
+            targetLine = Math.floorMod(targetLine + delta, 16);
+        } else {
+            refreshIdx = Math.floorMod(refreshIdx + delta, REFRESH_VALUES.length);
+        }
+    }
+
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double delta) {
         int step = delta > 0 ? -1 : 1;
-        if (isIn(mouseX, mouseY, modeBarX, modeBarY, modeBarW, modeBarH)) {
-            modeIdx = Math.floorMod(modeIdx + step, ALL_MODE_IDS.length);
+        if (isIn(mouseX, mouseY, sourceBarX, sourceBarY, sourceBarW, sourceBarH)) {
+            stepGroup(step);
             return true;
         }
-        if (isIn(mouseX, mouseY, refreshBarX, refreshBarY, refreshBarW, refreshBarH)) {
-            refreshIdx = Math.floorMod(refreshIdx + step, REFRESH_VALUES.length);
+        if (isIn(mouseX, mouseY, metricBarX, metricBarY, metricBarW, metricBarH)) {
+            stepMetric(step);
             return true;
         }
-        if (ALL_MODE_IDS[modeIdx] == NetworkConnectorBlockEntity.MODE_ACTUATE_DISPLAY
-                && isIn(mouseX, mouseY, lineBarX, lineBarY, lineBarW, lineBarH)) {
-            targetLine = Math.floorMod(targetLine + step, 16);
+        if (isIn(mouseX, mouseY, thirdBarX, thirdBarY, thirdBarW, thirdBarH)) {
+            stepThird(step);
             return true;
         }
         return super.mouseScrolled(mouseX, mouseY, delta);
@@ -227,31 +309,29 @@ public class NetworkConnectorScreen extends Screen {
                 saveAndClose();
                 return true;
             }
-            if (isIn(mouseX, mouseY, modeBarX, modeBarY, modeBarW, modeBarH)) {
-                modeIdx = (modeIdx + 1) % ALL_MODE_IDS.length;
+            if (isIn(mouseX, mouseY, sourceBarX, sourceBarY, sourceBarW, sourceBarH)) {
+                stepGroup(1);
                 return true;
             }
-            if (isIn(mouseX, mouseY, refreshBarX, refreshBarY, refreshBarW, refreshBarH)) {
-                refreshIdx = (refreshIdx + 1) % REFRESH_VALUES.length;
+            if (isIn(mouseX, mouseY, metricBarX, metricBarY, metricBarW, metricBarH)) {
+                stepMetric(1);
                 return true;
             }
-            if (ALL_MODE_IDS[modeIdx] == NetworkConnectorBlockEntity.MODE_ACTUATE_DISPLAY
-                    && isIn(mouseX, mouseY, lineBarX, lineBarY, lineBarW, lineBarH)) {
-                targetLine = (targetLine + 1) % 16;
+            if (isIn(mouseX, mouseY, thirdBarX, thirdBarY, thirdBarW, thirdBarH)) {
+                stepThird(1);
                 return true;
             }
         } else if (button == 1) {
-            if (isIn(mouseX, mouseY, modeBarX, modeBarY, modeBarW, modeBarH)) {
-                modeIdx = Math.floorMod(modeIdx - 1, ALL_MODE_IDS.length);
+            if (isIn(mouseX, mouseY, sourceBarX, sourceBarY, sourceBarW, sourceBarH)) {
+                stepGroup(-1);
                 return true;
             }
-            if (isIn(mouseX, mouseY, refreshBarX, refreshBarY, refreshBarW, refreshBarH)) {
-                refreshIdx = Math.floorMod(refreshIdx - 1, REFRESH_VALUES.length);
+            if (isIn(mouseX, mouseY, metricBarX, metricBarY, metricBarW, metricBarH)) {
+                stepMetric(-1);
                 return true;
             }
-            if (ALL_MODE_IDS[modeIdx] == NetworkConnectorBlockEntity.MODE_ACTUATE_DISPLAY
-                    && isIn(mouseX, mouseY, lineBarX, lineBarY, lineBarW, lineBarH)) {
-                targetLine = Math.floorMod(targetLine - 1, 16);
+            if (isIn(mouseX, mouseY, thirdBarX, thirdBarY, thirdBarW, thirdBarH)) {
+                stepThird(-1);
                 return true;
             }
         }
@@ -278,7 +358,7 @@ public class NetworkConnectorScreen extends Screen {
         ItemStack preview = new ItemStack(ModItems.NETWORK_CONNECTOR.get());
         CreateDisplayLinkGuiHelper.drawDisplayLinkFrame(
                 gui, this.font, leftPos, topPos, PANEL_W, PANEL_H,
-                "网络连接器", DIVIDER_Y, 38, DIVIDER_Y + 21,
+                "网络连接器", DIVIDER_Y, 34, DIVIDER_Y + 20,
                 mouseX, mouseY, preview);
 
         // 1. 源设备图标槽 & 目标主机图标槽
@@ -289,74 +369,76 @@ public class NetworkConnectorScreen extends Screen {
         ItemStack terminalStack = bound != null ? new ItemStack(ModBlocks.CONTROL_TERMINAL.get()) : ItemStack.EMPTY;
         CreateDisplayLinkGuiHelper.drawIconSlot(gui, dstIconX, dstIconY, terminalStack);
 
-        // 2. 三个机械动力风格滚轮选择条
-        int curModeId = ALL_MODE_IDS[modeIdx];
-        boolean rec = connector.isModeRecommendedForAttached(curModeId);
-        String modeLabel = (rec && curModeId != 0) ? ("★ " + ALL_MODE_NAMES[modeIdx]) : ALL_MODE_NAMES[modeIdx];
-        boolean hovMode = isIn(mouseX, mouseY, modeBarX, modeBarY, modeBarW, modeBarH);
-        CreateDisplayLinkGuiHelper.drawScrollBar(gui, this.font, modeBarX, modeBarY, modeBarW, modeBarH,
-                modeLabel, hovMode, true);
+        // 2. 二级联动信息选择条（完全对照机械动力 Display Link）
+        SourceGroup group = currentGroup();
+        MetricOption metric = currentMetric();
+        boolean isDisplayMode = metric.modeId() == NetworkConnectorBlockEntity.MODE_ACTUATE_DISPLAY;
 
-        boolean hovRefresh = isIn(mouseX, mouseY, refreshBarX, refreshBarY, refreshBarW, refreshBarH);
-        CreateDisplayLinkGuiHelper.drawScrollBar(gui, this.font, refreshBarX, refreshBarY, refreshBarW, refreshBarH,
-                REFRESH_LABELS[refreshIdx], hovRefresh, true);
+        boolean hovSrc = isIn(mouseX, mouseY, sourceBarX, sourceBarY, sourceBarW, sourceBarH);
+        CreateDisplayLinkGuiHelper.drawScrollBar(gui, this.font, sourceBarX, sourceBarY, sourceBarW, sourceBarH,
+                group.title(), hovSrc, compatibleGroups.size() > 1 || group.dedicated());
 
-        boolean isDisplayMode = curModeId == NetworkConnectorBlockEntity.MODE_ACTUATE_DISPLAY;
-        boolean hovLine = isDisplayMode && isIn(mouseX, mouseY, lineBarX, lineBarY, lineBarW, lineBarH);
-        String lineText = isDisplayMode ? ("写入目标行: " + LINE_LABELS[targetLine]) : "目标行号 (仅显示面板模式有效)";
-        CreateDisplayLinkGuiHelper.drawScrollBar(gui, this.font, lineBarX, lineBarY, lineBarW, lineBarH,
-                lineText, hovLine, isDisplayMode);
+        boolean hovMetric = isIn(mouseX, mouseY, metricBarX, metricBarY, metricBarW, metricBarH);
+        CreateDisplayLinkGuiHelper.drawScrollBar(gui, this.font, metricBarX, metricBarY, metricBarW, metricBarH,
+                metric.label(), hovMetric, group.metrics().size() > 1);
 
-        // 3. 底部浅灰状态栏文字（在线状态 / 实时数值）
+        boolean hovThird = isIn(mouseX, mouseY, thirdBarX, thirdBarY, thirdBarW, thirdBarH);
+        String thirdText = isDisplayMode ? ("写入行号: " + LINE_LABELS[targetLine]) : REFRESH_LABELS[refreshIdx];
+        CreateDisplayLinkGuiHelper.drawScrollBar(gui, this.font, thirdBarX, thirdBarY, thirdBarW, thirdBarH,
+                thirdText, hovThird, true);
+
+        // 3. 底部状态文字
         String footerStatus;
         int footerCol;
         if (connector.isPausedByRedstone()) {
-            footerStatus = "⏸ 红石充能中：已暂停刷新";
+            footerStatus = "⏸ 红石充能暂停中";
             footerCol = 0xFF8B4513;
         } else if (bound == null) {
-            footerStatus = "未绑定控制终端 (手持连接器右键终端)";
+            footerStatus = "未绑定终端 (右键控制终端)";
             footerCol = 0xFF9E2B25;
         } else if (connector.isSignalOnline()) {
-            footerStatus = String.format("● 在线 (%d跳) | 实时值: %s",
+            footerStatus = String.format("● 在线(%d跳) 值:%s",
                     Math.max(0, connector.getLastHops()),
                     ControlTerminalScreen.formatValue(connector.getLiveValue()));
             footerCol = 0xFF206B38;
         } else {
-            footerStatus = "○ 离线或超出信号覆盖范围";
+            footerStatus = "○ 离线或超出信号范围";
             footerCol = 0xFF9E4B1A;
         }
         gui.drawString(this.font, footerStatus, leftPos + 8, topPos + PANEL_H - 16, footerCol, false);
 
-        // 渲染羊皮纸输入框等子控件
         super.render(gui, mouseX, mouseY, partialTick);
 
-        // 4. 机械动力风格悬停 Tooltip
-        if (hovMode) {
-            String[] displayOpts = new String[ALL_MODE_NAMES.length];
-            for (int i = 0; i < ALL_MODE_NAMES.length; i++) {
-                boolean r = connector.isModeRecommendedForAttached(ALL_MODE_IDS[i]);
-                displayOpts[i] = (r && ALL_MODE_IDS[i] != 0) ? ("★ " + ALL_MODE_NAMES[i]) : ALL_MODE_NAMES[i];
+        // 4. 机械动力原生风格悬停列表 Tooltip
+        if (hovSrc) {
+            String[] opts = compatibleGroups.stream().map(SourceGroup::title).toArray(String[]::new);
+            gui.renderComponentTooltip(this.font,
+                    CreateDisplayLinkGuiHelper.buildScrollTooltip("读取自 / 信息来源", opts, groupIdx),
+                    mouseX, mouseY);
+        } else if (hovMetric) {
+            String[] opts = group.metrics().stream().map(MetricOption::label).toArray(String[]::new);
+            gui.renderComponentTooltip(this.font,
+                    CreateDisplayLinkGuiHelper.buildScrollTooltip("显示信息", opts, metricIdx),
+                    mouseX, mouseY);
+        } else if (hovThird) {
+            if (isDisplayMode) {
+                gui.renderComponentTooltip(this.font,
+                        CreateDisplayLinkGuiHelper.buildScrollTooltip("显示面板目标行", LINE_LABELS, targetLine),
+                        mouseX, mouseY);
+            } else {
+                gui.renderComponentTooltip(this.font,
+                        CreateDisplayLinkGuiHelper.buildScrollTooltip("数据刷新周期", REFRESH_LABELS, refreshIdx),
+                        mouseX, mouseY);
             }
-            gui.renderComponentTooltip(this.font,
-                    CreateDisplayLinkGuiHelper.buildScrollTooltip("工作模式 (★推荐)", displayOpts, modeIdx),
-                    mouseX, mouseY);
-        } else if (hovRefresh) {
-            gui.renderComponentTooltip(this.font,
-                    CreateDisplayLinkGuiHelper.buildScrollTooltip("数据刷新周期", REFRESH_LABELS, refreshIdx),
-                    mouseX, mouseY);
-        } else if (hovLine) {
-            gui.renderComponentTooltip(this.font,
-                    CreateDisplayLinkGuiHelper.buildScrollTooltip("显示面板写入行", LINE_LABELS, targetLine),
-                    mouseX, mouseY);
         } else if (isIn(mouseX, mouseY, srcIconX, srcIconY, 20, 20)) {
             gui.renderComponentTooltip(this.font, List.of(
-                    Component.literal("§7附着设备:"),
-                    Component.literal("§e" + connector.getAttachedBlockName()),
-                    Component.literal("§8滚轮调整右侧工作模式")
+                    Component.literal("§7读取自:"),
+                    Component.literal((group.dedicated() ? "§a" : "§c") + connector.getAttachedBlockName()),
+                    Component.literal("§8连接的方块，右侧仅展示其兼容信息")
             ), mouseX, mouseY);
         } else if (isIn(mouseX, mouseY, dstIconX, dstIconY, 20, 20)) {
             List<Component> tip = bound == null
-                    ? List.of(Component.literal("§c未绑定控制终端"), Component.literal("§8手持网络连接器右键终端再贴附"))
+                    ? List.of(Component.literal("§c未绑定控制终端"), Component.literal("§8手持网络连接器右键控制终端再贴附"))
                     : List.of(Component.literal("§7绑定控制终端:"),
                     Component.literal(String.format("§a(%d, %d, %d)", bound.getX(), bound.getY(), bound.getZ())));
             gui.renderComponentTooltip(this.font, tip, mouseX, mouseY);

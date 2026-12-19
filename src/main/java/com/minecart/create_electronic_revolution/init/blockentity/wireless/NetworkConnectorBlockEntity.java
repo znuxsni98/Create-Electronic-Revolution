@@ -97,6 +97,7 @@ public class NetworkConnectorBlockEntity extends BlockEntity
     private int redstoneOutput = 0;
     private boolean lastActuateBool = false;
     private int tickCounter = 0;
+    private int blinkTicks = 0;
 
     public NetworkConnectorBlockEntity(BlockPos pos, BlockState state) {
         super(ModBlockEntities.NETWORK_CONNECTOR.get(), pos, state);
@@ -244,7 +245,7 @@ public class NetworkConnectorBlockEntity extends BlockEntity
         }
         this.customLabel = nextLabel == null ? "" : nextLabel.trim();
         this.targetLine = Math.max(0, Math.min(15, nextLine));
-        this.refreshInterval = (nextRefresh == 20 || nextRefresh == 40) ? nextRefresh : 5;
+        this.refreshInterval = Math.max(5, Math.min(80, nextRefresh));
         this.lastDisplayedText = "";
         if (!isActuatorMode() && this.redstoneOutput != 0) {
             this.redstoneOutput = 0;
@@ -305,6 +306,16 @@ public class NetworkConnectorBlockEntity extends BlockEntity
     public void serverTick(Level level, BlockPos pos, BlockState state) {
         if (isRemoved() || level == null || level.isClientSide) {
             return;
+        }
+        if (blinkTicks > 0) {
+            blinkTicks--;
+            if (blinkTicks == 0) {
+                BlockState curSt = level.getBlockState(pos);
+                if (curSt.is(state.getBlock()) && curSt.hasProperty(NetworkConnectorBlock.ACTIVE)
+                        && curSt.getValue(NetworkConnectorBlock.ACTIVE)) {
+                    level.setBlock(pos, curSt.setValue(NetworkConnectorBlock.ACTIVE, false), Block.UPDATE_CLIENTS);
+                }
+            }
         }
         tickCounter++;
         int interval = Math.max(5, refreshInterval);
@@ -371,8 +382,13 @@ public class NetworkConnectorBlockEntity extends BlockEntity
             notifyTargetRedstone(level, pos, state);
         }
 
+        // 在线收发时触发 3~4 刻深蓝灯泡闪烁（发送/定期脉冲）
+        boolean pulseFlash = online && (!isActuatorMode() || Math.abs(nextVal) > 1e-4 || (level.getGameTime() % 30 < 6));
+        if (pulseFlash) {
+            blinkTicks = Math.min(4, Math.max(2, interval - 1));
+        }
         BlockState liveState = level.getBlockState(pos);
-        boolean visualActive = online && (isActuatorMode() ? Math.abs(nextVal) > 1e-4 : true);
+        boolean visualActive = blinkTicks > 0;
         if (liveState.is(state.getBlock()) && liveState.hasProperty(NetworkConnectorBlock.ACTIVE)
                 && liveState.getValue(NetworkConnectorBlock.ACTIVE) != visualActive) {
             level.setBlock(pos, liveState.setValue(NetworkConnectorBlock.ACTIVE, visualActive), Block.UPDATE_CLIENTS);

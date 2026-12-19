@@ -27,7 +27,7 @@ import java.util.List;
  */
 public class AdvancedWirelessTerminalScreen extends Screen {
 
-    private static final int PANEL_W = 248;
+    private static final int PANEL_W = CreateDisplayLinkGuiHelper.NATIVE_W;
     private static final int PANEL_H = 194;
     private static final int DIVIDER_Y = 98;
 

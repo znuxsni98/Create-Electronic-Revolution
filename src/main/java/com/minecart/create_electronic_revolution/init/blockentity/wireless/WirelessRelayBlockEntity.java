@@ -31,6 +31,8 @@ public class WirelessRelayBlockEntity extends BlockEntity implements NetworkConn
     private boolean signalOnline = false;
     private int linkHops = -1;
     private int tickCounter = 0;
+    private int blinkTicks = 0;
+    private int pulseCycle = 0;
 
     public WirelessRelayBlockEntity(BlockPos pos, BlockState state) {
         super(ModBlockEntities.WIRELESS_RELAY.get(), pos, state);
@@ -57,6 +59,16 @@ public class WirelessRelayBlockEntity extends BlockEntity implements NetworkConn
         if (boundTerminal != null) {
             WirelessNetworkManager.registerRelay(level, boundTerminal, worldPosition);
         }
+        if (blinkTicks > 0) {
+            blinkTicks--;
+            if (blinkTicks == 0) {
+                BlockState curSt = level.getBlockState(worldPosition);
+                if (curSt.is(getBlockState().getBlock()) && curSt.hasProperty(WirelessRelayBlock.ACTIVE)
+                        && curSt.getValue(WirelessRelayBlock.ACTIVE)) {
+                    level.setBlock(worldPosition, curSt.setValue(WirelessRelayBlock.ACTIVE, false), Block.UPDATE_CLIENTS);
+                }
+            }
+        }
         tickCounter++;
         if (tickCounter < 5) {
             return;
@@ -74,10 +86,16 @@ public class WirelessRelayBlockEntity extends BlockEntity implements NetworkConn
         this.signalOnline = nextOnline;
         this.linkHops = nextHops;
 
+        pulseCycle++;
+        if (nextOnline && pulseCycle >= 6) {
+            pulseCycle = 0;
+            blinkTicks = 6;
+        }
         BlockState state = level.getBlockState(worldPosition);
+        boolean lit = blinkTicks > 0;
         if (state.is(getBlockState().getBlock()) && state.hasProperty(WirelessRelayBlock.ACTIVE)
-                && state.getValue(WirelessRelayBlock.ACTIVE) != nextOnline) {
-            level.setBlock(worldPosition, state.setValue(WirelessRelayBlock.ACTIVE, nextOnline), Block.UPDATE_CLIENTS);
+                && state.getValue(WirelessRelayBlock.ACTIVE) != lit) {
+            level.setBlock(worldPosition, state.setValue(WirelessRelayBlock.ACTIVE, lit), Block.UPDATE_CLIENTS);
         }
         WirelessNetworkManager.NetworkDeviceInfo _devInfo = new WirelessNetworkManager.NetworkDeviceInfo(
                             worldPosition, "relay", "中继站", "", false, nextOnline, status.hops(), nextOnline ? 1.0 : 0.0);

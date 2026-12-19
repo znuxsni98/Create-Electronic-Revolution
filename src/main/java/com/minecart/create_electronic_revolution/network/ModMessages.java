@@ -3,6 +3,7 @@ package com.minecart.create_electronic_revolution.network;
 import com.minecart.create_electronic_revolution.CreateElectronicRevolution;
 import com.minecart.create_electronic_revolution.network.packet.SaveGraphPacket;
 import com.minecart.create_electronic_revolution.network.packet.UpdateNetworkConnectorPacket;
+import com.minecart.create_electronic_revolution.network.packet.RefreshRadioHubPacket;
 import com.minecart.create_electronic_revolution.network.packet.UpdateWirelessTerminalPacket;
 import com.minecart.create_electronic_revolution.network.packet.TerminalActionPacket;
 import net.minecraft.resources.ResourceLocation;
@@ -55,6 +56,12 @@ public class ModMessages {
                 .decoder(UpdateWirelessTerminalPacket::new)
                 .encoder(UpdateWirelessTerminalPacket::toBytes)
                 .consumerMainThread(UpdateWirelessTerminalPacket::handle)
+                .add();
+
+        INSTANCE.messageBuilder(RefreshRadioHubPacket.class, nextId(), NetworkDirection.PLAY_TO_SERVER)
+                .decoder(RefreshRadioHubPacket::new)
+                .encoder(RefreshRadioHubPacket::toBytes)
+                .consumerMainThread(RefreshRadioHubPacket::handle)
                 .add();
     }
 

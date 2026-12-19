@@ -4,6 +4,7 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
 
 import java.util.ArrayList;
@@ -11,88 +12,99 @@ import java.util.List;
 
 /**
  * 机械动力「显示链接器」风格 GUI 公共绘制辅助类：
- * <ul>
- *   <li>顶部金黄羊皮纸标题栏 + 深褐外框；</li>
- *   <li>左右深木纹边框（左侧带竖向信号流导管与连接节点）；</li>
- *   <li>主面板石板灰底色 + 上下分区带向下箭头分隔线；</li>
- *   <li>方块图标凹槽、机械动力石板灰滚轮选择条与标准悬停列表提示框；</li>
- *   <li>底部浅灰状态条 + 右侧「✓」确认按钮 + 向右尖角尾翼 + 右下角 3D 方块预览。</li>
- * </ul>
+ * 直接复用机械动力原生 {@code create:textures/gui/display_link.png} 像素贴图（1:1 原生 227px 宽，支持任意纵向高度切片拼接），
+ * 完整还原金黄标题栏、木纹侧边、银灰信号导管、石板灰主面板、底部确认条与右下角 3D 方块预览。
  */
 public final class CreateDisplayLinkGuiHelper {
 
-    public static final int HEADER_H = 19;
+    public static final ResourceLocation CREATE_DISPLAY_LINK_TEX =
+            ResourceLocation.fromNamespaceAndPath("create", "textures/gui/display_link.png");
+
+    public static final int NATIVE_W = 227;
+    public static final int HEADER_H = 16;
     public static final int FOOTER_H = 26;
     public static final int TRIM_W = 16;
 
-    // 颜色常量（还原机械动力 Display Link 界面）
-    public static final int COL_OUTER = 0xFF1F1610;
-    public static final int COL_HEADER_BG = 0xFFE6BC67;
-    public static final int COL_HEADER_TOP = 0xFFF5D896;
-    public static final int COL_HEADER_BOT = 0xFFB07F34;
     public static final int COL_HEADER_TEXT = 0xFF3E2614;
-
-    public static final int COL_WOOD_BASE = 0xFF4C3621;
-    public static final int COL_WOOD_LIGHT = 0xFF5A4129;
-    public static final int COL_WOOD_DARK = 0xFF3D2A19;
-
     public static final int COL_SLATE_BG = 0xFF5C5C5C;
-    public static final int COL_SLATE_BORDER = 0xFF424242;
     public static final int COL_SLATE_DIVIDER = 0xFF464646;
-
-    public static final int COL_FOOTER_BG = 0xFFD4D4D4;
-    public static final int COL_FOOTER_TOP = 0xFFF0F0F0;
-    public static final int COL_FOOTER_BOT = 0xFF9A9A9A;
 
     private CreateDisplayLinkGuiHelper() {
     }
 
     /**
-     * 绘制完整的机械动力显示链接器风格窗体框架。
-     *
-     * @param dividerRelY 分隔线相对窗口顶部 Y（传 <=0 则不画上下分区线）
-     * @param topNodeY    左侧导管上节点相对顶部 Y
-     * @param botNodeY    左侧导管下节点相对顶部 Y（<=0 则仅画单节点）
+     * 绘制基于机械动力原生 {@code display_link.png} 的显示链接器风格窗体框架。
+     * 建议传入 {@code w = 227}（原生像素宽度）以获得 1:1 无拉伸机械动力原版质感。
      */
     public static void drawDisplayLinkFrame(GuiGraphics gui, Font font, int x, int y, int w, int h,
                                             String title, int dividerRelY, int topNodeY, int botNodeY,
                                             int mouseX, int mouseY, ItemStack previewStack) {
         int bodyTop = y + HEADER_H;
         int bodyBot = y + h - FOOTER_H;
+        int bodyH = Math.max(20, bodyBot - bodyTop);
 
-        // 1. 顶部金黄羊皮纸标题栏
-        gui.fill(x - 1, y - 1, x + w + 1, bodyTop + 1, COL_OUTER);
-        gui.fill(x, y, x + w, bodyTop, COL_HEADER_BG);
-        gui.fill(x, y, x + w, y + 1, COL_HEADER_TOP);
-        gui.fill(x, bodyTop - 1, x + w, bodyTop, COL_HEADER_BOT);
+        // 1. 直接绘制机械动力原生 display_link.png（当 w == 227 时 1:1 像素对齐；否则左右裁剪拼接）
+        if (w == NATIVE_W) {
+            // 顶部金黄标题栏 (0, 0, 227, 16)
+            gui.blit(CREATE_DISPLAY_LINK_TEX, x, y, 0, 0, NATIVE_W, HEADER_H, 256, 256);
+
+            // 中部木纹边 + 左侧导管 + 石板灰背景：纵向平铺贴图切片 (v=20..76, 高 56px)
+            int curY = bodyTop;
+            int remaining = bodyH;
+            while (remaining > 0) {
+                int sliceH = Math.min(56, remaining);
+                gui.blit(CREATE_DISPLAY_LINK_TEX, x, curY, 0, 20, NATIVE_W, sliceH, 256, 256);
+                curY += sliceH;
+                remaining -= sliceH;
+            }
+            // 用干净的石板灰覆盖中部区域以清除原贴图中固定高度的预设凹槽，保留左右原生木纹边与导管
+            gui.fill(x + TRIM_W + 1, bodyTop + 1, x + w - TRIM_W - 1, bodyBot - 1, COL_SLATE_BG);
+
+            // 底部浅灰确认栏 + 右侧尖角尾翼 (0, 136, 236, 26)
+            gui.blit(CREATE_DISPLAY_LINK_TEX, x, bodyBot, 0, 136, 236, FOOTER_H, 256, 256);
+        } else {
+            // 兼容非 227 宽度的界面：左半 + 中部拉伸 + 右半拼接
+            int leftW = 32;
+            int rightW = 42;
+            int midW = Math.max(10, w - leftW - rightW);
+            gui.blit(CREATE_DISPLAY_LINK_TEX, x, y, 0, 0, leftW, HEADER_H, 256, 256);
+            gui.blit(CREATE_DISPLAY_LINK_TEX, x + leftW, y, midW, HEADER_H, 32, 0, 100, HEADER_H, 256, 256);
+            gui.blit(CREATE_DISPLAY_LINK_TEX, x + w - rightW, y, NATIVE_W - rightW, 0, rightW, HEADER_H, 256, 256);
+
+            int curY = bodyTop;
+            int remaining = bodyH;
+            while (remaining > 0) {
+                int sliceH = Math.min(56, remaining);
+                gui.blit(CREATE_DISPLAY_LINK_TEX, x, curY, 0, 20, TRIM_W + 2, sliceH, 256, 256);
+                gui.blit(CREATE_DISPLAY_LINK_TEX, x + w - TRIM_W - 2, curY, NATIVE_W - TRIM_W - 2, 20, TRIM_W + 2, sliceH, 256, 256);
+                curY += sliceH;
+                remaining -= sliceH;
+            }
+            gui.fill(x + TRIM_W, bodyTop, x + w - TRIM_W, bodyBot, 0xFF424242);
+            gui.fill(x + TRIM_W + 1, bodyTop + 1, x + w - TRIM_W - 1, bodyBot - 1, COL_SLATE_BG);
+
+            gui.blit(CREATE_DISPLAY_LINK_TEX, x, bodyBot, 0, 136, leftW, FOOTER_H, 256, 256);
+            gui.blit(CREATE_DISPLAY_LINK_TEX, x + leftW, bodyBot, midW, FOOTER_H, 32, 136, 100, FOOTER_H, 256, 256);
+            gui.blit(CREATE_DISPLAY_LINK_TEX, x + w - rightW, bodyBot, NATIVE_W - rightW, 136, rightW + 9, FOOTER_H, 256, 256);
+        }
+
+        // 2. 居中标题文字
         int tw = font.width(title);
-        gui.drawString(font, title, x + (w - tw) / 2, y + 6, COL_HEADER_TEXT, false);
+        gui.drawString(font, title, x + (w - tw) / 2, y + 4, COL_HEADER_TEXT, false);
 
-        // 2. 中部主容器外框与左右木纹装饰边
-        gui.fill(x - 1, bodyTop, x + w + 1, bodyBot, COL_OUTER);
-        drawWoodTrim(gui, x, bodyTop, TRIM_W, bodyBot - bodyTop);
-        drawWoodTrim(gui, x + w - TRIM_W, bodyTop, TRIM_W, bodyBot - bodyTop);
-
-        // 左侧竖向银灰信号流导管
-        int pipeX = x + TRIM_W / 2 - 1;
-        gui.fill(pipeX - 1, bodyTop + 2, pipeX + 3, bodyBot - 2, 0xFF332619);
-        gui.fill(pipeX, bodyTop + 2, pipeX + 2, bodyBot - 2, 0xFFB8B8B8);
-        gui.fill(pipeX, bodyTop + 2, pipeX + 1, bodyBot - 2, 0xFFE2E2E2);
+        // 3. 左侧导管连接节点（覆盖在原生银灰导管上）
+        int pipeX = x + 6;
         if (topNodeY > 0) {
-            drawPipeNode(gui, pipeX - 2, y + topNodeY, true);
+            drawPipeNode(gui, pipeX, y + topNodeY, true);
         }
         if (botNodeY > 0) {
-            drawPipeNode(gui, pipeX - 2, y + botNodeY, false);
+            drawPipeNode(gui, pipeX, y + botNodeY, false);
         }
 
-        // 3. 中部石板灰内容区
-        int innerL = x + TRIM_W;
-        int innerR = x + w - TRIM_W;
-        gui.fill(innerL, bodyTop, innerR, bodyBot, COL_SLATE_BORDER);
-        gui.fill(innerL + 1, bodyTop + 1, innerR - 1, bodyBot - 1, COL_SLATE_BG);
-
-        // 上下分区线与中间向下箭头
+        // 4. 上下分区线与向下三角箭头
         if (dividerRelY > HEADER_H && dividerRelY < h - FOOTER_H) {
+            int innerL = x + TRIM_W + 1;
+            int innerR = x + w - TRIM_W - 1;
             int dy = y + dividerRelY;
             gui.fill(innerL + 2, dy, innerR - 2, dy + 1, COL_SLATE_DIVIDER);
             gui.fill(innerL + 2, dy + 1, innerR - 2, dy + 2, 0xFF6B6B6B);
@@ -104,26 +116,7 @@ public final class CreateDisplayLinkGuiHelper {
             gui.fill(cx, dy + 4, cx + 1, dy + 5, COL_SLATE_DIVIDER);
         }
 
-        // 4. 底部浅灰确认栏 + 右侧尖角尾翼
-        gui.fill(x - 1, bodyBot, x + w + 1, y + h + 1, COL_OUTER);
-        gui.fill(x, bodyBot + 1, x + w, y + h, COL_FOOTER_BG);
-        gui.fill(x, bodyBot + 1, x + w, bodyBot + 2, COL_FOOTER_TOP);
-        gui.fill(x, y + h - 1, x + w, y + h, COL_FOOTER_BOT);
-
-        // 确认按钮左侧竖向分割线
-        int btnAreaX = x + w - 32;
-        gui.fill(btnAreaX, bodyBot + 3, btnAreaX + 1, y + h - 2, 0xFF9C9C9C);
-        gui.fill(btnAreaX + 1, bodyBot + 3, btnAreaX + 2, y + h - 2, 0xFFF2F2F2);
-
-        // 右侧尖角箭头尾翼（还原机械动力界面右侧小三角）
-        int tabCy = bodyBot + FOOTER_H / 2;
-        for (int i = 0; i < 8; i++) {
-            int half = 8 - i;
-            gui.fill(x + w + i, tabCy - half - 1, x + w + i + 1, tabCy + half + 1, COL_OUTER);
-            gui.fill(x + w + i, tabCy - half, x + w + i + 1, tabCy + half, COL_FOOTER_BG);
-        }
-
-        // 5. 确认「✓」按钮（位置固定：x + w - 25, bodyBot + 4, 18×18）
+        // 5. 确认「✓」按钮高亮与勾号（对齐原生 display_link.png 右下角按钮槽）
         int cx = getConfirmBtnX(x, w);
         int cy = getConfirmBtnY(y, h);
         boolean hov = isMouseOverConfirm(x, y, w, h, mouseX, mouseY);
@@ -133,15 +126,14 @@ public final class CreateDisplayLinkGuiHelper {
         gui.fill(cx, cy, cx + 1, cy + 18, 0xFFE5E5E5);
         gui.fill(cx, cy + 17, cx + 18, cy + 18, 0xFF5A5A5A);
         gui.fill(cx + 17, cy, cx + 18, cy + 18, 0xFF5A5A5A);
-        // 白色像素勾号
         drawCheckmark(gui, cx + 4, cy + 5, hov ? 0xFFFFFFFF : 0xFFF2F2F2);
 
-        // 6. 右下角 3D 方块预览（仿机械动力 Display Link 图标）
+        // 6. 右下角 3D 方块预览
         if (previewStack != null && !previewStack.isEmpty()) {
             PoseStack pose = gui.pose();
             pose.pushPose();
             pose.translate(x + w + 14, y + h - 22, 100);
-            pose.scale(2.5F, 2.5F, 2.5F);
+            pose.scale(2.4F, 2.4F, 2.4F);
             gui.renderItem(previewStack, 0, 0);
             pose.popPose();
         }
@@ -161,17 +153,6 @@ public final class CreateDisplayLinkGuiHelper {
         return mx >= cx && mx <= cx + 18 && my >= cy && my <= cy + 18;
     }
 
-    private static void drawWoodTrim(GuiGraphics gui, int x, int y, int w, int h) {
-        gui.fill(x, y, x + w, y + h, COL_WOOD_BASE);
-        // 细密斜纹木格纹理
-        for (int py = y; py < y + h; py += 2) {
-            for (int px = x; px < x + w; px += 2) {
-                boolean alt = (((px - x) / 2 + (py - y) / 2) & 1) == 0;
-                gui.fill(px, py, Math.min(px + 1, x + w), Math.min(py + 1, y + h), alt ? COL_WOOD_LIGHT : COL_WOOD_DARK);
-            }
-        }
-    }
-
     private static void drawPipeNode(GuiGraphics gui, int x, int y, boolean funnel) {
         gui.fill(x - 1, y - 1, x + 7, y + 7, 0xFF2B2016);
         gui.fill(x, y, x + 6, y + 6, 0xFFAFAFAF);
@@ -180,9 +161,7 @@ public final class CreateDisplayLinkGuiHelper {
     }
 
     private static void drawCheckmark(GuiGraphics gui, int x, int y, int color) {
-        // 阴影
-        int sh = 0x66000000;
-        drawCheckPixels(gui, x + 1, y + 1, sh);
+        drawCheckPixels(gui, x + 1, y + 1, 0x66000000);
         drawCheckPixels(gui, x, y, color);
     }
 
@@ -199,7 +178,7 @@ public final class CreateDisplayLinkGuiHelper {
     }
 
     /**
-     * 绘制带白色边框的方块图标槽（22×22）。
+     * 绘制带白色边框的方块图标槽（20×20）。
      */
     public static void drawIconSlot(GuiGraphics gui, int x, int y, ItemStack stack) {
         gui.fill(x - 1, y - 1, x + 21, y + 21, 0xFF3E3E3E);
@@ -219,13 +198,11 @@ public final class CreateDisplayLinkGuiHelper {
         int bg = !enabled ? 0xFF747474 : (hovered ? 0xFF9E9E9E : 0xFF8C8C8C);
         gui.fill(x - 1, y - 1, x + w + 1, y + h + 1, 0xFF3E3E3E);
         gui.fill(x, y, x + w, y + h, bg);
-        // 内凹上/左阴影，下/右亮边（机械动力标志性控件质感）
         gui.fill(x, y, x + w, y + 1, 0xFF6A6A6A);
         gui.fill(x, y, x + 1, y + h, 0xFF6A6A6A);
         gui.fill(x, y + h - 1, x + w, y + h, 0xFFEAEAEA);
         gui.fill(x + w - 1, y, x + w, y + h, 0xFFEAEAEA);
 
-        // 左侧小三角指示箭头
         if (enabled) {
             int ay = y + h / 2;
             gui.fill(x - 3, ay - 2, x - 2, ay + 3, 0xFFEAEAEA);
@@ -259,7 +236,7 @@ public final class CreateDisplayLinkGuiHelper {
         if (options.length > maxShow) {
             list.add(Component.literal("§8... 共 " + options.length + " 项"));
         }
-        list.add(Component.literal("§8§o滚动选择 / 点击切换"));
+        list.add(Component.literal("§8§o滚动选择"));
         return list;
     }
 }

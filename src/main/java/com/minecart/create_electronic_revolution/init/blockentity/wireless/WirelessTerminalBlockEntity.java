@@ -37,6 +37,8 @@ public class WirelessTerminalBlockEntity extends BlockEntity implements NetworkC
     private boolean signalOnline = false;
     private int linkHops = -1;
     private int tickCounter = 0;
+    private int blinkTicks = 0;
+    private int heartbeatCounter = 0;
 
     public WirelessTerminalBlockEntity(BlockPos pos, BlockState state) {
         super(ModBlockEntities.WIRELESS_TERMINAL.get(), pos, state);
@@ -113,6 +115,16 @@ public class WirelessTerminalBlockEntity extends BlockEntity implements NetworkC
         if (isRemoved() || level == null || level.isClientSide) {
             return;
         }
+        if (blinkTicks > 0) {
+            blinkTicks--;
+            if (blinkTicks == 0) {
+                BlockState curSt = level.getBlockState(worldPosition);
+                if (curSt.is(getBlockState().getBlock()) && curSt.hasProperty(WirelessTerminalBlock.ACTIVE)
+                        && curSt.getValue(WirelessTerminalBlock.ACTIVE)) {
+                    level.setBlock(worldPosition, curSt.setValue(WirelessTerminalBlock.ACTIVE, false), Block.UPDATE_CLIENTS);
+                }
+            }
+        }
         tickCounter++;
         if (tickCounter < 2) {
             return;
@@ -142,8 +154,13 @@ public class WirelessTerminalBlockEntity extends BlockEntity implements NetworkC
             level.updateNeighborsAt(worldPosition, getBlockState().getBlock());
         }
 
+        heartbeatCounter++;
+        if (online && ((this.redstoneOutput > 0 && heartbeatCounter % 5 == 0) || heartbeatCounter >= 15)) {
+            if (heartbeatCounter >= 15) heartbeatCounter = 0;
+            blinkTicks = 4;
+        }
         BlockState state = level.getBlockState(worldPosition);
-        boolean lit = online && this.redstoneOutput > 0;
+        boolean lit = blinkTicks > 0;
         if (state.is(getBlockState().getBlock()) && state.hasProperty(WirelessTerminalBlock.ACTIVE)
                 && state.getValue(WirelessTerminalBlock.ACTIVE) != lit) {
             level.setBlock(worldPosition, state.setValue(WirelessTerminalBlock.ACTIVE, lit), Block.UPDATE_CLIENTS);

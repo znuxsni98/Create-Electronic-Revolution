@@ -1,7 +1,11 @@
 package com.minecart.create_electronic_revolution.init.block.custom.wireless;
 
 import com.minecart.create_electronic_revolution.init.ModBlockEntities;
+import com.minecart.create_electronic_revolution.gui.container.screen.RadioHubScreen;
 import com.minecart.create_electronic_revolution.init.blockentity.wireless.RadioHubBlockEntity;
+import com.minecart.create_electronic_revolution.init.item.custom.NetworkConnectorItem;
+import net.minecraftforge.api.distmarker.Dist;
+import net.minecraftforge.fml.DistExecutor;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.InteractionHand;
@@ -74,13 +78,21 @@ public class RadioHubBlock extends BaseEntityBlock {
     @Override
     public InteractionResult use(BlockState state, Level level, BlockPos pos, Player player,
                                  InteractionHand hand, BlockHitResult hit) {
-        if (!player.getItemInHand(hand).isEmpty()) {
+        if (player.getItemInHand(hand).getItem() instanceof NetworkConnectorItem) {
             return InteractionResult.PASS;
         }
-        if (!level.isClientSide && level.getBlockEntity(pos) instanceof RadioHubBlockEntity hub) {
-            hub.reportStatusToPlayer(player);
+        if (player.isShiftKeyDown() && !player.getItemInHand(hand).isEmpty()) {
+            return InteractionResult.PASS;
         }
-        return InteractionResult.sidedSuccess(level.isClientSide);
+        if (level.getBlockEntity(pos) instanceof RadioHubBlockEntity hub) {
+            if (level.isClientSide) {
+                DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> () -> RadioHubScreen.open(hub));
+            } else {
+                hub.forceRefreshNow();
+            }
+            return InteractionResult.sidedSuccess(level.isClientSide);
+        }
+        return InteractionResult.PASS;
     }
 
     @Nullable

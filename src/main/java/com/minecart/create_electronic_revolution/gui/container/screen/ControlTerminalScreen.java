@@ -2376,8 +2376,9 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
             }
         }
 
-        // 先刷新连线层，再按“未选中 -> 选中”分层绘制节点并逐节点 flush，彻底杜绝下层文字穿透上层节点
+        // 先刷新连线层，再按“未选中 -> 选中”分层并逐节点递增 Z 深度绘制 + flush，彻底杜绝下层节点文字穿透上层节点
         gui.flush();
+        float nodeZ = 0.0F;
         for (int pass = 0; pass < 2; pass++) {
             boolean renderSelectedPass = (pass == 1);
             for (GraphNode node : target.getNodes()) {
@@ -2388,10 +2389,33 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
                 if (node.x + NODE_W < viewMinX || node.x > viewMaxX || node.y + nh < viewMinY || node.y > viewMaxY) {
                     continue;
                 }
+                nodeZ += 1.0F;
+                double nodeLiveVal = live.getOrDefault(node.id, 0.0);
+                if (node.type == NodeType.OUTPUT_DISPLAY && Math.abs(nodeLiveVal) < 1e-6) {
+                    for (GraphWire w : target.getWires()) {
+                        if (w.toNodeId == node.id && w.toPin == 0) {
+                            double[] srcMulti = liveMulti.get(w.fromNodeId);
+                            double srcVal = (srcMulti != null && w.fromPin >= 0 && w.fromPin < srcMulti.length)
+                                    ? srcMulti[w.fromPin]
+                                    : live.getOrDefault(w.fromNodeId, 0.0);
+                            if (Math.abs(srcVal) < 1e-6) {
+                                GraphNode srcNode = target.getNode(w.fromNodeId);
+                                if (srcNode != null && srcNode.type == NodeType.CONSTANT) {
+                                    srcVal = srcNode.paramA;
+                                }
+                            }
+                            nodeLiveVal = srcVal;
+                            break;
+                        }
+                    }
+                }
                 boolean logicMathWarn = shouldShowLogicMathWarning(target, node, live, liveMulti);
-                renderNode(gui, node, live.getOrDefault(node.id, 0.0), liveMulti.get(node.id),
+                gui.pose().pushPose();
+                gui.pose().translate(0.0F, 0.0F, Math.min(nodeZ, 180.0F));
+                renderNode(gui, node, nodeLiveVal, liveMulti.get(node.id),
                         timingUnlocked, logicMathWarn, wxMouse, wyMouse);
                 gui.flush();
+                gui.pose().popPose();
             }
         }
 
