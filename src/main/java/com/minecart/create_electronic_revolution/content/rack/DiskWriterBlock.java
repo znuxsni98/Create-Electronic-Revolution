@@ -43,7 +43,7 @@ public class DiskWriterBlock extends AbstractRackBlock {
 
         // 槽位为空且手持程序磁盘 -> 插入
         if (existing.isEmpty()) {
-            if (held.is(ModItems.PROGRAM_DISK.get())) {
+            if (held.is(ModItems.PROGRAM_DISK.get()) || held.is(ModItems.OLD_HARD_DRIVE.get())) {
                 if (!level.isClientSide) {
                     writer.getInventory().setStackInSlot(0, held.copyWithCount(1));
                     if (!player.getAbilities().instabuild) {
@@ -57,8 +57,8 @@ public class DiskWriterBlock extends AbstractRackBlock {
             return InteractionResult.PASS;
         }
 
-        // 潜行右键 -> 切换引导盘标记
-        if (player.isShiftKeyDown()) {
+        // 潜行右键 -> 切换引导盘标记（老旧硬盘只读，跳过）
+        if (player.isShiftKeyDown() && !existing.is(ModItems.OLD_HARD_DRIVE.get())) {
             if (!level.isClientSide) {
                 boolean nextBootable = !ProgramDiskItem.isBootable(existing);
                 String name = ProgramDiskItem.getProgramName(existing);

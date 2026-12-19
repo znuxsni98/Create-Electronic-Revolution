@@ -1,6 +1,8 @@
 package com.minecart.create_electronic_revolution.init.item;
 
 import com.minecart.create_electronic_revolution.CreateElectronicRevolution;
+import com.minecart.create_electronic_revolution.content.graph.PresetProgramManager;
+import com.minecart.create_electronic_revolution.content.item.OldHardDriveItem;
 import com.minecart.create_electronic_revolution.init.block.ModBlocks;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
@@ -35,6 +37,9 @@ public class ModCreativeModeTabs {
                         output.accept(ModItems.AMETHYST_TRANSISTOR.get());
                         output.accept(ModItems.STORAGE_DRIVE.get());
                         output.accept(ModItems.PROGRAM_DISK.get());
+                        for (String presetId : PresetProgramManager.BUILTIN_IDS) {
+                            output.accept(OldHardDriveItem.createWithPreset(presetId));
+                        }
                     })
                     .build());
 

@@ -202,10 +202,7 @@ final class TerminalGroupManagerOverlay {
 
     boolean mouseClicked(double mouseX, double mouseY, int button) {
         if (!open) return false;
-        if (tabVarBtn.mouseClicked(mouseX, mouseY, button)
-                || tabModBtn.mouseClicked(mouseX, mouseY, button)
-                || tabNetBtn.mouseClicked(mouseX, mouseY, button)
-                || addRootBtn.mouseClicked(mouseX, mouseY, button)
+        if (addRootBtn.mouseClicked(mouseX, mouseY, button)
                 || closeBtn.mouseClicked(mouseX, mouseY, button)) {
             return true;
         }
@@ -440,15 +437,18 @@ final class TerminalGroupManagerOverlay {
         gui.fill(vx, vy, vx + PANEL_W, vy + 20, ControlTerminalScreen.COL_PARCHMENT_MID);
         gui.fill(vx, vy + 19, vx + PANEL_W, vy + 20, ControlTerminalScreen.COL_WOOD_OUTER);
         String headerTitle = switch (activeTab) {
-            case 1 -> "分类分组管理 — 封装模块库（支持 5 层嵌套分组）";
-            case 2 -> "分类分组管理 — 无线网络设备（读取信息 / 远程操作）";
-            default -> "分类分组管理 — 变量管理（创建 / 赋值 / 5 层分组）";
+            case 1 -> "封装模块 — 分组管理（支持 5 层嵌套）";
+            case 2 -> "网络设备 — 分组管理（读取信息 / 远程操作）";
+            default -> "变量 — 管理与分组（创建 / 赋值 / 5 层分组）";
         };
         gui.drawString(font, headerTitle, vx + 10, vy + 6, 0xFF3A2618, false);
 
-        tabVarBtn.render(gui, mouseX, mouseY, partialTick);
-        tabModBtn.render(gui, mouseX, mouseY, partialTick);
-        tabNetBtn.render(gui, mouseX, mouseY, partialTick);
+        String subHint = switch (activeTab) {
+            case 1 -> "当前分类：封装模块库";
+            case 2 -> "当前分类：无线网络设备";
+            default -> "当前分类：变量列表";
+        };
+        gui.drawString(font, subHint, vx + 10, vy + 27, 0xFFE6CFA0, false);
         addRootBtn.render(gui, mouseX, mouseY, partialTick);
 
         nameBox.render(gui, mouseX, mouseY, partialTick);

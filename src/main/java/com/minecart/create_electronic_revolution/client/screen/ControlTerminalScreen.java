@@ -46,7 +46,13 @@ import java.util.UUID;
 public class ControlTerminalScreen extends AbstractContainerScreen<ControlTerminalMenu> {
 
     private static final int TOP_BAR_H = 34;
-    private static final int PALETTE_W = 116;
+    private static final int TOOL_STRIP_W = 18;
+    private static final int PALETTE_W = 114;
+
+    private record CachedWire(GraphWire wire, List<int[]> poly, int overlapColor,
+                              int minX, int minY, int maxX, int maxY) {}
+    private final List<CachedWire> cachedWires = new ArrayList<>();
+    private long lastWireCacheSig = Long.MIN_VALUE;
     private static final int NODE_W = 114;
     private static final int HEADER_H = 15;
     private static final int PIN_ROW_H = 14;
@@ -90,6 +96,8 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
     private final TerminalScopeConfirmOverlay scopeConfirmOverlay = new TerminalScopeConfirmOverlay();
     private final TerminalItemPickerOverlay itemPickerOverlay = new TerminalItemPickerOverlay();
     private final TerminalContextMenuOverlay contextMenuOverlay = new TerminalContextMenuOverlay();
+    private final TerminalProjectTreePanel projectTreePanel = new TerminalProjectTreePanel(this);
+    private boolean projectTreeMode = false;
 
     private boolean editingItemIdText = false;
     private boolean editingItemIdSlotB = false;
@@ -280,19 +288,7 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
                 },
                 CreateStyleButton.Style.WOOD));
 
-        rx -= 30;
-        this.varManagerButton = addRenderableWidget(new CreateStyleButton(
-                rx, btnY, 28, 18,
-                Component.literal("变量"),
-                b -> {
-                    if (groupManagerOverlay.isOpen() && groupManagerOverlay.getActiveTab() == 0) {
-                        groupManagerOverlay.close();
-                        refreshSettingsWidgets();
-                    } else {
-                        openGroupManager(0);
-                    }
-                },
-                CreateStyleButton.Style.WOOD));
+        this.varManagerButton = null;
 
         // 主模式顶栏按钮
         int mainRx = rx;
@@ -389,16 +385,17 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
                 b -> requestScopeSize(0),
                 CreateStyleButton.Style.WOOD));
 
-        // 左侧 7 大分类 + 分组管理（4×2 对称网格）
+        // 左侧 7 大分类（4×2 网格，紧邻最左侧类 IDEA 竖条）
         categoryButtons.clear();
         NodeType.Category[] cats = NodeType.Category.values();
         int catY = y + TOP_BAR_H + 5;
+        int catBaseX = x + TOOL_STRIP_W + 4;
         for (int i = 0; i < cats.length; i++) {
             NodeType.Category cat = cats[i];
-            int cx = x + 5 + (i % 2) * 54;
+            int cx = catBaseX + (i % 2) * 53;
             int cy = catY + (i / 2) * 15;
             CreateStyleButton cb = addRenderableWidget(new CreateStyleButton(
-                    cx, cy, 52, 14,
+                    cx, cy, 51, 14,
                     Component.translatable(cat.getTranslationKey()),
                     b -> {
                         selectedCategory = cat;
@@ -408,18 +405,13 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
                     },
                     CreateStyleButton.Style.WOOD));
             cb.setSelected(cat == selectedCategory);
+            cb.visible = !projectTreeMode;
             categoryButtons.add(cb);
         }
-        int grpSlot = cats.length;
-        addRenderableWidget(new CreateStyleButton(
-                x + 5 + (grpSlot % 2) * 54, catY + (grpSlot / 2) * 15, 52, 14,
-                Component.literal("分类分组"),
-                b -> {
-                    int tab = selectedCategory == NodeType.Category.MODULE ? 1
-                            : (selectedCategory == NodeType.Category.NETWORK ? 2 : 0);
-                    openGroupManager(tab);
-                },
-                CreateStyleButton.Style.BRASS));
+
+        // 初始化类 IDEA 项目结构侧边栏
+        projectTreePanel.init(this.font, x + TOOL_STRIP_W + 3, y + TOP_BAR_H + 3,
+                PALETTE_W - 5, this.imageHeight - TOP_BAR_H - 7);
 
         // 初始化各独立浮层子组件
         settingsOverlay.init(this.leftPos, this.topPos, this.imageWidth, this.imageHeight, this::refreshSettingsWidgets);
@@ -431,14 +423,14 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
 
         // 底部名称编辑浮框
         int editY = y + imageHeight - 24;
-        this.textEditBox = new EditBox(this.font, x + PALETTE_W + 10, editY, 160, 16,
+        this.textEditBox = new EditBox(this.font, x + TOOL_STRIP_W + PALETTE_W + 10, editY, 160, 16,
                 Component.translatable("gui.create_electronic_revolution.channel_hint"));
         this.textEditBox.setMaxLength(40);
         this.textEditBox.setVisible(false);
         this.addRenderableWidget(this.textEditBox);
 
         this.textApplyBtn = addRenderableWidget(new CreateStyleButton(
-                x + PALETTE_W + 174, editY - 1, 40, 18,
+                x + TOOL_STRIP_W + PALETTE_W + 174, editY - 1, 40, 18,
                 Component.translatable("gui.create_electronic_revolution.button.apply"),
                 b -> commitTextEdit(),
                 CreateStyleButton.Style.BRASS));
@@ -503,8 +495,28 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
         }
     }
 
-    private int paletteListLeft() { return this.leftPos + 4; }
-    private int paletteListRight() { return this.leftPos + PALETTE_W - 3; }
+    private int paletteListLeft() { return this.leftPos + TOOL_STRIP_W + 4; }
+    private int paletteListRight() { return this.leftPos + TOOL_STRIP_W + PALETTE_W - 3; }
+
+    private void setLeftSidebarMode(boolean showProjectTree) {
+        this.projectTreeMode = showProjectTree;
+        for (CreateStyleButton cb : categoryButtons) {
+            cb.visible = !projectTreeMode;
+        }
+        if (!projectTreeMode) {
+            projectTreePanel.cancelRename();
+        }
+    }
+
+    void onProjectFileSwitched() {
+        selectedNodeIds.clear();
+        wiringFromNodeId = -1;
+        wiringFromPin = -1;
+        editingTextNode = null;
+        if (textEditBox != null) textEditBox.setVisible(false);
+        if (textApplyBtn != null) textApplyBtn.visible = false;
+        lastWireCacheSig = Long.MIN_VALUE;
+    }
     private int paletteDividerY() { return this.topPos + TOP_BAR_H + 67; }
     private int paletteListTop() { return this.topPos + TOP_BAR_H + 73; }
     private int paletteListBottom() { return this.topPos + this.imageHeight - 6; }
@@ -536,30 +548,37 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
         paletteRows.clear();
         int btnH = 19;
         int step = 21;
+        int baseX = this.leftPos + TOOL_STRIP_W + 5;
         int fullW = PALETTE_W - 15;
 
         if (selectedCategory == NodeType.Category.MODULE) {
             if (editingModule != null) {
                 CreateStyleButton inBtn = new CreateStyleButton(
-                        this.leftPos + 5, 0, fullW, btnH,
+                        baseX, 0, fullW, btnH,
                         Component.translatable(NodeType.SUB_INPUT.getTranslationKey()),
                         b -> addNodeToCanvas(NodeType.SUB_INPUT),
                         CreateStyleButton.Style.PALETTE_ITEM).withAccent(0xFF56B87A);
                 paletteRows.add(new PaletteRow(inBtn, null));
 
                 CreateStyleButton outBtn = new CreateStyleButton(
-                        this.leftPos + 5, 0, fullW, btnH,
+                        baseX, 0, fullW, btnH,
                         Component.translatable(NodeType.SUB_OUTPUT.getTranslationKey()),
                         b -> addNodeToCanvas(NodeType.SUB_OUTPUT),
                         CreateStyleButton.Style.PALETTE_ITEM).withAccent(0xFFD98B48);
                 paletteRows.add(new PaletteRow(outBtn, null));
             } else {
+                int halfW = (fullW - 2) / 2;
                 CreateStyleButton newBtn = new CreateStyleButton(
-                        this.leftPos + 5, 0, fullW, btnH,
-                        Component.translatable("gui.create_electronic_revolution.button.new_module"),
+                        baseX, 0, halfW, btnH,
+                        Component.literal("+ 新建"),
                         b -> openNewModuleEditor(),
                         CreateStyleButton.Style.BRASS);
-                paletteRows.add(new PaletteRow(newBtn, null));
+                CreateStyleButton grpMgrBtn = new CreateStyleButton(
+                        baseX + halfW + 2, 0, fullW - halfW - 2, btnH,
+                        Component.literal("封装分组"),
+                        b -> openGroupManager(1),
+                        CreateStyleButton.Style.WOOD);
+                paletteRows.add(new PaletteRow(newBtn, grpMgrBtn));
 
                 int editW = 19;
                 int modW = fullW - editW - 2;
@@ -574,7 +593,7 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
                         GroupTreeData.GroupNode grp = row.group();
                         String prefix = " ".repeat(Math.min(3, row.depth())) + (grp.collapsed ? "▶ " : "▼ ");
                         CreateStyleButton grpBtn = new CreateStyleButton(
-                                this.leftPos + 5, 0, fullW, btnH,
+                                baseX, 0, fullW, btnH,
                                 Component.literal(prefix + grp.name + " (" + row.groupItemCount() + ")"),
                                 b -> {
                                     localGraph.getModuleGroups().toggleCollapse(grp.id);
@@ -587,12 +606,12 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
                         if (mod == null) continue;
                         String title = (mod.textParam == null || mod.textParam.isBlank()) ? "封装模块" : mod.textParam;
                         CreateStyleButton placeBtn = new CreateStyleButton(
-                                this.leftPos + 5, 0, modW, btnH,
+                                baseX, 0, modW, btnH,
                                 Component.literal((row.depth() > 0 ? "· " : "") + title),
                                 b -> placeLibraryModuleOnCanvas(mod),
                                 CreateStyleButton.Style.PALETTE_ITEM).withAccent(NodeType.Category.MODULE.getHeaderColor());
                         CreateStyleButton editBtn = new CreateStyleButton(
-                                this.leftPos + 5 + modW + 2, 0, editW, btnH,
+                                baseX + modW + 2, 0, editW, btnH,
                                 Component.translatable("gui.create_electronic_revolution.button.edit_short"),
                                 b -> openModuleEditor(mod.copy(), null),
                                 CreateStyleButton.Style.WOOD);
@@ -601,13 +620,28 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
                 }
             }
         } else {
+            if (selectedCategory == NodeType.Category.IO) {
+                CreateStyleButton varGrpBtn = new CreateStyleButton(
+                        baseX, 0, fullW, btnH,
+                        Component.literal("⚙ 变量与分组"),
+                        b -> openGroupManager(0),
+                        CreateStyleButton.Style.BRASS);
+                paletteRows.add(new PaletteRow(varGrpBtn, null));
+            } else if (selectedCategory == NodeType.Category.NETWORK) {
+                CreateStyleButton netGrpBtn = new CreateStyleButton(
+                        baseX, 0, fullW, btnH,
+                        Component.literal("⚙ 网络设备分组"),
+                        b -> openGroupManager(2),
+                        CreateStyleButton.Style.BRASS);
+                paletteRows.add(new PaletteRow(netGrpBtn, null));
+            }
             for (NodeType type : NodeType.values()) {
                 if (type == NodeType.SUBGRAPH || type == NodeType.SUB_INPUT || type == NodeType.SUB_OUTPUT) {
                     continue;
                 }
                 if (type.getCategory() == selectedCategory) {
                     CreateStyleButton nb = new CreateStyleButton(
-                            this.leftPos + 5, 0, fullW, btnH,
+                            baseX, 0, fullW, btnH,
                             Component.translatable(type.getTranslationKey()),
                             b -> addNodeToCanvas(type),
                             CreateStyleButton.Style.PALETTE_ITEM)
@@ -629,7 +663,7 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
                         GroupTreeData.GroupNode grp = row.group();
                         String prefix = " ".repeat(Math.min(3, row.depth())) + (grp.collapsed ? "▶ " : "▼ ");
                         CreateStyleButton grpBtn = new CreateStyleButton(
-                                this.leftPos + 5, 0, fullW, btnH,
+                                baseX, 0, fullW, btnH,
                                 Component.literal(prefix + grp.name + " (" + row.groupItemCount() + ")"),
                                 b -> {
                                     localGraph.getNetworkGroups().toggleCollapse(grp.id);
@@ -643,12 +677,12 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
                         String shortLabel = dev.label().length() > 6 ? dev.label().substring(0, 6) + ".." : dev.label();
                         int accent = dev.online() ? 0xFF56C97E : 0xFFC85A4B;
                         CreateStyleButton readBtn = new CreateStyleButton(
-                                this.leftPos + 5, 0, devW, btnH,
+                                baseX, 0, devW, btnH,
                                 Component.literal((dev.online() ? "●" : "○") + shortLabel),
                                 b -> spawnNetworkDeviceNode(dev.actuator() ? NodeType.NET_DEVICE_ACTUATE : NodeType.NET_DEVICE_READ, dev),
                                 CreateStyleButton.Style.PALETTE_ITEM).withAccent(accent);
                         CreateStyleButton opBtn = new CreateStyleButton(
-                                this.leftPos + 5 + devW + 2, 0, actW, btnH,
+                                baseX + devW + 2, 0, actW, btnH,
                                 Component.literal(dev.actuator() ? "控" : "读"),
                                 b -> spawnNetworkDeviceNode(dev.actuator() ? NodeType.NET_DEVICE_ACTUATE : NodeType.NET_DEVICE_READ, dev),
                                 CreateStyleButton.Style.WOOD);
@@ -1184,6 +1218,7 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
     }
 
     void syncGraphToServer() {
+        localGraph.getProjectTree().snapshotActiveFrom(localGraph);
         ModMessages.sendToServer(new SaveGraphPacket(menu.getBlockPos(), localGraph));
     }
 
@@ -1270,6 +1305,7 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
             textEditBox.tick();
         }
         groupManagerOverlay.tick();
+        projectTreePanel.tick();
         if (statusToastTicks > 0) {
             statusToastTicks--;
         }
@@ -1297,7 +1333,7 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
         autoBootButton.setSelected(be.isAutoBoot());
     }
 
-    private int canvasLeft() { return this.leftPos + PALETTE_W + 2; }
+    private int canvasLeft() { return this.leftPos + TOOL_STRIP_W + PALETTE_W + 2; }
     private int canvasTop() { return this.topPos + TOP_BAR_H + 2; }
     private int canvasRight() { return this.leftPos + this.imageWidth - 4; }
     private int canvasBottom() { return this.topPos + this.imageHeight - 4; }
@@ -1310,6 +1346,10 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
     private double screenToWorldY(double sy) { return (sy - canvasTop() - panY) / zoom; }
 
     private int getNodeHeight(GraphNode node) {
+        if (node.type == NodeType.OUTPUT_DISPLAY) {
+            int rows = Math.max(2, node.getOutputCount());
+            return HEADER_H + rows * PIN_ROW_H + FOOTER_H;
+        }
         int rows = Math.max(node.getInputCount(), node.getOutputCount());
         int paramExtra = hasParamRow(node.type) ? PARAM_ROW_H : 0;
         return HEADER_H + Math.max(1, rows) * PIN_ROW_H + paramExtra + FOOTER_H;
@@ -1319,7 +1359,7 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
         return switch (type) {
             case CONSTANT, VAR_GET, VAR_SET, COMPARE, CLAMP, MAP, HYSTERESIS,
                  DELAY, PULSE, CLOCK, SMOOTH, CHANNEL_IN, CHANNEL_OUT, CREATE_LINK_OUT,
-                 NET_DEVICE_READ, NET_DEVICE_ACTUATE, OUTPUT_DISPLAY,
+                 NET_DEVICE_READ, NET_DEVICE_ACTUATE,
                  SUB_INPUT, SUB_OUTPUT, SUBGRAPH -> true;
             default -> false;
         };
@@ -1515,7 +1555,10 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
             return true;
         }
         closeContextMenu();
-        if (insidePaletteList(mouseX, mouseY)) {
+        if (projectTreeMode && projectTreePanel.mouseScrolled(mouseX, mouseY, delta)) {
+            return true;
+        }
+        if (!projectTreeMode && insidePaletteList(mouseX, mouseY)) {
             double maxScroll = maxPaletteScroll();
             if (maxScroll > 0.0) {
                 paletteScroll = Math.max(0.0, Math.min(maxScroll, paletteScroll - delta * 18.0));
@@ -1544,7 +1587,24 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
         if (settingsOverlay.mouseClicked(mouseX, mouseY, button)) return true;
         if (contextMenuOverlay.mouseClicked(mouseX, mouseY, button)) return true;
 
-        if (insidePaletteList(mouseX, mouseY)) {
+        // 最左侧类 IDEA 竖条：[节点] | [结构]
+        if (button == 0 && mouseX >= this.leftPos + 2 && mouseX <= this.leftPos + TOOL_STRIP_W
+                && mouseY >= this.topPos + TOP_BAR_H + 4 && mouseY <= this.topPos + TOP_BAR_H + 94) {
+            int relY = (int) (mouseY - (this.topPos + TOP_BAR_H + 4));
+            if (relY < 44) {
+                setLeftSidebarMode(false);
+                return true;
+            } else if (relY >= 46 && relY < 90) {
+                setLeftSidebarMode(true);
+                return true;
+            }
+        }
+
+        if (projectTreeMode && projectTreePanel.mouseClicked(mouseX, mouseY, button)) {
+            return true;
+        }
+
+        if (!projectTreeMode && insidePaletteList(mouseX, mouseY)) {
             for (PaletteRow row : paletteRows) {
                 if (row.secondary != null && row.secondary.mouseClicked(mouseX, mouseY, button)) {
                     return true;
@@ -1667,7 +1727,27 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
             int nh = getNodeHeight(node);
 
             if (wx >= nx && wx <= nx + NODE_W && wy >= ny && wy <= ny + nh) {
-                // 3. 删除按钮
+                // 3. 显示节点右上角 + / - 添加/减少输出引脚
+                if (button == 0 && !Screen.hasControlDown() && node.type == NodeType.OUTPUT_DISPLAY && wy <= ny + HEADER_H) {
+                    if (wx >= nx + NODE_W - 23 && wx < nx + NODE_W - 14) {
+                        int cur = node.getDisplayChannelCount();
+                        if (cur < 6) {
+                            node.paramA = cur + 1;
+                            if (editingModule == null) syncGraphToServer();
+                        }
+                        return true;
+                    }
+                    int cur = node.getDisplayChannelCount();
+                    if (cur > 0 && wx >= nx + NODE_W - 32 && wx < nx + NODE_W - 23) {
+                        int next = cur - 1;
+                        node.paramA = next;
+                        target.getWires().removeIf(w -> w.fromNodeId == node.id && w.fromPin >= next);
+                        if (editingModule == null) syncGraphToServer();
+                        return true;
+                    }
+                }
+
+                // 3b. 删除按钮
                 if (button == 0 && !Screen.hasControlDown() && wx >= nx + NODE_W - 14 && wy <= ny + HEADER_H) {
                     target.removeNode(node.id);
                     selectedNodeIds.remove(node.id);
@@ -2005,6 +2085,7 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
         if (groupManagerOverlay.keyPressed(keyCode, scanCode, modifiers)) return true;
         if (settingsOverlay.keyPressed(keyCode)) return true;
         if (contextMenuOverlay.keyPressed(keyCode)) return true;
+        if (projectTreeMode && projectTreePanel.keyPressed(keyCode, scanCode, modifiers)) return true;
         if (textEditBox != null && textEditBox.isVisible() && textEditBox.isFocused()) {
             if (keyCode == 257 || keyCode == 335) {
                 commitTextEdit();
@@ -2061,6 +2142,9 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
         if (groupManagerOverlay.charTyped(codePoint, modifiers)) {
             return true;
         }
+        if (projectTreeMode && projectTreePanel.charTyped(codePoint, modifiers)) {
+            return true;
+        }
         return super.charTyped(codePoint, modifiers);
     }
 
@@ -2085,42 +2169,68 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
         gui.fill(x, y + 2, x + 2, y + 4, COL_BRASS_ACCENT);
         gui.fill(x + imageWidth - 2, y + 2, x + imageWidth, y + 4, COL_BRASS_ACCENT);
 
-        // 3. 左侧元件栏 + 黄铜分隔线 + 滚轮列表
-        gui.fill(x + 2, y + TOP_BAR_H + 2, x + PALETTE_W - 1, y + imageHeight - 3, COL_WOOD_OUTER);
-        gui.fill(x + 3, y + TOP_BAR_H + 3, x + PALETTE_W - 2, y + imageHeight - 4, COL_WOOD_WELL);
+        // 3a. 最左侧类 IDEA 竖条：[节点] | [结构]
+        int stripX = x + 2;
+        int stripY = y + TOP_BAR_H + 2;
+        gui.fill(stripX, stripY, x + TOOL_STRIP_W + 1, y + imageHeight - 3, COL_WOOD_OUTER);
+        gui.fill(stripX + 1, stripY + 1, x + TOOL_STRIP_W, y + imageHeight - 4, 0xFF2B2018);
 
-        int divY = paletteDividerY();
-        gui.fill(x + 4, divY, x + PALETTE_W - 3, divY + 1, COL_WOOD_OUTER);
-        gui.fill(x + 6, divY + 1, x + PALETTE_W - 5, divY + 2, COL_BRASS_ACCENT);
-        gui.fill(x + 4, divY + 2, x + PALETTE_W - 3, divY + 3, COL_WOOD_LIGHT);
+        int tab1Y = y + TOP_BAR_H + 4;
+        int tab2Y = tab1Y + 46;
+        boolean hovTab1 = mouseX >= stripX && mouseX <= x + TOOL_STRIP_W && mouseY >= tab1Y && mouseY < tab1Y + 44;
+        boolean hovTab2 = mouseX >= stripX && mouseX <= x + TOOL_STRIP_W && mouseY >= tab2Y && mouseY < tab2Y + 44;
+        gui.fill(stripX + 1, tab1Y, x + TOOL_STRIP_W, tab1Y + 44, !projectTreeMode ? 0xFF5A3E28 : (hovTab1 ? 0xFF422F20 : 0xFF2E2219));
+        if (!projectTreeMode) gui.fill(stripX + 1, tab1Y, stripX + 3, tab1Y + 44, COL_BRASS_ACCENT);
+        gui.drawString(this.font, "节", stripX + 4, tab1Y + 10, !projectTreeMode ? 0xFFF2D272 : 0xFFAFA89C, false);
+        gui.drawString(this.font, "点", stripX + 4, tab1Y + 24, !projectTreeMode ? 0xFFF2D272 : 0xFFAFA89C, false);
 
-        int plLeft = paletteListLeft();
-        int plTop = paletteListTop();
-        int plRight = paletteListRight();
-        int plBottom = paletteListBottom();
-        gui.fill(plLeft, plTop, plRight, plBottom, 0xFF3A271D);
-        gui.enableScissor(plLeft, plTop, plRight, plBottom);
-        boolean mouseInPalette = !isAnyModalOpen() && !contextMenuOverlay.isOpen() && insidePaletteList(mouseX, mouseY);
-        int mx = mouseInPalette ? mouseX : -9999;
-        int my = mouseInPalette ? mouseY : -9999;
-        for (PaletteRow row : paletteRows) {
-            row.primary.render(gui, mx, my, partialTick);
-            if (row.secondary != null) {
-                row.secondary.render(gui, mx, my, partialTick);
+        gui.fill(stripX + 1, tab2Y, x + TOOL_STRIP_W, tab2Y + 44, projectTreeMode ? 0xFF5A3E28 : (hovTab2 ? 0xFF422F20 : 0xFF2E2219));
+        if (projectTreeMode) gui.fill(stripX + 1, tab2Y, stripX + 3, tab2Y + 44, COL_BRASS_ACCENT);
+        gui.drawString(this.font, "结", stripX + 4, tab2Y + 10, projectTreeMode ? 0xFFF2D272 : 0xFFAFA89C, false);
+        gui.drawString(this.font, "构", stripX + 4, tab2Y + 24, projectTreeMode ? 0xFFF2D272 : 0xFFAFA89C, false);
+
+        // 3b. 左侧侧边栏（节点元件栏 或 项目结构树）
+        int sideLeft = x + TOOL_STRIP_W + 2;
+        int sideRight = x + TOOL_STRIP_W + PALETTE_W - 1;
+        gui.fill(sideLeft, y + TOP_BAR_H + 2, sideRight, y + imageHeight - 3, COL_WOOD_OUTER);
+        gui.fill(sideLeft + 1, y + TOP_BAR_H + 3, sideRight - 1, y + imageHeight - 4, COL_WOOD_WELL);
+
+        if (projectTreeMode) {
+            projectTreePanel.render(gui, mouseX, mouseY, partialTick);
+        } else {
+            int divY = paletteDividerY();
+            gui.fill(sideLeft + 2, divY, sideRight - 2, divY + 1, COL_WOOD_OUTER);
+            gui.fill(sideLeft + 4, divY + 1, sideRight - 4, divY + 2, COL_BRASS_ACCENT);
+            gui.fill(sideLeft + 2, divY + 2, sideRight - 2, divY + 3, COL_WOOD_LIGHT);
+
+            int plLeft = paletteListLeft();
+            int plTop = paletteListTop();
+            int plRight = paletteListRight();
+            int plBottom = paletteListBottom();
+            gui.fill(plLeft, plTop, plRight, plBottom, 0xFF3A271D);
+            gui.enableScissor(plLeft, plTop, plRight, plBottom);
+            boolean mouseInPalette = !isAnyModalOpen() && !contextMenuOverlay.isOpen() && insidePaletteList(mouseX, mouseY);
+            int mx = mouseInPalette ? mouseX : -9999;
+            int my = mouseInPalette ? mouseY : -9999;
+            for (PaletteRow row : paletteRows) {
+                row.primary.render(gui, mx, my, partialTick);
+                if (row.secondary != null) {
+                    row.secondary.render(gui, mx, my, partialTick);
+                }
             }
-        }
-        gui.disableScissor();
+            gui.disableScissor();
 
-        double maxScroll = maxPaletteScroll();
-        int trackX = plRight - 4;
-        gui.fill(trackX, plTop + 2, trackX + 3, plBottom - 2, 0xFF281A12);
-        if (maxScroll > 0.0) {
-            int trackH = Math.max(8, (plBottom - 2) - (plTop + 2));
-            int viewH = Math.max(1, plBottom - plTop);
-            int thumbH = Math.max(14, (int) Math.round(trackH * (viewH / (double) Math.max(viewH, paletteContentHeight))));
-            int thumbY = plTop + 2 + (int) Math.round((trackH - thumbH) * (paletteScroll / maxScroll));
-            gui.fill(trackX, thumbY, trackX + 3, thumbY + thumbH, COL_BRASS_ACCENT);
-            gui.fill(trackX, thumbY, trackX + 2, thumbY + 1, 0xFFF2D272);
+            double maxScroll = maxPaletteScroll();
+            int trackX = plRight - 4;
+            gui.fill(trackX, plTop + 2, trackX + 3, plBottom - 2, 0xFF281A12);
+            if (maxScroll > 0.0) {
+                int trackH = Math.max(8, (plBottom - 2) - (plTop + 2));
+                int viewH = Math.max(1, plBottom - plTop);
+                int thumbH = Math.max(14, (int) Math.round(trackH * (viewH / (double) Math.max(viewH, paletteContentHeight))));
+                int thumbY = plTop + 2 + (int) Math.round((trackH - thumbH) * (paletteScroll / maxScroll));
+                gui.fill(trackX, thumbY, trackX + 3, thumbY + thumbH, COL_BRASS_ACCENT);
+                gui.fill(trackX, thumbY, trackX + 2, thumbY + 1, 0xFFF2D272);
+            }
         }
 
         // 4. 右侧点阵工作区
@@ -2171,37 +2281,30 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
         double wyMouse = screenToWorldY(mouseY);
         NodeGraph target = activeGraph();
 
-        // 预计算全部连线折线，并检测重叠线段以自动分色
-        List<GraphWire> wires = target.getWires();
-        List<List<int[]>> polylines = new ArrayList<>(wires.size());
-        for (GraphWire wire : wires) {
-            polylines.add(buildWirePolyline(wire, target));
-        }
+        // 视口裁剪边界（世界坐标）
+        double viewMinX = screenToWorldX(cl) - 16.0;
+        double viewMinY = screenToWorldY(ct) - 16.0;
+        double viewMaxX = screenToWorldX(cr) + 16.0;
+        double viewMaxY = screenToWorldY(cb) + 16.0;
 
+        // 缓存连线折线与重叠分色（仅节点/连线布局变更时重算，消除每帧 O(W^2) 卡顿）
         boolean autoColor = isOverlapWireColorEnabled();
-        int overlapCounter = 0;
-        for (int wi = 0; wi < wires.size(); wi++) {
-            GraphWire wire = wires.get(wi);
-            List<int[]> poly = polylines.get(wi);
-            if (poly.size() < 2) {
+        ensureWireCache(target, autoColor);
+
+        for (CachedWire cw : cachedWires) {
+            if (cw.maxX < viewMinX || cw.minX > viewMaxX || cw.maxY < viewMinY || cw.minY > viewMaxY) {
                 continue;
             }
-            boolean overlapsEarlier = false;
-            if (autoColor) {
-                for (int prev = 0; prev < wi && !overlapsEarlier; prev++) {
-                    if (polylinesOverlap(poly, polylines.get(prev))) {
-                        overlapsEarlier = true;
-                    }
-                }
-            }
-            double[] fromMulti = liveMulti.get(wire.fromNodeId);
-            double val = (fromMulti != null && wire.fromPin >= 0 && wire.fromPin < fromMulti.length)
-                    ? fromMulti[wire.fromPin]
-                    : live.getOrDefault(wire.fromNodeId, 0.0);
+            GraphWire wire = cw.wire;
+            List<int[]> poly = cw.poly;
             int wireColor;
-            if (overlapsEarlier) {
-                wireColor = OVERLAP_WIRE_PALETTE[(overlapCounter++) % OVERLAP_WIRE_PALETTE.length];
+            if (cw.overlapColor != 0) {
+                wireColor = cw.overlapColor;
             } else {
+                double[] fromMulti = liveMulti.get(wire.fromNodeId);
+                double val = (fromMulti != null && wire.fromPin >= 0 && wire.fromPin < fromMulti.length)
+                        ? fromMulti[wire.fromPin]
+                        : live.getOrDefault(wire.fromNodeId, 0.0);
                 wireColor = Math.abs(val) > 1e-4 ? 0xFF56C97E : COL_BRASS_ACCENT;
             }
 
@@ -2236,6 +2339,10 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
         }
 
         for (GraphNode node : target.getNodes()) {
+            int nh = getNodeHeight(node);
+            if (node.x + NODE_W < viewMinX || node.x > viewMaxX || node.y + nh < viewMinY || node.y > viewMaxY) {
+                continue;
+            }
             boolean logicMathWarn = shouldShowLogicMathWarning(target, node, live, liveMulti);
             renderNode(gui, node, live.getOrDefault(node.id, 0.0), liveMulti.get(node.id),
                     timingUnlocked, logicMathWarn, wxMouse, wyMouse);
@@ -2256,6 +2363,65 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
         }
 
         gui.disableScissor();
+    }
+
+    private void ensureWireCache(NodeGraph target, boolean autoColor) {
+        long sig = autoColor ? 31L : 17L;
+        for (GraphNode n : target.getNodes()) {
+            sig = sig * 31L + n.id;
+            sig = sig * 31L + n.x;
+            sig = sig * 31L + n.y;
+            sig = sig * 31L + n.getInputCount();
+            sig = sig * 31L + n.getOutputCount();
+        }
+        List<GraphWire> wires = target.getWires();
+        sig = sig * 31L + wires.size();
+        for (GraphWire w : wires) {
+            sig = sig * 31L + w.fromNodeId;
+            sig = sig * 31L + w.fromPin;
+            sig = sig * 31L + w.toNodeId;
+            sig = sig * 31L + w.toPin;
+            for (int[] wp : w.waypoints) {
+                sig = sig * 31L + wp[0];
+                sig = sig * 31L + wp[1];
+            }
+        }
+        if (sig == lastWireCacheSig) {
+            return;
+        }
+        lastWireCacheSig = sig;
+        cachedWires.clear();
+
+        List<List<int[]>> polys = new ArrayList<>(wires.size());
+        for (GraphWire w : wires) {
+            polys.add(buildWirePolyline(w, target));
+        }
+        int overlapCounter = 0;
+        for (int wi = 0; wi < wires.size(); wi++) {
+            GraphWire w = wires.get(wi);
+            List<int[]> poly = polys.get(wi);
+            if (poly.size() < 2) continue;
+            int minX = Integer.MAX_VALUE, minY = Integer.MAX_VALUE;
+            int maxX = Integer.MIN_VALUE, maxY = Integer.MIN_VALUE;
+            for (int[] pt : poly) {
+                if (pt[0] < minX) minX = pt[0];
+                if (pt[1] < minY) minY = pt[1];
+                if (pt[0] > maxX) maxX = pt[0];
+                if (pt[1] > maxY) maxY = pt[1];
+            }
+            boolean overlapsEarlier = false;
+            if (autoColor) {
+                for (int prev = 0; prev < wi && !overlapsEarlier; prev++) {
+                    if (polylinesOverlap(poly, polys.get(prev))) {
+                        overlapsEarlier = true;
+                    }
+                }
+            }
+            int overlapCol = overlapsEarlier
+                    ? OVERLAP_WIRE_PALETTE[(overlapCounter++) % OVERLAP_WIRE_PALETTE.length]
+                    : 0;
+            cachedWires.add(new CachedWire(w, poly, overlapCol, minX - 4, minY - 4, maxX + 4, maxY + 4));
+        }
     }
 
     private static boolean polylinesOverlap(List<int[]> p1, List<int[]> p2) {
@@ -2385,7 +2551,20 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
             titleStr = Component.translatable(node.type.getTranslationKey()).getString();
         }
         String headerLabel = logicMathWarn ? ("⚠ " + titleStr) : titleStr;
-        drawNodeText(gui, headerLabel, nx + 4, ny + 4, NODE_W - 18, logicMathWarn ? 0xFFFFEB8A : 0xFFFFFFFF, false);
+        int headerMaxW = node.type == NodeType.OUTPUT_DISPLAY ? (NODE_W - 36) : (NODE_W - 18);
+        drawNodeText(gui, headerLabel, nx + 4, ny + 4, headerMaxW, logicMathWarn ? 0xFFFFEB8A : 0xFFFFFFFF, false);
+
+        if (node.type == NodeType.OUTPUT_DISPLAY) {
+            int outCnt = node.getDisplayChannelCount();
+            boolean hoverPlus = wxMouse >= nx + NODE_W - 23 && wxMouse < nx + NODE_W - 14
+                    && wyMouse >= ny && wyMouse <= ny + HEADER_H;
+            gui.drawString(this.font, "+", nx + NODE_W - 20, ny + 4, hoverPlus ? 0xFF7BE09C : 0xFFE6CFA0, false);
+            if (outCnt > 0) {
+                boolean hoverMinus = wxMouse >= nx + NODE_W - 32 && wxMouse < nx + NODE_W - 23
+                        && wyMouse >= ny && wyMouse <= ny + HEADER_H;
+                gui.drawString(this.font, "-", nx + NODE_W - 29, ny + 4, hoverMinus ? 0xFFFFA070 : 0xFFC5BFA8, false);
+            }
+        }
 
         boolean hoverDel = wxMouse >= nx + NODE_W - 14 && wxMouse <= nx + NODE_W
                 && wyMouse >= ny && wyMouse <= ny + HEADER_H;
@@ -2414,7 +2593,8 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
             }
         }
 
-        // 输出引脚（多输出节点 / 输出显示模块在每个引脚旁实时显示独立数值）
+        // 输出引脚（多输出节点在每个引脚旁实时显示独立数值）
+        boolean isDisplayNode = (node.type == NodeType.OUTPUT_DISPLAY);
         for (int i = 0; i < outNames.length; i++) {
             int py = outputPinWorldY(node, i);
             int px = outputPinWorldX(node);
@@ -2424,9 +2604,25 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
             int pinColor = hoverPin ? 0xFFFFFFFF : (activePin ? 0xFF7BE09C : COL_BRASS_ACCENT);
             gui.fill(px - 4, py - 4, px + 4, py + 4, 0xFF1A1B1E);
             gui.fill(px - 3, py - 3, px + 3, py + 3, pinColor);
-            String outLabel = showPerPinVal ? (outNames[i] + ":" + formatValue(pinVal)) : outNames[i];
-            int outCol = showPerPinVal ? (activePin ? 0xFF7BE09C : 0xFFD8D4C8) : 0xFFEAE4D5;
-            drawNodeText(gui, outLabel, px - 6, py - 4, showPerPinVal ? 62 : 52, outCol, true);
+            String outLabel = isDisplayNode ? ("出" + (i + 1)) : (showPerPinVal ? (outNames[i] + ":" + formatValue(pinVal)) : outNames[i]);
+            int outCol = (showPerPinVal && !isDisplayNode) ? (activePin ? 0xFF7BE09C : 0xFFD8D4C8) : 0xFFEAE4D5;
+            drawNodeText(gui, outLabel, px - 6, py - 4, isDisplayNode ? 22 : (showPerPinVal ? 62 : 52), outCol, true);
+        }
+
+        // 显示节点中间专属数字显示屏
+        if (isDisplayNode) {
+            int boxL = nx + 28;
+            int boxR = nx + NODE_W - (outNames.length > 0 ? 28 : 8);
+            int boxT = ny + HEADER_H + 3;
+            int boxB = ny + nh - FOOTER_H - 3;
+            gui.fill(boxL - 1, boxT - 1, boxR + 1, boxB + 1, 0xFF4C6355);
+            gui.fill(boxL, boxT, boxR, boxB, 0xFF121815);
+            String valTxt = formatValue(liveValue);
+            int valCol = Math.abs(liveValue) > 1e-4 ? 0xFF7BF2A4 : 0xFF8AA896;
+            int tw = Math.min(boxR - boxL - 4, this.font.width(valTxt));
+            int txMid = boxL + Math.max(2, (boxR - boxL - tw) / 2);
+            int tyMid = boxT + Math.max(2, (boxB - boxT - 8) / 2);
+            drawNodeText(gui, valTxt, txMid, tyMid, boxR - boxL - 4, valCol, false);
         }
 
         // 参数行
@@ -2501,8 +2697,11 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
             int mode = Config.SPEC.isLoaded() ? Config.EDITOR_LOGIC_MATH_MODE.get() : 0;
             String warnTxt = (mode == 2 ? "非布尔→0 | =" : "数学→0/1 | =") + formatValue(liveValue);
             drawNodeText(gui, warnTxt, nx + 5, footY + 3, NODE_W - 10, 0xFFF5C842, false);
-        } else if (outNames.length > 1 || node.type == NodeType.OUTPUT_DISPLAY) {
-            StringBuilder sb = new StringBuilder(node.type == NodeType.OUTPUT_DISPLAY ? "显示: " : "输出: ");
+        } else if (node.type == NodeType.OUTPUT_DISPLAY) {
+            String hint = outNames.length == 0 ? "右上角 + 添加输出" : ("透传输出 ×" + outNames.length);
+            drawNodeText(gui, hint, nx + 5, footY + 3, NODE_W - 10, 0xFF9AC8A8, false);
+        } else if (outNames.length > 1) {
+            StringBuilder sb = new StringBuilder("输出: ");
             for (int i = 0; i < outNames.length; i++) {
                 if (i > 0) sb.append(" | ");
                 double pv = (multiVals != null && i < multiVals.length) ? multiVals[i] : (i == 0 ? liveValue : 0.0);

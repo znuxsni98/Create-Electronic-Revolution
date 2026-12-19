@@ -28,6 +28,7 @@ public class NodeGraph {
     private GroupTreeData variableGroups = new GroupTreeData();
     private GroupTreeData moduleGroups = new GroupTreeData();
     private GroupTreeData networkGroups = new GroupTreeData();
+    private ProjectFileTree projectTree = new ProjectFileTree();
     private int nextNodeId = 1;
     private int nextModuleId = 1;
 
@@ -72,6 +73,47 @@ public class NodeGraph {
 
     public GroupTreeData getNetworkGroups() {
         return networkGroups;
+    }
+
+    public ProjectFileTree getProjectTree() {
+        return projectTree;
+    }
+
+    public CompoundTag toWorkingCanvasNbt() {
+        CompoundTag tag = new CompoundTag();
+        tag.putInt("NextNodeId", nextNodeId);
+        ListTag nodeList = new ListTag();
+        for (GraphNode node : nodes) {
+            nodeList.add(node.toNbt());
+        }
+        tag.put("Nodes", nodeList);
+        ListTag wireList = new ListTag();
+        for (GraphWire wire : wires) {
+            wireList.add(wire.toNbt());
+        }
+        tag.put("Wires", wireList);
+        return tag;
+    }
+
+    public void loadWorkingCanvasFromNbt(CompoundTag tag) {
+        nodes.clear();
+        wires.clear();
+        nextNodeId = 1;
+        if (tag == null || tag.isEmpty()) {
+            return;
+        }
+        int maxId = 0;
+        ListTag nodeList = tag.getList("Nodes", Tag.TAG_COMPOUND);
+        for (int i = 0; i < nodeList.size(); i++) {
+            GraphNode node = GraphNode.fromNbt(nodeList.getCompound(i));
+            nodes.add(node);
+            if (node.id > maxId) maxId = node.id;
+        }
+        nextNodeId = Math.max(tag.getInt("NextNodeId"), maxId + 1);
+        ListTag wireList = tag.getList("Wires", Tag.TAG_COMPOUND);
+        for (int i = 0; i < wireList.size(); i++) {
+            wires.add(GraphWire.fromNbt(wireList.getCompound(i)));
+        }
     }
 
     public void removeModuleFromLibrary(String moduleId) {
@@ -422,6 +464,7 @@ public class NodeGraph {
         if (!networkGroups.isEmpty()) {
             tag.put("NetGroups", networkGroups.toNbt());
         }
+        tag.put("ProjectTree", projectTree.toNbt());
         return tag;
     }
 
@@ -471,6 +514,9 @@ public class NodeGraph {
         }
         if (tag.contains("NetGroups", Tag.TAG_COMPOUND)) {
             graph.networkGroups = GroupTreeData.fromNbt(tag.getCompound("NetGroups"));
+        }
+        if (tag.contains("ProjectTree", Tag.TAG_COMPOUND)) {
+            graph.projectTree = ProjectFileTree.fromNbt(tag.getCompound("ProjectTree"));
         }
         return graph;
     }

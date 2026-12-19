@@ -147,5 +147,6 @@
   "gui.create_electronic_revolution.connector.mode_actuate_toggle": "模式：[操作] 开关附着门 / 拉杆 / 设备",
   "gui.create_electronic_revolution.node_cat.network": "网络",
   "gui.create_electronic_revolution.node.net_device_read": "设备信息读取",
-  "gui.create_electronic_revolution.node.net_device_actuate": "设备远程操作"
+  "gui.create_electronic_revolution.node.net_device_actuate": "设备远程操作",
+  "item.create_electronic_revolution.old_hard_drive": "老旧硬盘"
 }

@@ -1,5 +1,8 @@
 package com.minecart.create_electronic_revolution.content.rack;
 
+import com.minecart.create_electronic_revolution.content.graph.NodeGraph;
+import com.minecart.create_electronic_revolution.content.graph.PresetProgramManager;
+import com.minecart.create_electronic_revolution.content.item.OldHardDriveItem;
 import com.minecart.create_electronic_revolution.content.item.ProgramDiskItem;
 import com.minecart.create_electronic_revolution.init.ModBlockEntities;
 import com.minecart.create_electronic_revolution.init.item.ModItems;
@@ -41,7 +44,7 @@ public class DiskWriterBlockEntity extends BlockEntity implements IRackInventory
 
         @Override
         public boolean isItemValid(int slot, @NotNull ItemStack stack) {
-            return stack.is(ModItems.PROGRAM_DISK.get());
+            return stack.is(ModItems.PROGRAM_DISK.get()) || stack.is(ModItems.OLD_HARD_DRIVE.get());
         }
 
         @Override
@@ -70,17 +73,32 @@ public class DiskWriterBlockEntity extends BlockEntity implements IRackInventory
 
     public boolean hasDisk() {
         ItemStack disk = getDisk();
-        return !disk.isEmpty() && disk.is(ModItems.PROGRAM_DISK.get());
+        return !disk.isEmpty() && (disk.is(ModItems.PROGRAM_DISK.get()) || disk.is(ModItems.OLD_HARD_DRIVE.get()));
+    }
+
+    public boolean isOldHardDrive() {
+        ItemStack disk = getDisk();
+        return !disk.isEmpty() && disk.is(ModItems.OLD_HARD_DRIVE.get());
     }
 
     public boolean hasBootableDisk() {
         ItemStack disk = getDisk();
-        return !disk.isEmpty() && disk.is(ModItems.PROGRAM_DISK.get()) && ProgramDiskItem.isBootable(disk);
+        if (disk.isEmpty()) return false;
+        if (disk.is(ModItems.OLD_HARD_DRIVE.get())) {
+            return PresetProgramManager.getPreset(OldHardDriveItem.getProgramId(disk)) != null;
+        }
+        return disk.is(ModItems.PROGRAM_DISK.get()) && ProgramDiskItem.isBootable(disk);
     }
 
     public String getBootDiskName() {
         ItemStack disk = getDisk();
-        if (disk.isEmpty() || !disk.is(ModItems.PROGRAM_DISK.get())) {
+        if (disk.isEmpty()) {
+            return "";
+        }
+        if (disk.is(ModItems.OLD_HARD_DRIVE.get())) {
+            return OldHardDriveItem.getDisplayTitle(disk);
+        }
+        if (!disk.is(ModItems.PROGRAM_DISK.get())) {
             return "";
         }
         String name = ProgramDiskItem.getProgramName(disk);
@@ -124,7 +142,14 @@ public class DiskWriterBlockEntity extends BlockEntity implements IRackInventory
     @Nullable
     public CompoundTag readGraphFromDisk() {
         ItemStack disk = getDisk();
-        if (disk.isEmpty() || !disk.is(ModItems.PROGRAM_DISK.get()) || !ProgramDiskItem.hasGraphData(disk)) {
+        if (disk.isEmpty()) {
+            return null;
+        }
+        if (disk.is(ModItems.OLD_HARD_DRIVE.get())) {
+            NodeGraph preset = PresetProgramManager.loadGraphCopy(OldHardDriveItem.getProgramId(disk));
+            return preset != null ? preset.toNbt() : null;
+        }
+        if (!disk.is(ModItems.PROGRAM_DISK.get()) || !ProgramDiskItem.hasGraphData(disk)) {
             return null;
         }
         return ProgramDiskItem.getGraphData(disk);
@@ -148,7 +173,9 @@ public class DiskWriterBlockEntity extends BlockEntity implements IRackInventory
                         Component.translatable("tooltip.create_electronic_revolution.program_disk.bootable")
                                 .withStyle(ChatFormatting.GREEN)));
             }
-            if (ProgramDiskItem.hasGraphData(getDisk())) {
+            if (isOldHardDrive()) {
+                tooltip.add(Component.literal("    [只读预制代码 · 不可覆写]").withStyle(ChatFormatting.YELLOW));
+            } else if (ProgramDiskItem.hasGraphData(getDisk())) {
                 tooltip.add(Component.literal("    ").append(
                         Component.translatable("tooltip.create_electronic_revolution.program_disk.has_data")
                                 .withStyle(ChatFormatting.GRAY)));

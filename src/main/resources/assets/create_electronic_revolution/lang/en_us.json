@@ -132,5 +132,6 @@
   "gui.create_electronic_revolution.connector.mode_actuate_toggle": "Mode: [Actuate] Toggle Attached Door / Lever / Device",
   "gui.create_electronic_revolution.node_cat.network": "Network",
   "gui.create_electronic_revolution.node.net_device_read": "Read Device Info",
-  "gui.create_electronic_revolution.node.net_device_actuate": "Actuate Device"
+  "gui.create_electronic_revolution.node.net_device_actuate": "Actuate Device",
+  "item.create_electronic_revolution.old_hard_drive": "Old Hard Drive"
 }

@@ -1,0 +1,22 @@
+{
+  "title": "炮塔弹药防线监控",
+  "description": "实时读取炮塔弹药频段，低于阈值 32 时同时触发基地红石警报与补给信号",
+  "variables": {
+    "弹药警戒线": 32.0
+  },
+  "nodes": [
+    { "id": 1, "type": "net_device_read", "x": 40, "y": 60, "textParam": "turret_ammo" },
+    { "id": 2, "type": "var_get", "x": 40, "y": 175, "textParam": "弹药警戒线" },
+    { "id": 3, "type": "compare", "x": 230, "y": 95, "paramA": 2.0 },
+    { "id": 4, "type": "output_display", "x": 230, "y": 215, "paramA": 1.0 },
+    { "id": 5, "type": "redstone_out", "x": 430, "y": 65 },
+    { "id": 6, "type": "net_device_actuate", "x": 430, "y": 170, "textParam": "ammo_resupply" }
+  ],
+  "wires": [
+    { "from": 1, "fromPin": 0, "to": 3, "toPin": 0 },
+    { "from": 2, "fromPin": 0, "to": 3, "toPin": 1 },
+    { "from": 1, "fromPin": 0, "to": 4, "toPin": 0 },
+    { "from": 3, "fromPin": 0, "to": 5, "toPin": 0 },
+    { "from": 3, "fromPin": 0, "to": 6, "toPin": 0 }
+  ]
+}

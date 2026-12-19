@@ -1,0 +1,17 @@
+{
+  "title": "滞回节能供电控制",
+  "description": "电量低于 20% 启动备用发电机，充至 85% 后自动断开以防频繁抖动",
+  "nodes": [
+    { "id": 1, "type": "net_device_read", "x": 40, "y": 95, "textParam": "battery_pct" },
+    { "id": 2, "type": "hysteresis", "x": 230, "y": 95, "paramA": 20.0, "paramB": 85.0 },
+    { "id": 3, "type": "not", "x": 420, "y": 95 },
+    { "id": 4, "type": "output_display", "x": 230, "y": 210, "paramA": 0.0 },
+    { "id": 5, "type": "net_device_actuate", "x": 590, "y": 95, "textParam": "backup_generator" }
+  ],
+  "wires": [
+    { "from": 1, "fromPin": 0, "to": 2, "toPin": 0 },
+    { "from": 1, "fromPin": 0, "to": 4, "toPin": 0 },
+    { "from": 2, "fromPin": 0, "to": 3, "toPin": 0 },
+    { "from": 3, "fromPin": 0, "to": 5, "toPin": 0 }
+  ]
+}

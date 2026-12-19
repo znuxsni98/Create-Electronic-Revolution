@@ -74,7 +74,7 @@ public class GraphNode {
             case VAR_GET, VAR_SET -> textParam = "变量1";
             case SUB_INPUT -> textParam = "输入";
             case SUB_OUTPUT -> textParam = "输出";
-            case OUTPUT_DISPLAY -> paramA = 2.0;
+            case OUTPUT_DISPLAY -> paramA = 0.0;
             case SUBGRAPH -> {
                 textParam = "封装模块";
                 paramA = 1.0;
@@ -151,7 +151,7 @@ public class GraphNode {
     }
 
     public int getDisplayChannelCount() {
-        return Math.max(1, Math.min(6, (int) Math.round(paramA)));
+        return Math.max(0, Math.min(6, (int) Math.round(paramA)));
     }
 
     public String[] getInputNames() {
@@ -159,10 +159,7 @@ public class GraphNode {
             return subInputNames.toArray(new String[0]);
         }
         if (type == NodeType.OUTPUT_DISPLAY) {
-            int n = getDisplayChannelCount();
-            String[] arr = new String[n];
-            for (int i = 0; i < n; i++) arr[i] = "输入" + (i + 1);
-            return arr;
+            return new String[]{"输入"};
         }
         String[] base = type.getInputNames();
         if (!inlineConstA && !inlineConstB) {
@@ -219,7 +216,7 @@ public class GraphNode {
 
     public int getInputCount() {
         if (type == NodeType.SUBGRAPH) return subInputNames.size();
-        if (type == NodeType.OUTPUT_DISPLAY) return getDisplayChannelCount();
+        if (type == NodeType.OUTPUT_DISPLAY) return 1;
         return type.getInputCount();
     }
 

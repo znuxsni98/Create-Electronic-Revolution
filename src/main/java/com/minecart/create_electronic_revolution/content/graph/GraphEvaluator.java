@@ -172,11 +172,36 @@ public class GraphEvaluator {
             if ((a.subGraph == null) != (b.subGraph == null)) {
                 return true;
             }
-            if (a.subGraph != null && !a.subGraph.toNbt().equals(b.subGraph.toNbt())) {
+            if (a.subGraph != null && !isGraphLogicallyEqual(a.subGraph, b.subGraph)) {
                 return true;
             }
         }
         return false;
+    }
+
+    private static boolean isGraphLogicallyEqual(NodeGraph g1, NodeGraph g2) {
+        if (g1 == g2) return true;
+        if (g1 == null || g2 == null) return false;
+        List<GraphNode> n1 = g1.getNodes();
+        List<GraphNode> n2 = g2.getNodes();
+        if (n1.size() != n2.size()) return false;
+        List<GraphWire> w1 = g1.getWires();
+        List<GraphWire> w2 = g2.getWires();
+        if (w1.size() != w2.size()) return false;
+        for (int i = 0; i < n1.size(); i++) {
+            GraphNode a = n1.get(i);
+            GraphNode b = n2.get(i);
+            if (a.id != b.id || isNodeLogicChanged(a, b)) return false;
+        }
+        for (int i = 0; i < w1.size(); i++) {
+            GraphWire a = w1.get(i);
+            GraphWire b = w2.get(i);
+            if (a.fromNodeId != b.fromNodeId || a.fromPin != b.fromPin
+                    || a.toNodeId != b.toNodeId || a.toPin != b.toPin) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private static Set<Long> collectWireKeys(List<GraphWire> wires) {
@@ -442,12 +467,10 @@ public class GraphEvaluator {
                     multiOut[i] = Double.isFinite(v) ? v : 0.0;
                 }
             } else if (node.type == NodeType.OUTPUT_DISPLAY) {
+                double val = (in.length > 0 && Double.isFinite(in[0])) ? in[0] : 0.0;
                 int ch = Math.max(1, node.getOutputCount());
                 multiOut = new double[ch];
-                for (int i = 0; i < ch; i++) {
-                    double v = (i < in.length && Double.isFinite(in[i])) ? in[i] : 0.0;
-                    multiOut[i] = v;
-                }
+                Arrays.fill(multiOut, val);
             } else {
                 double out;
                 if (node.type.requiresTiming() && !timingUnlocked) {

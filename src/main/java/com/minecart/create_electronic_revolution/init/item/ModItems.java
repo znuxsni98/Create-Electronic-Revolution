@@ -2,6 +2,7 @@ package com.minecart.create_electronic_revolution.init.item;
 
 import com.minecart.create_electronic_revolution.CreateElectronicRevolution;
 import com.minecart.create_electronic_revolution.content.item.AmethystTransistorItem;
+import com.minecart.create_electronic_revolution.content.item.OldHardDriveItem;
 import com.minecart.create_electronic_revolution.content.item.ProgramDiskItem;
 import com.minecart.create_electronic_revolution.content.item.StorageDriveItem;
 import com.minecart.create_electronic_revolution.content.wireless.NetworkConnectorItem;
@@ -27,6 +28,10 @@ public class ModItems {
     public static final RegistryObject<Item> PROGRAM_DISK = ITEMS.register(
             "program_disk",
             () -> new ProgramDiskItem(new Item.Properties()));
+
+    public static final RegistryObject<Item> OLD_HARD_DRIVE = ITEMS.register(
+            "old_hard_drive",
+            () -> new OldHardDriveItem(new Item.Properties().stacksTo(1)));
 
     public static final RegistryObject<Item> STORAGE_DRIVE = ITEMS.register(
             "storage_drive",
