@@ -1,7 +1,7 @@
 package com.minecart.create_electronic_revolution.client.ct;
 
 import com.minecart.create_electronic_revolution.CreateElectronicRevolution;
-import com.minecart.create_electronic_revolution.init.block.base.AbstractRackBlock;
+import com.minecart.create_electronic_revolution.init.block.custom.base.AbstractRackBlock;
 import com.simibubi.create.foundation.block.connected.CTSpriteShiftEntry;
 import com.simibubi.create.foundation.block.connected.ConnectedTextureBehaviour;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;

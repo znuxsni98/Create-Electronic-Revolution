@@ -1,7 +1,7 @@
 package com.minecart.create_electronic_revolution.client.render;
 
 import com.minecart.create_electronic_revolution.init.item.custom.ProgramDiskItem;
-import com.minecart.create_electronic_revolution.init.block.base.AbstractRackBlock;
+import com.minecart.create_electronic_revolution.init.block.custom.base.AbstractRackBlock;
 import com.minecart.create_electronic_revolution.init.blockentity.rack.DiskWriterBlockEntity;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;

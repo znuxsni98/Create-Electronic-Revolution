@@ -3,7 +3,7 @@ package com.minecart.create_electronic_revolution.init.blockentity.rack;
 import com.minecart.create_electronic_revolution.computer.ComputerState;
 import com.minecart.create_electronic_revolution.computer.RackClusterHelper;
 import com.minecart.create_electronic_revolution.computer.RackClusterSnapshot;
-import com.minecart.create_electronic_revolution.init.block.base.AbstractRackBlock;
+import com.minecart.create_electronic_revolution.init.block.custom.base.AbstractRackBlock;
 
 import com.minecart.create_electronic_revolution.Config;
 import com.minecart.create_electronic_revolution.computer.graph.GraphEvaluator;

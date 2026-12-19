@@ -1,4 +1,4 @@
-package com.minecart.create_electronic_revolution.init.block.base;
+package com.minecart.create_electronic_revolution.init.block.custom.base;
 
 import com.minecart.create_electronic_revolution.computer.RackClusterHelper;
 

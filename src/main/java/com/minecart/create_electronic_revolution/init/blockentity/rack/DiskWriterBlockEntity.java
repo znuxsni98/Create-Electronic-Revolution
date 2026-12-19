@@ -1,7 +1,7 @@
 package com.minecart.create_electronic_revolution.init.blockentity.rack;
 
 import com.minecart.create_electronic_revolution.computer.RackClusterHelper;
-import com.minecart.create_electronic_revolution.init.block.base.IRackInventoryDropper;
+import com.minecart.create_electronic_revolution.init.block.custom.base.IRackInventoryDropper;
 
 import com.minecart.create_electronic_revolution.computer.graph.NodeGraph;
 import com.minecart.create_electronic_revolution.computer.graph.PresetProgramManager;

@@ -1,4 +1,4 @@
-package com.minecart.create_electronic_revolution.init.block.wireless;
+package com.minecart.create_electronic_revolution.init.block.custom.wireless;
 
 import com.minecart.create_electronic_revolution.init.blockentity.wireless.NetworkConnectorBlockEntity;
 import com.minecart.create_electronic_revolution.init.item.custom.NetworkConnectorItem;
