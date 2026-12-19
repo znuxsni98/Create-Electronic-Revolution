@@ -67,8 +67,11 @@ public class ProcessorRackBlock extends AbstractRackBlock {
                 }
             }
             if (targetSlot >= 0) {
-                if (!level.isClientSide) {
-                    ItemStack toInsert = held.copyWithCount(1);
+                ItemStack toInsert = held.copyWithCount(1);
+                if (level.isClientSide) {
+                    // 客户端立即预测写入槽位，首帧即显示新插入的电子管（随后由服务端数据包权威覆盖）
+                    rack.getInventory().setStackInSlot(targetSlot, toInsert);
+                } else {
                     rack.getInventory().setStackInSlot(targetSlot, toInsert);
                     if (!player.getAbilities().instabuild) {
                         held.shrink(1);
@@ -85,7 +88,9 @@ public class ProcessorRackBlock extends AbstractRackBlock {
         if (slot >= 0) {
             ItemStack existing = rack.getInventory().getStackInSlot(slot);
             if (!existing.isEmpty() && (held.isEmpty() || player.isShiftKeyDown())) {
-                if (!level.isClientSide) {
+                if (level.isClientSide) {
+                    rack.getInventory().extractItem(slot, 1, false);
+                } else {
                     ItemStack extracted = rack.getInventory().extractItem(slot, 1, false);
                     if (!extracted.isEmpty()) {
                         if (!player.getInventory().add(extracted)) {
