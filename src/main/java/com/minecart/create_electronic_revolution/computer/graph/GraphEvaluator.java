@@ -418,7 +418,7 @@ public class GraphEvaluator {
                         dirty.add(node.id);
                     }
                 }
-                case DELAY, PULSE, CLOCK, SMOOTH, CREATE_LINK_IN, EDGE_DETECT, PID, RANDOM, MEM_HOLD, DIFF, SUBGRAPH -> dirty.add(node.id);
+                case DELAY, PULSE, CLOCK, SMOOTH, CREATE_LINK_IN, EDGE_DETECT, RISING_EDGE, FALLING_EDGE, INTEGRATOR, PID, RANDOM, MEM_HOLD, DIFF, SUBGRAPH -> dirty.add(node.id);
                 default -> {
                 }
             }

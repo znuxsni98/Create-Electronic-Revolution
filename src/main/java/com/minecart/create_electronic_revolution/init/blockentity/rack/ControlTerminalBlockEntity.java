@@ -6,6 +6,7 @@ import com.minecart.create_electronic_revolution.computer.RackClusterSnapshot;
 import com.minecart.create_electronic_revolution.init.block.custom.base.AbstractRackBlock;
 
 import com.minecart.create_electronic_revolution.Config;
+import com.minecart.create_electronic_revolution.CreateElectronicRevolution;
 import com.minecart.create_electronic_revolution.computer.graph.GraphEvaluator;
 import com.minecart.create_electronic_revolution.computer.graph.NodeGraph;
 import com.minecart.create_electronic_revolution.gui.container.menu.ControlTerminalMenu;
@@ -66,6 +67,9 @@ public class ControlTerminalBlockEntity extends BlockEntity implements MenuProvi
     private int bootTicksRemaining = 0;
     private int runTickCounter = 0;
     private int syncTickCounter = 0;
+    private double lastLoggedTargetRpm = Double.NaN;
+    private double lastLoggedCooldown = Double.NaN;
+    private long debugCycleCount = 0L;
     private int faultRetryCooldown = 0;
     private boolean lastRedstonePowered = false;
     private int redstoneOutputSignal = 0;
@@ -457,8 +461,44 @@ public class ControlTerminalBlockEntity extends BlockEntity implements MenuProvi
         }
         int incoming = getIncomingRedstoneExcludingSelf();
         evaluator.evaluate(level, nodeGraph, incoming, snapshot.timingUnlocked);
+        debugCycleCount++;
+        logStressDebugIfChanged();
         updateRedstoneOutput(evaluator.getLastRedstoneOutput());
         syncCreateLinkTransmitters();
+    }
+
+    private void logStressDebugIfChanged() {
+        Map<String, Double> vars = evaluator.getVariables();
+        if (!vars.containsKey("目标转速")) {
+            return;
+        }
+        double curRpm = vars.getOrDefault("目标转速", Double.NaN);
+        double curCd = vars.getOrDefault("停机冷却", Double.NaN);
+        boolean rpmChanged = Double.isNaN(lastLoggedTargetRpm) || Math.abs(curRpm - lastLoggedTargetRpm) > 1e-4;
+        boolean cdChanged = Double.isNaN(lastLoggedCooldown) || Math.abs(curCd - lastLoggedCooldown) > 1e-4;
+        if (!rpmChanged && !cdChanged) {
+            return;
+        }
+        StringBuilder reads = new StringBuilder();
+        double risingOut = Double.NaN;
+        double clockOut = Double.NaN;
+        for (com.minecart.create_electronic_revolution.computer.graph.GraphNode n : nodeGraph.getNodes()) {
+            double v = evaluator.getLastOutputs().getOrDefault(n.id, Double.NaN);
+            if (n.type == com.minecart.create_electronic_revolution.computer.graph.NodeType.NET_DEVICE_READ) {
+                if (reads.length() > 0) reads.append(", ");
+                reads.append(n.textParam).append("=").append(String.format(java.util.Locale.ROOT, "%.2f", v));
+            } else if (n.type == com.minecart.create_electronic_revolution.computer.graph.NodeType.CLOCK) {
+                clockOut = v;
+            } else if (n.type == com.minecart.create_electronic_revolution.computer.graph.NodeType.RISING_EDGE) {
+                risingOut = v;
+            }
+        }
+        CreateElectronicRevolution.LOGGER.info(
+                "[CER-StressDebug] pos={} cycle={} tickInt={} timing={} | reads=[{}] | clock={} rising={} | 目标转速: {} -> {} | 停机冷却: {} -> {}",
+                worldPosition.toShortString(), debugCycleCount, snapshot.tickInterval, snapshot.timingUnlocked,
+                reads, clockOut, risingOut, lastLoggedTargetRpm, curRpm, lastLoggedCooldown, curCd);
+        lastLoggedTargetRpm = curRpm;
+        lastLoggedCooldown = curCd;
     }
 
     private int getIncomingRedstoneExcludingSelf() {

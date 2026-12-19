@@ -16,7 +16,7 @@
     { "id": 8,  "type": "var_get",            "x": 20,   "y": 600, "textParam": "停机冷却" },
     { "id": 9,  "type": "constant",           "x": 20,   "y": 680, "paramA": 5.0,   "textParam": "重启冷却周期" },
 
-    { "id": 10, "type": "clock",              "x": 195,  "y": 120, "paramA": 20.0 },
+    { "id": 10, "type": "clock",              "x": 195,  "y": 120, "paramA": 30.0 },
     { "id": 11, "type": "constant",           "x": 195,  "y": 40,  "paramA": 0.1,   "textParam": "防除零下限" },
     { "id": 12, "type": "max",                "x": 360,  "y": 40 },
     { "id": 13, "type": "mul",                "x": 195,  "y": 220 },
