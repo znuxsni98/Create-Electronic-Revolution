@@ -107,12 +107,15 @@ public class NetworkConnectorItem extends BlockItem {
                                                  ItemStack stack, BlockState state) {
         boolean result = super.updateCustomBlockEntityTag(pos, level, player, stack, state);
         if (!level.isClientSide) {
+            BlockEntity placedBe = level.getBlockEntity(pos);
+            if (placedBe instanceof NetworkConnectorBlockEntity placedConnector) {
+                placedConnector.autoSelectDefaultMode();
+            }
             CompoundTag tag = stack.getTag();
             if (tag != null && tag.contains(TAG_BOUND)) {
                 String dim = tag.getString(TAG_DIM);
                 if (level.dimension().location().toString().equals(dim)) {
-                    BlockEntity be = level.getBlockEntity(pos);
-                    if (be instanceof NetworkConnectorBlockEntity connector) {
+                    if (placedBe instanceof NetworkConnectorBlockEntity connector) {
                         BlockPos terminalPos = BlockPos.of(tag.getLong(TAG_BOUND));
                         connector.bindToTerminal(terminalPos);
                         if (player != null) {

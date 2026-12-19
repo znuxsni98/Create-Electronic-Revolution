@@ -7,7 +7,11 @@ import com.simibubi.create.api.equipment.goggles.IHaveGoggleInformation;
 import com.simibubi.create.content.kinetics.KineticNetwork;
 import com.simibubi.create.content.kinetics.base.KineticBlockEntity;
 import com.simibubi.create.content.kinetics.gauge.StressGaugeBlockEntity;
+import com.simibubi.create.content.fluids.tank.FluidTankBlockEntity;
 import com.simibubi.create.content.kinetics.speedController.SpeedControllerBlockEntity;
+import com.simibubi.create.content.redstone.nixieTube.NixieTubeBlockEntity;
+import com.simibubi.create.content.trains.display.FlapDisplayBlockEntity;
+import net.minecraft.world.level.block.entity.SignBlockEntity;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -64,7 +68,10 @@ public class NetworkConnectorBlockEntity extends BlockEntity
     public static final int MODE_READ_OVERSTRESSED = 10;
     public static final int MODE_READ_SPEED_RPM = 11;
     public static final int MODE_ACTUATE_SPEED_RPM = 12;
-    private static final int MODE_COUNT = 13;
+    public static final int MODE_READ_FLUID_AMOUNT = 13;
+    public static final int MODE_READ_BOILER_LEVEL = 14;
+    public static final int MODE_ACTUATE_DISPLAY = 15;
+    private static final int MODE_COUNT = 16;
 
     private static final String[] PRESET_FREQS = {
             "link_1", "link_2", "link_3", "link_4",
@@ -76,6 +83,9 @@ public class NetworkConnectorBlockEntity extends BlockEntity
     private String frequency = "link_1";
     private String customLabel = "";
     private int mode = MODE_AUTO_READ;
+    private int targetLine = 0;
+    private int refreshInterval = 5;
+    private String lastDisplayedText = "";
 
     private boolean signalOnline = false;
     private int lastHops = -1;
@@ -138,6 +148,73 @@ public class NetworkConnectorBlockEntity extends BlockEntity
         return liveValue;
     }
 
+    public int getTargetLine() {
+        return targetLine;
+    }
+
+    public int getRefreshInterval() {
+        return refreshInterval;
+    }
+
+    public boolean isPausedByRedstone() {
+        return level != null && level.hasNeighborSignal(worldPosition);
+    }
+
+    /**
+     * 参考机械动力 Display Link：贴附放置时根据目标方块类型自动选择最合适的默认模式。
+     */
+    public void autoSelectDefaultMode() {
+        if (level == null) return;
+        Direction facing = getBlockState().getValue(NetworkConnectorBlock.FACING);
+        BlockPos targetPos = worldPosition.relative(facing.getOpposite());
+        BlockEntity targetBe = level.getBlockEntity(targetPos);
+        if (targetBe instanceof FlapDisplayBlockEntity || targetBe instanceof NixieTubeBlockEntity || targetBe instanceof SignBlockEntity) {
+            this.mode = MODE_ACTUATE_DISPLAY;
+        } else if (targetBe instanceof SpeedControllerBlockEntity) {
+            this.mode = MODE_ACTUATE_SPEED_RPM;
+        } else if (targetBe instanceof StressGaugeBlockEntity) {
+            this.mode = MODE_READ_STRESS_PCT;
+        } else if (targetBe instanceof FluidTankBlockEntity tank) {
+            FluidTankBlockEntity ctrl = tank.getControllerBE();
+            this.mode = (ctrl != null && ctrl.boiler != null && ctrl.boiler.isActive())
+                    ? MODE_READ_BOILER_LEVEL : MODE_READ_FLUID_PCT;
+        } else {
+            this.mode = MODE_AUTO_READ;
+        }
+        setChanged();
+        syncToClient();
+    }
+
+    /**
+     * 判断指定模式是否与当前附着目标方块原生匹配（用于 GUI 上下文高亮推荐）。
+     */
+    public boolean isModeRecommendedForAttached(int candidateMode) {
+        if (level == null) return true;
+        Direction facing = getBlockState().getValue(NetworkConnectorBlock.FACING);
+        BlockPos targetPos = worldPosition.relative(facing.getOpposite());
+        BlockEntity targetBe = level.getBlockEntity(targetPos);
+        BlockState targetState = level.getBlockState(targetPos);
+        Direction querySide = facing;
+        return switch (candidateMode) {
+            case MODE_AUTO_READ, MODE_READ_REDSTONE, MODE_READ_HOSTILES, MODE_ACTUATE_REDSTONE -> true;
+            case MODE_READ_ITEMS_PCT, MODE_READ_ITEMS_COUNT -> readItemsCount(targetBe, querySide).isPresent();
+            case MODE_READ_FLUID_PCT, MODE_READ_FLUID_AMOUNT -> readFluidAmount(targetBe, querySide).isPresent();
+            case MODE_READ_BOILER_LEVEL -> readBoilerLevel(targetBe).isPresent();
+            case MODE_READ_ENERGY_PCT -> readEnergyFillPercent(targetBe, querySide).isPresent();
+            case MODE_READ_STRESS_PCT, MODE_READ_OVERSTRESSED, MODE_READ_SPEED_RPM -> targetBe instanceof KineticBlockEntity;
+            case MODE_ACTUATE_SPEED_RPM -> targetBe instanceof SpeedControllerBlockEntity;
+            case MODE_ACTUATE_DISPLAY -> targetBe instanceof FlapDisplayBlockEntity
+                    || targetBe instanceof NixieTubeBlockEntity
+                    || targetBe instanceof SignBlockEntity;
+            case MODE_ACTUATE_TOGGLE -> targetState.getBlock() instanceof DoorBlock
+                    || targetState.getBlock() instanceof TrapDoorBlock
+                    || targetState.getBlock() instanceof FenceGateBlock
+                    || targetState.getBlock() instanceof LeverBlock
+                    || targetState.getBlock() instanceof NoteBlock;
+            default -> false;
+        };
+    }
+
     public ItemStack getAttachedBlockStack() {
         if (level == null) return ItemStack.EMPTY;
         Direction facing = getBlockState().getValue(NetworkConnectorBlock.FACING);
@@ -153,12 +230,15 @@ public class NetworkConnectorBlockEntity extends BlockEntity
         return level.getBlockState(targetPos).getBlock().getName().getString();
     }
 
-    public void applyGuiConfig(int nextMode, String nextFreq, String nextLabel) {
+    public void applyGuiConfig(int nextMode, String nextFreq, String nextLabel, int nextLine, int nextRefresh) {
         this.mode = Math.max(0, Math.min(MODE_COUNT - 1, nextMode));
         if (nextFreq != null && !nextFreq.isBlank()) {
             this.frequency = nextFreq.trim();
         }
         this.customLabel = nextLabel == null ? "" : nextLabel.trim();
+        this.targetLine = Math.max(0, Math.min(15, nextLine));
+        this.refreshInterval = (nextRefresh == 20 || nextRefresh == 40) ? nextRefresh : 5;
+        this.lastDisplayedText = "";
         if (!isActuatorMode() && this.redstoneOutput != 0) {
             this.redstoneOutput = 0;
             if (level != null) {
@@ -170,7 +250,8 @@ public class NetworkConnectorBlockEntity extends BlockEntity
     }
 
     public boolean isActuatorMode() {
-        return mode == MODE_ACTUATE_REDSTONE || mode == MODE_ACTUATE_TOGGLE || mode == MODE_ACTUATE_SPEED_RPM;
+        return mode == MODE_ACTUATE_REDSTONE || mode == MODE_ACTUATE_TOGGLE
+                || mode == MODE_ACTUATE_SPEED_RPM || mode == MODE_ACTUATE_DISPLAY;
     }
 
     public void setFrequency(String freq, @Nullable Player player) {
@@ -216,7 +297,12 @@ public class NetworkConnectorBlockEntity extends BlockEntity
 
     public void serverTick(Level level, BlockPos pos, BlockState state) {
         tickCounter++;
-        if (tickCounter % 5 != 0) {
+        int interval = Math.max(5, refreshInterval);
+        if (tickCounter % interval != 0) {
+            return;
+        }
+        // 参考机械动力 Display Link：直接收到外部红石充能时暂停采集/刷新
+        if (level.hasNeighborSignal(pos)) {
             return;
         }
         int range = Config.SPEC.isLoaded() ? Config.WIRELESS_TERMINAL_RANGE.get() : 64;
@@ -247,6 +333,10 @@ public class NetworkConnectorBlockEntity extends BlockEntity
                     if (SimpleChannelBus.hasValue(level, frequency)) {
                         int targetRpm = Math.max(-256, Math.min(256, (int) Math.round(nextVal)));
                         applySpeedControllerRpm(level, targetPos, targetRpm);
+                    }
+                } else if (mode == MODE_ACTUATE_DISPLAY) {
+                    if (SimpleChannelBus.hasValue(level, frequency)) {
+                        applyDisplayTargetText(level, targetPos, nextVal);
                     }
                 }
             } else {
@@ -303,6 +393,8 @@ public class NetworkConnectorBlockEntity extends BlockEntity
             case MODE_READ_ENERGY_PCT -> readEnergyFillPercent(targetBe, querySide).orElse(0.0);
             case MODE_READ_REDSTONE -> readRedstoneOrComparator(level, targetPos, targetState, querySide);
             case MODE_READ_HOSTILES -> countNearbyHostiles(level, selfPos, facing);
+            case MODE_READ_FLUID_AMOUNT -> readFluidAmount(targetBe, querySide).orElse(0.0);
+            case MODE_READ_BOILER_LEVEL -> readBoilerLevel(targetBe).orElse(0.0);
             case MODE_READ_STRESS_PCT -> readKineticStressPercent(targetBe).orElse(0.0);
             case MODE_READ_OVERSTRESSED -> readKineticOverStressed(targetBe).orElse(0.0);
             case MODE_READ_SPEED_RPM -> readKineticSpeedRpm(targetBe).orElse(0.0);
@@ -373,6 +465,62 @@ public class NetworkConnectorBlockEntity extends BlockEntity
         if (storage == null || storage.getMaxEnergyStored() <= 0) return Optional.empty();
         double pct = (storage.getEnergyStored() * 100.0) / storage.getMaxEnergyStored();
         return Optional.of(Math.round(pct * 10.0) / 10.0);
+    }
+
+    private Optional<Double> readFluidAmount(@Nullable BlockEntity be, Direction side) {
+        if (be == null) return Optional.empty();
+        IFluidHandler handler = be.getCapability(ForgeCapabilities.FLUID_HANDLER, side)
+                .orElse(be.getCapability(ForgeCapabilities.FLUID_HANDLER, null).orElse(null));
+        if (handler == null || handler.getTanks() <= 0) return Optional.empty();
+        long amount = 0;
+        for (int i = 0; i < handler.getTanks(); i++) {
+            amount += handler.getFluidInTank(i).getAmount();
+        }
+        return Optional.of((double) amount);
+    }
+
+    private Optional<Double> readBoilerLevel(@Nullable BlockEntity be) {
+        if (be instanceof FluidTankBlockEntity tank) {
+            FluidTankBlockEntity ctrl = tank.getControllerBE();
+            if (ctrl != null && ctrl.boiler != null && ctrl.boiler.isActive()) {
+                return Optional.of((double) ctrl.boiler.activeHeat);
+            }
+        }
+        return Optional.empty();
+    }
+
+    private void applyDisplayTargetText(Level level, BlockPos targetPos, double value) {
+        String numStr = Math.abs(value - Math.rint(value)) < 1e-3
+                ? Long.toString(Math.round(value))
+                : String.format("%.1f", value);
+        String text = (customLabel != null && !customLabel.isBlank())
+                ? (customLabel + " " + numStr)
+                : numStr;
+        if (text.equals(lastDisplayedText)) {
+            return;
+        }
+        BlockEntity targetBe = level.getBlockEntity(targetPos);
+        if (targetBe instanceof FlapDisplayBlockEntity flap) {
+            FlapDisplayBlockEntity ctrl = flap.getController();
+            if (ctrl != null) {
+                int line = Math.max(0, Math.min(Math.max(0, ctrl.getLines().size() - 1), targetLine));
+                ctrl.applyTextManually(line, text);
+                lastDisplayedText = text;
+            }
+            return;
+        }
+        if (targetBe instanceof NixieTubeBlockEntity nixie) {
+            String json = Component.Serializer.toJson(Component.literal(text));
+            nixie.displayCustomText(json, 0);
+            nixie.updateDisplayedStrings();
+            lastDisplayedText = text;
+            return;
+        }
+        if (targetBe instanceof SignBlockEntity sign) {
+            int line = Math.max(0, Math.min(3, targetLine));
+            sign.updateText(existing -> existing.setMessage(line, Component.literal(text)), true);
+            lastDisplayedText = text;
+        }
     }
 
     private Optional<Double> readKineticStressPercent(@Nullable BlockEntity be) {
@@ -498,6 +646,9 @@ public class NetworkConnectorBlockEntity extends BlockEntity
             case MODE_READ_OVERSTRESSED -> "gui.create_electronic_revolution.connector.mode_overstressed";
             case MODE_READ_SPEED_RPM -> "gui.create_electronic_revolution.connector.mode_speed_rpm";
             case MODE_ACTUATE_SPEED_RPM -> "gui.create_electronic_revolution.connector.mode_actuate_speed_rpm";
+            case MODE_READ_FLUID_AMOUNT -> "gui.create_electronic_revolution.connector.mode_fluid_amount";
+            case MODE_READ_BOILER_LEVEL -> "gui.create_electronic_revolution.connector.mode_boiler_level";
+            case MODE_ACTUATE_DISPLAY -> "gui.create_electronic_revolution.connector.mode_actuate_display";
             default -> "gui.create_electronic_revolution.connector.mode_auto_read";
         };
     }
@@ -556,6 +707,8 @@ public class NetworkConnectorBlockEntity extends BlockEntity
         tag.putString("Frequency", frequency);
         tag.putString("CustomLabel", customLabel == null ? "" : customLabel);
         tag.putInt("Mode", mode);
+        tag.putInt("TargetLine", targetLine);
+        tag.putInt("RefreshInterval", refreshInterval);
         tag.putBoolean("SignalOnline", signalOnline);
         tag.putInt("LastHops", lastHops);
         tag.putDouble("LiveValue", liveValue);
@@ -571,6 +724,9 @@ public class NetworkConnectorBlockEntity extends BlockEntity
         }
         customLabel = tag.getString("CustomLabel");
         mode = Math.max(0, Math.min(MODE_COUNT - 1, tag.getInt("Mode")));
+        targetLine = Math.max(0, Math.min(15, tag.getInt("TargetLine")));
+        int ri = tag.getInt("RefreshInterval");
+        refreshInterval = (ri == 20 || ri == 40) ? ri : 5;
         signalOnline = tag.getBoolean("SignalOnline");
         lastHops = tag.getInt("LastHops");
         liveValue = tag.getDouble("LiveValue");

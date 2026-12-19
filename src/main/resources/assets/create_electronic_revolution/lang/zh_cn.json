@@ -152,5 +152,8 @@
   "gui.create_electronic_revolution.connector.mode_stress_pct": "模式: 采集机械动力应力占用率 (%)",
   "gui.create_electronic_revolution.connector.mode_overstressed": "模式: 采集机械动力应力过载 (0/1)",
   "gui.create_electronic_revolution.connector.mode_speed_rpm": "模式: 采集机械动力当前转速 (RPM)",
-  "gui.create_electronic_revolution.connector.mode_actuate_speed_rpm": "模式: 远程调控转速控制器 (RPM)"
+  "gui.create_electronic_revolution.connector.mode_actuate_speed_rpm": "模式: 远程调控转速控制器 (RPM)",
+  "gui.create_electronic_revolution.connector.mode_fluid_amount": "模式: 采集流体总量 (mB)",
+  "gui.create_electronic_revolution.connector.mode_boiler_level": "模式: 采集蒸汽锅炉等级",
+  "gui.create_electronic_revolution.connector.mode_actuate_display": "模式: 写入翻牌显示器 / 辉光管 / 告示牌"
 }

@@ -137,5 +137,8 @@
   "gui.create_electronic_revolution.connector.mode_stress_pct": "Mode: Read Create Stress Usage (%)",
   "gui.create_electronic_revolution.connector.mode_overstressed": "Mode: Read Create Overstressed (0/1)",
   "gui.create_electronic_revolution.connector.mode_speed_rpm": "Mode: Read Create Speed (RPM)",
-  "gui.create_electronic_revolution.connector.mode_actuate_speed_rpm": "Mode: Control Speed Controller (RPM)"
+  "gui.create_electronic_revolution.connector.mode_actuate_speed_rpm": "Mode: Control Speed Controller (RPM)",
+  "gui.create_electronic_revolution.connector.mode_fluid_amount": "Mode: Read Fluid Amount (mB)",
+  "gui.create_electronic_revolution.connector.mode_boiler_level": "Mode: Read Steam Boiler Level",
+  "gui.create_electronic_revolution.connector.mode_actuate_display": "Mode: Write Display Board / Nixie Tube / Sign"
 }

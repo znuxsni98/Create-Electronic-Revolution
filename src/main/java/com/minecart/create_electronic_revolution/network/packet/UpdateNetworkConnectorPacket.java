@@ -18,12 +18,17 @@ public class UpdateNetworkConnectorPacket {
     private final int mode;
     private final String frequency;
     private final String customLabel;
+    private final int targetLine;
+    private final int refreshInterval;
 
-    public UpdateNetworkConnectorPacket(BlockPos pos, int mode, String frequency, String customLabel) {
+    public UpdateNetworkConnectorPacket(BlockPos pos, int mode, String frequency, String customLabel,
+                                        int targetLine, int refreshInterval) {
         this.pos = pos;
         this.mode = mode;
         this.frequency = frequency == null ? "" : frequency;
         this.customLabel = customLabel == null ? "" : customLabel;
+        this.targetLine = targetLine;
+        this.refreshInterval = refreshInterval;
     }
 
     public UpdateNetworkConnectorPacket(FriendlyByteBuf buf) {
@@ -31,6 +36,8 @@ public class UpdateNetworkConnectorPacket {
         this.mode = buf.readVarInt();
         this.frequency = buf.readUtf(64);
         this.customLabel = buf.readUtf(64);
+        this.targetLine = buf.readVarInt();
+        this.refreshInterval = buf.readVarInt();
     }
 
     public void toBytes(FriendlyByteBuf buf) {
@@ -38,6 +45,8 @@ public class UpdateNetworkConnectorPacket {
         buf.writeVarInt(mode);
         buf.writeUtf(frequency, 64);
         buf.writeUtf(customLabel, 64);
+        buf.writeVarInt(targetLine);
+        buf.writeVarInt(refreshInterval);
     }
 
     public boolean handle(Supplier<NetworkEvent.Context> ctxSupplier) {
@@ -52,7 +61,7 @@ public class UpdateNetworkConnectorPacket {
             }
             BlockEntity be = player.level().getBlockEntity(pos);
             if (be instanceof NetworkConnectorBlockEntity connector) {
-                connector.applyGuiConfig(mode, frequency, customLabel);
+                connector.applyGuiConfig(mode, frequency, customLabel, targetLine, refreshInterval);
             }
         });
         ctx.setPacketHandled(true);
