@@ -6,6 +6,7 @@ import com.minecart.create_electronic_revolution.computer.graph.NodeGraph;
 import com.minecart.create_electronic_revolution.computer.graph.ProjectFileTree;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
+import com.minecart.create_electronic_revolution.gui.widget.CreateStyleEditBox;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.network.chat.Component;
 import org.lwjgl.glfw.GLFW;
@@ -95,7 +96,7 @@ final class TerminalProjectTreePanel {
             }
         }, CreateStyleButton.Style.WOOD);
 
-        this.renameBox = new EditBox(font, panelLeft + 4, panelTop + panelHeight - 20, panelWidth - 8, 15, Component.literal("重命名"));
+        this.renameBox = new CreateStyleEditBox(font, panelLeft + 4, panelTop + panelHeight - 20, panelWidth - 8, 16, Component.literal("重命名")).withPlaceholder("输入新名称");
         this.renameBox.setMaxLength(28);
         this.renameBox.setVisible(false);
     }

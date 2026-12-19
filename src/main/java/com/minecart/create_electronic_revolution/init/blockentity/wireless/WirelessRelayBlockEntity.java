@@ -1,6 +1,6 @@
 package com.minecart.create_electronic_revolution.init.blockentity.wireless;
 
-import com.minecart.create_electronic_revolution.init.block.custom.wireless.WirelessRelayBlock;
+import com.minecart.create_electronic_revolution.init.block.wireless.WirelessRelayBlock;
 import com.minecart.create_electronic_revolution.init.item.custom.NetworkConnectorItem;
 import com.minecart.create_electronic_revolution.wireless.WirelessNetworkManager;
 
@@ -51,7 +51,7 @@ public class WirelessRelayBlockEntity extends BlockEntity implements NetworkConn
     }
 
     public void serverTick() {
-        if (level == null || level.isClientSide) {
+        if (isRemoved() || level == null || level.isClientSide) {
             return;
         }
         if (boundTerminal != null) {
@@ -74,9 +74,10 @@ public class WirelessRelayBlockEntity extends BlockEntity implements NetworkConn
         this.signalOnline = nextOnline;
         this.linkHops = nextHops;
 
-        BlockState state = getBlockState();
-        if (state.hasProperty(WirelessRelayBlock.ACTIVE) && state.getValue(WirelessRelayBlock.ACTIVE) != nextOnline) {
-            level.setBlock(worldPosition, state.setValue(WirelessRelayBlock.ACTIVE, nextOnline), Block.UPDATE_ALL);
+        BlockState state = level.getBlockState(worldPosition);
+        if (state.is(getBlockState().getBlock()) && state.hasProperty(WirelessRelayBlock.ACTIVE)
+                && state.getValue(WirelessRelayBlock.ACTIVE) != nextOnline) {
+            level.setBlock(worldPosition, state.setValue(WirelessRelayBlock.ACTIVE, nextOnline), Block.UPDATE_CLIENTS);
         }
         WirelessNetworkManager.NetworkDeviceInfo _devInfo = new WirelessNetworkManager.NetworkDeviceInfo(
                             worldPosition, "relay", "中继站", "", false, nextOnline, status.hops(), nextOnline ? 1.0 : 0.0);

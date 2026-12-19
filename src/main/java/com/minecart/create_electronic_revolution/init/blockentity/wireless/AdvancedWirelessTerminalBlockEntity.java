@@ -1,6 +1,6 @@
 package com.minecart.create_electronic_revolution.init.blockentity.wireless;
 
-import com.minecart.create_electronic_revolution.init.block.custom.wireless.AdvancedWirelessTerminalBlock;
+import com.minecart.create_electronic_revolution.init.block.wireless.AdvancedWirelessTerminalBlock;
 import com.minecart.create_electronic_revolution.init.item.custom.NetworkConnectorItem;
 import com.minecart.create_electronic_revolution.wireless.WirelessNetworkManager;
 
@@ -82,6 +82,58 @@ public class AdvancedWirelessTerminalBlockEntity extends BlockEntity
         return mode;
     }
 
+    public String getFrequency() {
+        return frequency;
+    }
+
+    @Nullable
+    public BlockPos getBoundTerminal() {
+        return boundTerminal;
+    }
+
+    public boolean isSignalOnline() {
+        return signalOnline;
+    }
+
+    public int getLinkHops() {
+        return linkHops;
+    }
+
+    public String getCreateItemA() {
+        return createItemA;
+    }
+
+    public String getCreateItemB() {
+        return createItemB;
+    }
+
+    public double getLiveSignalValue() {
+        return liveSignalValue;
+    }
+
+    public void applyGuiConfig(String freq, int nextMode, String itemA, String itemB, @Nullable Player player) {
+        unregisterCreateLink();
+        if (freq != null && !freq.isBlank()) {
+            this.frequency = freq.trim();
+        }
+        this.mode = Math.max(0, Math.min(2, nextMode));
+        this.createItemA = itemA == null ? "" : itemA.trim();
+        this.createItemB = itemB == null ? "" : itemB.trim();
+        if (this.mode != MODE_RECEIVE_REDSTONE && this.redstoneOutput != 0) {
+            this.redstoneOutput = 0;
+            if (level != null && !level.isClientSide) {
+                level.updateNeighborsAt(worldPosition, getBlockState().getBlock());
+            }
+        }
+        setChanged();
+        syncToClients();
+        if (player != null) {
+            player.displayClientMessage(Component.translatable(
+                    "gui.create_electronic_revolution.wireless.freq_set", this.frequency)
+                    .withStyle(ChatFormatting.GOLD), true);
+        }
+    }
+
     public int getRedstoneOutput() {
         return mode == MODE_RECEIVE_REDSTONE ? redstoneOutput : 0;
     }
@@ -147,7 +199,7 @@ public class AdvancedWirelessTerminalBlockEntity extends BlockEntity
     }
 
     public void serverTick() {
-        if (level == null || level.isClientSide) {
+        if (isRemoved() || level == null || level.isClientSide) {
             return;
         }
         tickCounter++;
@@ -206,11 +258,11 @@ public class AdvancedWirelessTerminalBlockEntity extends BlockEntity
             level.updateNeighborsAt(worldPosition, getBlockState().getBlock());
         }
 
-        BlockState state = getBlockState();
+        BlockState state = level.getBlockState(worldPosition);
         boolean lit = online && (Math.abs(nextLive) > 1e-4);
-        if (state.hasProperty(AdvancedWirelessTerminalBlock.ACTIVE)
+        if (state.is(getBlockState().getBlock()) && state.hasProperty(AdvancedWirelessTerminalBlock.ACTIVE)
                 && state.getValue(AdvancedWirelessTerminalBlock.ACTIVE) != lit) {
-            level.setBlock(worldPosition, state.setValue(AdvancedWirelessTerminalBlock.ACTIVE, lit), Block.UPDATE_ALL);
+            level.setBlock(worldPosition, state.setValue(AdvancedWirelessTerminalBlock.ACTIVE, lit), Block.UPDATE_CLIENTS);
         }
         WirelessNetworkManager.NetworkDeviceInfo _devInfo = new WirelessNetworkManager.NetworkDeviceInfo(
                             worldPosition, "advanced", "高级无线终端", frequency, mode != MODE_TRANSMIT_REDSTONE, online, status.hops(), nextLive);

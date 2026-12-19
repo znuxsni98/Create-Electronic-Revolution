@@ -18,6 +18,7 @@ import com.minecart.create_electronic_revolution.network.packet.SaveGraphPacket;
 import com.minecart.create_electronic_revolution.network.packet.TerminalActionPacket;
 import net.minecraft.Util;
 import net.minecraft.client.gui.GuiGraphics;
+import com.minecart.create_electronic_revolution.gui.widget.CreateStyleEditBox;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.components.events.GuiEventListener;
 import net.minecraft.client.gui.screens.Screen;
@@ -426,7 +427,7 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
 
         // 底部名称编辑浮框
         int editY = y + imageHeight - 24;
-        this.textEditBox = new EditBox(this.font, x + TOOL_STRIP_W + PALETTE_W + 10, editY, 160, 16,
+        this.textEditBox = new CreateStyleEditBox(this.font, x + TOOL_STRIP_W + PALETTE_W + 10, editY, 160, 16,
                 Component.translatable("gui.create_electronic_revolution.channel_hint"));
         this.textEditBox.setMaxLength(40);
         this.textEditBox.setVisible(false);

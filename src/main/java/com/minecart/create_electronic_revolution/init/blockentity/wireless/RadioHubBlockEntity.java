@@ -4,8 +4,8 @@ import com.minecart.create_electronic_revolution.Config;
 import com.minecart.create_electronic_revolution.computer.ComputerState;
 import com.minecart.create_electronic_revolution.computer.RackClusterHelper;
 import com.minecart.create_electronic_revolution.init.ModBlockEntities;
-import com.minecart.create_electronic_revolution.init.block.custom.base.AbstractRackBlock;
-import com.minecart.create_electronic_revolution.init.block.custom.wireless.RadioHubBlock;
+import com.minecart.create_electronic_revolution.init.block.base.AbstractRackBlock;
+import com.minecart.create_electronic_revolution.init.block.wireless.RadioHubBlock;
 import com.minecart.create_electronic_revolution.init.blockentity.rack.ControlTerminalBlockEntity;
 import com.minecart.create_electronic_revolution.init.item.custom.NetworkConnectorItem;
 import com.minecart.create_electronic_revolution.wireless.WirelessNetworkManager;
@@ -79,7 +79,7 @@ public class RadioHubBlockEntity extends BlockEntity implements NetworkConnector
     }
 
     public void serverTick() {
-        if (level == null || level.isClientSide) {
+        if (isRemoved() || level == null || level.isClientSide) {
             return;
         }
         tickCounter++;
@@ -110,9 +110,10 @@ public class RadioHubBlockEntity extends BlockEntity implements NetworkConnector
         this.hubOnline = nextOnline;
         this.discoveredCount = nextDiscovered;
 
-        BlockState state = getBlockState();
-        if (state.hasProperty(RadioHubBlock.ACTIVE) && state.getValue(RadioHubBlock.ACTIVE) != nextOnline) {
-            level.setBlock(worldPosition, state.setValue(RadioHubBlock.ACTIVE, nextOnline), Block.UPDATE_ALL);
+        BlockState state = level.getBlockState(worldPosition);
+        if (state.is(getBlockState().getBlock()) && state.hasProperty(RadioHubBlock.ACTIVE)
+                && state.getValue(RadioHubBlock.ACTIVE) != nextOnline) {
+            level.setBlock(worldPosition, state.setValue(RadioHubBlock.ACTIVE, nextOnline), Block.UPDATE_CLIENTS);
         }
         if (changed) {
             setChanged();

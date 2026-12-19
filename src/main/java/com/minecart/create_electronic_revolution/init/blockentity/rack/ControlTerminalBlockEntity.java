@@ -3,7 +3,7 @@ package com.minecart.create_electronic_revolution.init.blockentity.rack;
 import com.minecart.create_electronic_revolution.computer.ComputerState;
 import com.minecart.create_electronic_revolution.computer.RackClusterHelper;
 import com.minecart.create_electronic_revolution.computer.RackClusterSnapshot;
-import com.minecart.create_electronic_revolution.init.block.custom.base.AbstractRackBlock;
+import com.minecart.create_electronic_revolution.init.block.base.AbstractRackBlock;
 
 import com.minecart.create_electronic_revolution.Config;
 import com.minecart.create_electronic_revolution.computer.graph.GraphEvaluator;
@@ -65,6 +65,7 @@ public class ControlTerminalBlockEntity extends BlockEntity implements MenuProvi
     private int bootTicksRemaining = 0;
     private int runTickCounter = 0;
     private int syncTickCounter = 0;
+    private int faultRetryCooldown = 0;
     private boolean lastRedstonePowered = false;
     private int redstoneOutputSignal = 0;
 
@@ -277,11 +278,13 @@ public class ControlTerminalBlockEntity extends BlockEntity implements MenuProvi
         this.desiredRunning = true;
 
         if (!hasValidCpu()) {
-            setComputerState(ComputerState.FAULT_NO_CPU);
+            faultRetryCooldown = 40;
+                    setComputerState(ComputerState.FAULT_NO_CPU);
             return;
         }
         if (!hasEnoughEnergy(snapshot.energyPerTick)) {
-            setComputerState(ComputerState.FAULT_NO_POWER);
+            faultRetryCooldown = 40;
+                    setComputerState(ComputerState.FAULT_NO_POWER);
             return;
         }
         // 若主机图为空且插有带数据的引导盘，开机时自动从引导盘载入
@@ -334,6 +337,9 @@ public class ControlTerminalBlockEntity extends BlockEntity implements MenuProvi
     }
 
     public void serverTick(Level level, BlockPos pos, BlockState state) {
+        if (isRemoved() || level == null || level.isClientSide) {
+            return;
+        }
         if (dirtyTopology) {
             forceRescanNow();
         }
@@ -343,9 +349,12 @@ public class ControlTerminalBlockEntity extends BlockEntity implements MenuProvi
 
         refreshEnergySnapshot();
 
-        if ((autoBoot || desiredRunning)
+        if (faultRetryCooldown > 0) {
+            faultRetryCooldown--;
+        }
+        if ((autoBoot || desiredRunning) && faultRetryCooldown == 0
                 && (computerState == ComputerState.OFFLINE || computerState == ComputerState.FAULT_NO_POWER || computerState == ComputerState.FAULT_NO_CPU)) {
-            int resumeThreshold = Math.max(snapshot.energyPerTick, snapshot.energyPerTick * 5);
+            int resumeThreshold = Math.max(snapshot.energyPerTick, snapshot.energyPerTick * 10);
             if (hasValidCpu() && hasEnoughEnergy(resumeThreshold)) {
                 this.bootTicksRemaining = getBootDurationTicks();
                 setComputerState(ComputerState.BOOTING);
@@ -356,9 +365,11 @@ public class ControlTerminalBlockEntity extends BlockEntity implements MenuProvi
             case BOOTING -> {
                 if (!hasValidCpu()) {
                     bootTicksRemaining = 0;
+                    faultRetryCooldown = 40;
                     setComputerState(ComputerState.FAULT_NO_CPU);
                 } else if (!consumeClusterEnergy(snapshot.energyPerTick)) {
                     bootTicksRemaining = 0;
+                    faultRetryCooldown = 40;
                     setComputerState(ComputerState.FAULT_NO_POWER);
                 } else {
                     bootTicksRemaining--;
@@ -375,11 +386,13 @@ public class ControlTerminalBlockEntity extends BlockEntity implements MenuProvi
                     evaluator.resetRuntime();
                     clearCreateLinkTransmitters();
                     updateRedstoneOutput(0);
+                    faultRetryCooldown = 40;
                     setComputerState(ComputerState.FAULT_NO_CPU);
                 } else if (!consumeClusterEnergy(snapshot.energyPerTick)) {
                     evaluator.resetRuntime();
                     clearCreateLinkTransmitters();
                     updateRedstoneOutput(0);
+                    faultRetryCooldown = 40;
                     setComputerState(ComputerState.FAULT_NO_POWER);
                 } else {
                     runTickCounter++;
@@ -560,12 +573,12 @@ public class ControlTerminalBlockEntity extends BlockEntity implements MenuProvi
     }
 
     private void setActiveIfRack(BlockPos pos, boolean active) {
-        if (level == null || !level.isLoaded(pos)) {
+        if (isRemoved() || level == null || !level.isLoaded(pos)) {
             return;
         }
         BlockState st = level.getBlockState(pos);
         if (st.getBlock() instanceof AbstractRackBlock && st.getValue(AbstractRackBlock.ACTIVE) != active) {
-            level.setBlock(pos, st.setValue(AbstractRackBlock.ACTIVE, active), 3);
+            level.setBlock(pos, st.setValue(AbstractRackBlock.ACTIVE, active), 2);
         }
     }
 

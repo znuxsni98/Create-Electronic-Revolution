@@ -10,6 +10,7 @@ import com.minecart.create_electronic_revolution.init.blockentity.rack.ControlTe
 import com.minecart.create_electronic_revolution.wireless.WirelessNetworkManager;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
+import com.minecart.create_electronic_revolution.gui.widget.CreateStyleEditBox;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.network.chat.Component;
 
@@ -77,10 +78,10 @@ final class TerminalGroupManagerOverlay {
             }
         }, CreateStyleButton.Style.BRASS);
 
-        this.nameBox = new EditBox(font, vx + 10, vy + 45, 114, 16, Component.literal("名称/组名"));
+        this.nameBox = new CreateStyleEditBox(font, vx + 10, vy + 45, 114, 16, Component.literal("名称/组名")).withPlaceholder("名称 / 组名");
         this.nameBox.setMaxLength(24);
         this.nameBox.setValue("x");
-        this.valueBox = new EditBox(font, vx + 130, vy + 45, 76, 16, Component.literal("数值"));
+        this.valueBox = new CreateStyleEditBox(font, vx + 130, vy + 45, 76, 16, Component.literal("数值")).withPlaceholder("数值");
         this.valueBox.setMaxLength(16);
         this.valueBox.setValue("0");
         this.createAssignBtn = new CreateStyleButton(vx + 212, vy + 44, 96, 18, Component.literal("创建 / 赋值变量"),

@@ -1,6 +1,6 @@
 package com.minecart.create_electronic_revolution.init.blockentity.wireless;
 
-import com.minecart.create_electronic_revolution.init.block.custom.wireless.WirelessTerminalBlock;
+import com.minecart.create_electronic_revolution.init.block.wireless.WirelessTerminalBlock;
 import com.minecart.create_electronic_revolution.init.item.custom.NetworkConnectorItem;
 import com.minecart.create_electronic_revolution.wireless.WirelessNetworkManager;
 
@@ -92,8 +92,25 @@ public class WirelessTerminalBlockEntity extends BlockEntity implements NetworkC
         return redstoneOutput;
     }
 
+    public String getFrequency() {
+        return frequency;
+    }
+
+    @Nullable
+    public BlockPos getBoundTerminal() {
+        return boundTerminal;
+    }
+
+    public boolean isSignalOnline() {
+        return signalOnline;
+    }
+
+    public int getLinkHops() {
+        return linkHops;
+    }
+
     public void serverTick() {
-        if (level == null || level.isClientSide) {
+        if (isRemoved() || level == null || level.isClientSide) {
             return;
         }
         tickCounter++;
@@ -125,10 +142,11 @@ public class WirelessTerminalBlockEntity extends BlockEntity implements NetworkC
             level.updateNeighborsAt(worldPosition, getBlockState().getBlock());
         }
 
-        BlockState state = getBlockState();
+        BlockState state = level.getBlockState(worldPosition);
         boolean lit = online && this.redstoneOutput > 0;
-        if (state.hasProperty(WirelessTerminalBlock.ACTIVE) && state.getValue(WirelessTerminalBlock.ACTIVE) != lit) {
-            level.setBlock(worldPosition, state.setValue(WirelessTerminalBlock.ACTIVE, lit), Block.UPDATE_ALL);
+        if (state.is(getBlockState().getBlock()) && state.hasProperty(WirelessTerminalBlock.ACTIVE)
+                && state.getValue(WirelessTerminalBlock.ACTIVE) != lit) {
+            level.setBlock(worldPosition, state.setValue(WirelessTerminalBlock.ACTIVE, lit), Block.UPDATE_CLIENTS);
         }
         WirelessNetworkManager.NetworkDeviceInfo _devInfo = new WirelessNetworkManager.NetworkDeviceInfo(
                             worldPosition, "terminal", "无线终端", frequency, true, online, status.hops(), nextSignal);

@@ -1,6 +1,6 @@
 package com.minecart.create_electronic_revolution.init.blockentity.wireless;
 
-import com.minecart.create_electronic_revolution.init.block.custom.wireless.NetworkConnectorBlock;
+import com.minecart.create_electronic_revolution.init.block.wireless.NetworkConnectorBlock;
 import com.minecart.create_electronic_revolution.init.item.custom.NetworkConnectorItem;
 import com.minecart.create_electronic_revolution.wireless.WirelessNetworkManager;
 
@@ -303,6 +303,9 @@ public class NetworkConnectorBlockEntity extends BlockEntity
     }
 
     public void serverTick(Level level, BlockPos pos, BlockState state) {
+        if (isRemoved() || level == null || level.isClientSide) {
+            return;
+        }
         tickCounter++;
         int interval = Math.max(5, refreshInterval);
         if (tickCounter % interval != 0) {
@@ -368,9 +371,11 @@ public class NetworkConnectorBlockEntity extends BlockEntity
             notifyTargetRedstone(level, pos, state);
         }
 
+        BlockState liveState = level.getBlockState(pos);
         boolean visualActive = online && (isActuatorMode() ? Math.abs(nextVal) > 1e-4 : true);
-        if (state.getValue(NetworkConnectorBlock.ACTIVE) != visualActive) {
-            level.setBlock(pos, state.setValue(NetworkConnectorBlock.ACTIVE, visualActive), Block.UPDATE_ALL);
+        if (liveState.is(state.getBlock()) && liveState.hasProperty(NetworkConnectorBlock.ACTIVE)
+                && liveState.getValue(NetworkConnectorBlock.ACTIVE) != visualActive) {
+            level.setBlock(pos, liveState.setValue(NetworkConnectorBlock.ACTIVE, visualActive), Block.UPDATE_CLIENTS);
         }
 
         String targetName = (customLabel != null && !customLabel.isBlank())
