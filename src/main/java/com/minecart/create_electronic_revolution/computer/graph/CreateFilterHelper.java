@@ -142,4 +142,78 @@ public final class CreateFilterHelper {
         String raw = trimmed.contains(":") ? trimmed.substring(trimmed.indexOf(':') + 1) : trimmed;
         return raw.length() > 5 ? raw.substring(0, 5) + ".." : raw;
     }
+
+    public static java.util.List<String> splitMulti(@Nullable String param) {
+        java.util.List<String> out = new java.util.ArrayList<>();
+        if (param == null || param.isBlank()) {
+            return out;
+        }
+        for (String part : param.split("\n")) {
+            String trimmed = part.trim();
+            if (!trimmed.isEmpty()) {
+                out.add(trimmed);
+            }
+        }
+        return out;
+    }
+
+    public static String joinMulti(java.util.List<String> entries) {
+        if (entries == null || entries.isEmpty()) {
+            return "";
+        }
+        StringBuilder sb = new StringBuilder();
+        for (String e : entries) {
+            if (e == null || e.isBlank()) continue;
+            if (sb.length() > 0) sb.append('\n');
+            sb.append(e.trim());
+        }
+        return sb.toString();
+    }
+
+    public static String appendMulti(@Nullable String current, String newEntry) {
+        if (newEntry == null || newEntry.isBlank()) {
+            return current == null ? "" : current;
+        }
+        java.util.List<String> list = splitMulti(current);
+        String t = newEntry.trim();
+        if (!list.contains(t)) {
+            list.add(t);
+        }
+        return joinMulti(list);
+    }
+
+    public static ItemStack decodeDisplayStack(@Nullable String singleEntry) {
+        if (singleEntry == null || singleEntry.isBlank()) {
+            return ItemStack.EMPTY;
+        }
+        String trimmed = singleEntry.trim();
+        if (trimmed.startsWith(FILTER_PREFIX)) {
+            FilterItemStack filter = decodeFilter(trimmed);
+            return (filter != null && !filter.item().isEmpty()) ? filter.item() : ItemStack.EMPTY;
+        }
+        if (trimmed.startsWith("#")) {
+            return new ItemStack(Items.NAME_TAG);
+        }
+        ResourceLocation rl = ResourceLocation.tryParse(trimmed.contains(":") ? trimmed : "minecraft:" + trimmed);
+        if (rl != null && ForgeRegistries.ITEMS.containsKey(rl)) {
+            Item item = ForgeRegistries.ITEMS.getValue(rl);
+            if (item != null && item != Items.AIR) {
+                return new ItemStack(item);
+            }
+        }
+        return ItemStack.EMPTY;
+    }
+
+    public static boolean matchesAny(@Nullable Level level, @Nullable String multiParam, ItemStack candidate) {
+        java.util.List<String> list = splitMulti(multiParam);
+        if (list.isEmpty()) {
+            return true;
+        }
+        for (String entry : list) {
+            if (matches(level, entry, candidate)) {
+                return true;
+            }
+        }
+        return false;
+    }
 }

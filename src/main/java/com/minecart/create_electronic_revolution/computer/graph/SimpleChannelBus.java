@@ -81,14 +81,14 @@ public final class SimpleChannelBus {
             return 0.0;
         }
         String f = itemOrTagFilter.trim();
-        if (CreateFilterHelper.isFilterParam(f) || CreateFilterHelper.isTagParam(f)) {
+        if (CreateFilterHelper.isFilterParam(f) || CreateFilterHelper.isTagParam(f) || f.contains("\n")) {
             double sum = 0.0;
             for (Map.Entry<String, Double> e : snap.entrySet()) {
                 ResourceLocation itemId = ResourceLocation.tryParse(e.getKey());
                 if (itemId == null) continue;
                 Item item = ForgeRegistries.ITEMS.getValue(itemId);
                 if (item == null) continue;
-                if (CreateFilterHelper.matches(level, f, new net.minecraft.world.item.ItemStack(item))) {
+                if (CreateFilterHelper.matchesAny(level, f, new net.minecraft.world.item.ItemStack(item))) {
                     sum += e.getValue();
                 }
             }

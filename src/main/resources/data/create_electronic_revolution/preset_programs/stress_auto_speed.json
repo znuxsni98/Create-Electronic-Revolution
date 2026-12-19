@@ -1,6 +1,6 @@
 {
   "title": "应力过载自动调速控制（含停机保护）",
-  "description": "输入最小转速与最大转速：过载时每秒降速 16 RPM，若需要低于最小转速则自动停机（输出 0）；否则在 [最小转速, 最大转速] 区间内调控 speed_ctrl",
+  "description": "输入最小转速与最大转速：过载时每秒降速 16 RPM；若低于最小转速则自动停机并复位为 0，绝不会出现负数累加",
   "variables": {
     "目标转速": 128.0
   },
@@ -31,7 +31,8 @@
       "type": "constant",
       "x": 20,
       "y": 230,
-      "paramA": 16.0
+      "paramA": 16.0,
+      "textParam": "降速步进"
     },
     {
       "id": 5,
@@ -50,14 +51,16 @@
       "type": "constant",
       "x": 315,
       "y": 240,
-      "paramA": 32.0
+      "paramA": 32.0,
+      "textParam": "最小转速"
     },
     {
       "id": 8,
       "type": "constant",
       "x": 315,
-      "y": 320,
-      "paramA": 256.0
+      "y": 325,
+      "paramA": 256.0,
+      "textParam": "最大转速"
     },
     {
       "id": 9,
@@ -67,17 +70,17 @@
     },
     {
       "id": 10,
-      "type": "compare",
+      "type": "gte",
       "x": 465,
-      "y": 110,
-      "paramA": 3.0
+      "y": 110
     },
     {
       "id": 11,
       "type": "constant",
       "x": 465,
       "y": 310,
-      "paramA": 0.0
+      "paramA": 0.0,
+      "textParam": "停机值"
     },
     {
       "id": 12,
@@ -87,22 +90,28 @@
     },
     {
       "id": 13,
+      "type": "max",
+      "x": 620,
+      "y": 265
+    },
+    {
+      "id": 14,
       "type": "var_set",
-      "x": 770,
+      "x": 775,
       "y": 60,
       "textParam": "目标转速"
     },
     {
-      "id": 14,
+      "id": 15,
       "type": "output_display",
-      "x": 770,
+      "x": 775,
       "y": 180,
       "paramA": 1.0
     },
     {
-      "id": 15,
+      "id": 16,
       "type": "net_device_actuate",
-      "x": 920,
+      "x": 925,
       "y": 180,
       "textParam": "speed_ctrl"
     }
@@ -122,7 +131,9 @@
     { "from": 9, "fromPin": 0, "to": 12, "toPin": 1 },
     { "from": 11, "fromPin": 0, "to": 12, "toPin": 2 },
     { "from": 12, "fromPin": 0, "to": 13, "toPin": 0 },
-    { "from": 12, "fromPin": 0, "to": 14, "toPin": 0 },
-    { "from": 14, "fromPin": 0, "to": 15, "toPin": 0 }
+    { "from": 11, "fromPin": 0, "to": 13, "toPin": 1 },
+    { "from": 13, "fromPin": 0, "to": 14, "toPin": 0 },
+    { "from": 13, "fromPin": 0, "to": 15, "toPin": 0 },
+    { "from": 15, "fromPin": 0, "to": 16, "toPin": 0 }
   ]
 }

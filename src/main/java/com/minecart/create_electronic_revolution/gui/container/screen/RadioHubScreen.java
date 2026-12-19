@@ -36,6 +36,8 @@ public class RadioHubScreen extends Screen {
     private int leftPos;
     private int topPos;
     private int scrollOffset = 0;
+    private int activeCategory = 0;
+    private static final String[] HUB_CATEGORIES = {"全部", "采集", "控制", "仓储", "红石", "动力"};
 
     private int refreshBtnX, refreshBtnY, refreshBtnW, refreshBtnH;
     private int listX, listY, listW, listH;
@@ -73,6 +75,39 @@ public class RadioHubScreen extends Screen {
         this.listY = topPos + DIVIDER_Y + 8;
         this.listW = innerR - innerL;
         this.listH = VISIBLE_ROWS * ROW_H;
+        int tabX = innerL;
+        int tabY = topPos + 46;
+        int tabW = Math.max(30, (innerR - innerL - 10) / HUB_CATEGORIES.length - 2);
+        for (int ci = 0; ci < HUB_CATEGORIES.length; ci++) {
+            final int catIdx = ci;
+            this.addRenderableWidget(new com.minecart.create_electronic_revolution.gui.widget.CreateStyleButton(
+                    tabX + ci * (tabW + 2), tabY, tabW, 13,
+                    Component.literal(HUB_CATEGORIES[ci]),
+                    b -> {
+                        activeCategory = catIdx;
+                        scrollOffset = 0;
+                    },
+                    com.minecart.create_electronic_revolution.gui.widget.CreateStyleButton.Style.WOOD));
+        }
+    }
+
+    private List<WirelessNetworkManager.NetworkDeviceInfo> filteredDevices() {
+        List<WirelessNetworkManager.NetworkDeviceInfo> all = hub.getCachedDevices();
+        if (activeCategory == 0) return all;
+        List<WirelessNetworkManager.NetworkDeviceInfo> out = new java.util.ArrayList<>();
+        for (WirelessNetworkManager.NetworkDeviceInfo dev : all) {
+            String s = (dev.deviceType() == null ? "" : dev.deviceType()) + " " + (dev.label() == null ? "" : dev.label());
+            boolean ok = switch (activeCategory) {
+                case 1 -> s.contains("采集") || s.contains("表") || s.contains("读") || s.contains("传感") || s.contains("中继");
+                case 2 -> s.contains("控") || s.contains("阀") || s.contains("驱动") || s.contains("显示") || s.contains("终端");
+                case 3 -> s.contains("仓") || s.contains("包") || s.contains("货") || s.contains("箱") || s.contains("物流");
+                case 4 -> s.contains("红石") || s.contains("频");
+                case 5 -> s.contains("转速") || s.contains("应力") || s.contains("动力") || s.contains("马达");
+                default -> true;
+            };
+            if (ok) out.add(dev);
+        }
+        return out;
     }
 
     private boolean isIn(double mx, double my, int x, int y, int w, int h) {
@@ -86,7 +121,7 @@ public class RadioHubScreen extends Screen {
 
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double delta) {
-        List<WirelessNetworkManager.NetworkDeviceInfo> devices = hub.getCachedDevices();
+        List<WirelessNetworkManager.NetworkDeviceInfo> devices = filteredDevices();
         int maxScroll = Math.max(0, devices.size() - VISIBLE_ROWS);
         if (maxScroll > 0 && isIn(mouseX, mouseY, listX, listY, listW, listH)) {
             int step = delta > 0 ? -1 : 1;
@@ -143,7 +178,7 @@ public class RadioHubScreen extends Screen {
         BlockPos bound = hub.getBoundTerminal();
         boolean online = hub.isHubOnline();
         int range = Config.SPEC.isLoaded() ? Config.RADIO_HUB_RANGE.get() : 96;
-        List<WirelessNetworkManager.NetworkDeviceInfo> devices = hub.getCachedDevices();
+        List<WirelessNetworkManager.NetworkDeviceInfo> devices = filteredDevices();
         int maxScroll = Math.max(0, devices.size() - VISIBLE_ROWS);
         if (scrollOffset > maxScroll) scrollOffset = maxScroll;
 
@@ -199,7 +234,7 @@ public class RadioHubScreen extends Screen {
                 // 第一行：类型徽章 + 名称 + 频段
                 String title = deviceKindBadge(dev.deviceType()) + " " + dev.label();
                 if (dev.frequency() != null && !dev.frequency().isBlank()) {
-                    title += " [" + dev.frequency() + "]";
+                    title += "  §8ID:" + dev.frequency();
                 }
                 gui.drawString(this.font, this.font.plainSubstrByWidth(title, rowW - 44),
                         listX + 11, ry + 2, 0xFFF2EFE8, false);
@@ -244,7 +279,7 @@ public class RadioHubScreen extends Screen {
         } else if (hoveredDev != null) {
             gui.renderComponentTooltip(this.font, List.of(
                     Component.literal("§e" + hoveredDev.label()),
-                    Component.literal("§7类型: §f" + hoveredDev.deviceType() + "  §7频段: §b" + (hoveredDev.frequency().isEmpty() ? "无" : hoveredDev.frequency())),
+                    Component.literal("§7类型: §f" + hoveredDev.deviceType() + "  §7名称: §b" + (hoveredDev.label().isEmpty() ? "未命名" : hoveredDev.label()) + "  §8ID:" + (hoveredDev.frequency().isEmpty() ? "-" : hoveredDev.frequency())),
                     Component.literal(String.format("§7坐标: §f(%d, %d, %d)", hoveredDev.pos().getX(), hoveredDev.pos().getY(), hoveredDev.pos().getZ())),
                     Component.literal("§7状态: " + (hoveredDev.online() ? "§a在线 (" + hoveredDev.hops() + " 跳)" : "§c离线"))
             ), mouseX, mouseY);
