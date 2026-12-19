@@ -1396,8 +1396,8 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
     private boolean hasParamRow(NodeType type) {
         return switch (type) {
             case CONSTANT, VAR_GET, VAR_SET, COMPARE, CLAMP, MAP, HYSTERESIS,
-                 DELAY, PULSE, CLOCK, SMOOTH, CHANNEL_IN, CHANNEL_OUT, CREATE_LINK_OUT,
-                 NET_DEVICE_READ, NET_DEVICE_ACTUATE,
+                 DELAY, PULSE, CLOCK, SMOOTH, PID, CHANNEL_IN, CHANNEL_OUT, CREATE_LINK_OUT, CREATE_LINK_IN,
+                 NET_DEVICE_READ, NET_DEVICE_ACTUATE, STOCK_READ, STOCK_REQUEST, TRAIN_STATUS,
                  SUB_INPUT, SUB_OUTPUT, SUBGRAPH -> true;
             default -> false;
         };
@@ -1981,11 +1981,11 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
                     if (editingModule == null) syncGraphToServer();
                 }
             }
-            case CREATE_LINK_OUT -> {
+            case CREATE_LINK_OUT, CREATE_LINK_IN -> {
                 itemPickerOverlay.open(node, localX >= NODE_W / 2.0);
                 closeContextMenu();
             }
-            case CHANNEL_IN, CHANNEL_OUT, NET_DEVICE_READ, NET_DEVICE_ACTUATE, VAR_GET, VAR_SET, SUB_INPUT, SUB_OUTPUT, SUBGRAPH -> beginTextEdit(node);
+            case CHANNEL_IN, CHANNEL_OUT, NET_DEVICE_READ, NET_DEVICE_ACTUATE, STOCK_READ, STOCK_REQUEST, TRAIN_STATUS, VAR_GET, VAR_SET, SUB_INPUT, SUB_OUTPUT, SUBGRAPH -> beginTextEdit(node);
             default -> {
             }
         }
@@ -2700,7 +2700,7 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
         int rows = Math.max(1, Math.max(inNames.length, outNames.length));
         int paramY = ny + HEADER_H + rows * PIN_ROW_H;
         if (hasParamRow(node.type)) {
-            if (node.type == NodeType.CREATE_LINK_OUT) {
+            if (node.type == NodeType.CREATE_LINK_OUT || node.type == NodeType.CREATE_LINK_IN) {
                 int halfW = (NODE_W - 10) / 2;
                 int sxA = nx + 4;
                 int sxB = nx + 6 + halfW;
@@ -2722,6 +2722,7 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
                     case DELAY, PULSE -> String.format("-  %d刻  +", (int) Math.round(node.paramA));
                     case CLOCK -> String.format("- 周期%d +", (int) Math.round(node.paramA));
                     case SMOOTH -> String.format("- %.2f +", node.paramA);
+                    case PID -> String.format("Kp:%.2f Ki:%.2f", node.paramA, node.paramB);
                     case COMPARE -> "[ " + node.getCompareSymbol() + " ] (点击切换)";
                     case MAP -> node.getMapLabel();
                     case CLAMP, HYSTERESIS -> String.format("[%.1f ~ %.1f]", node.paramA, node.paramB);
@@ -2729,7 +2730,7 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
                         String ch = (node.textParam == null || node.textParam.isEmpty()) ? "(点设频段)" : node.textParam;
                         yield ch.length() > 11 ? ch.substring(0, 11) + ".." : ch;
                     }
-                    case NET_DEVICE_READ, NET_DEVICE_ACTUATE -> {
+                    case NET_DEVICE_READ, NET_DEVICE_ACTUATE, STOCK_READ, STOCK_REQUEST, TRAIN_STATUS -> {
                         String devLbl = (node.itemParamA != null && !node.itemParamA.isEmpty()) ? node.itemParamA : "";
                         String freq = (node.textParam == null || node.textParam.isEmpty()) ? "link_1" : node.textParam;
                         String txt = devLbl.isEmpty() ? ("频段:" + freq) : (devLbl + "[" + freq + "]");
@@ -2760,7 +2761,7 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
                     nx + 5, footY + 3, 0xFF9AC8A8, false);
         } else if (node.type.requiresTiming() && !timingUnlocked) {
             gui.drawString(this.font, "需紫水晶晶体管", nx + 6, footY + 3, 0xFFD28EFF, false);
-        } else if (node.type == NodeType.CREATE_LINK_OUT) {
+        } else if (node.type == NodeType.CREATE_LINK_OUT || node.type == NodeType.CREATE_LINK_IN) {
             boolean active = Math.abs(liveValue) > 1e-4;
             gui.drawString(this.font, active ? "无线发射: 开(15)" : "无线发射: 关",
                     nx + 5, footY + 3, active ? 0xFF7BE09C : 0xFFAFA89C, false);

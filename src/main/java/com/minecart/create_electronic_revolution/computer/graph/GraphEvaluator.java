@@ -3,7 +3,14 @@ package com.minecart.create_electronic_revolution.computer.graph;
 import com.minecart.create_electronic_revolution.Config;
 import net.minecraft.nbt.CompoundTag;
 import java.util.Arrays;
+import com.simibubi.create.Create;
+import com.simibubi.create.content.redstone.link.RedstoneLinkNetworkHandler;
+import net.createmod.catnip.data.Couple;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
+import net.minecraftforge.registries.ForgeRegistries;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -59,6 +66,9 @@ public class GraphEvaluator {
     private final Map<Integer, Boolean> counterPrevInputs = new HashMap<>();
     private final Map<Integer, Integer> clockTimers = new HashMap<>();
     private final Map<Integer, Double> smoothStates = new HashMap<>();
+    private final Map<Integer, Boolean> edgePrevInputs = new HashMap<>();
+    private final Map<Integer, Double> pidIntegrals = new HashMap<>();
+    private final Map<Integer, Double> pidPrevErrors = new HashMap<>();
 
     private int lastRedstoneOutput = 0;
 
@@ -381,7 +391,7 @@ public class GraphEvaluator {
                         dirty.add(node.id);
                     }
                 }
-                case CHANNEL_IN, NET_DEVICE_READ -> {
+                case CHANNEL_IN, NET_DEVICE_READ, STOCK_READ, TRAIN_STATUS -> {
                     double cur = SimpleChannelBus.read(level, node.textParam);
                     Double prev = lastChannelReads.get(node.id);
                     if (prev == null || Math.abs(cur - prev) > EPS) {
@@ -389,7 +399,7 @@ public class GraphEvaluator {
                         dirty.add(node.id);
                     }
                 }
-                case DELAY, PULSE, CLOCK, SMOOTH, SUBGRAPH -> dirty.add(node.id);
+                case DELAY, PULSE, CLOCK, SMOOTH, CREATE_LINK_IN, EDGE_DETECT, PID, SUBGRAPH -> dirty.add(node.id);
                 default -> {
                 }
             }
@@ -496,7 +506,7 @@ public class GraphEvaluator {
             if (node.type == NodeType.REDSTONE_OUT) {
                 int clamped = (int) Math.round(Math.max(0.0, Math.min(15.0, in[0])));
                 lastRedstoneByNode.put(node.id, clamped);
-            } else if (node.type == NodeType.CHANNEL_OUT || node.type == NodeType.NET_DEVICE_ACTUATE) {
+            } else if (node.type == NodeType.CHANNEL_OUT || node.type == NodeType.NET_DEVICE_ACTUATE || node.type == NodeType.STOCK_REQUEST) {
                 SimpleChannelBus.write(level, node.textParam, in[0]);
             } else if (node.type == NodeType.CREATE_LINK_OUT) {
                 int strength = 0;
@@ -551,8 +561,9 @@ public class GraphEvaluator {
             }
             case REDSTONE_IN -> incomingRedstone;
             case REDSTONE_OUT -> in[0];
-            case CHANNEL_IN, NET_DEVICE_READ -> lastChannelReads.getOrDefault(node.id, SimpleChannelBus.read(level, node.textParam));
-            case CHANNEL_OUT, NET_DEVICE_ACTUATE -> in[0];
+            case CHANNEL_IN, NET_DEVICE_READ, STOCK_READ, TRAIN_STATUS -> lastChannelReads.getOrDefault(node.id, SimpleChannelBus.read(level, node.textParam));
+            case CHANNEL_OUT, NET_DEVICE_ACTUATE, STOCK_REQUEST -> in[0];
+            case CREATE_LINK_IN -> readCreateRedstoneLink(node.itemParamA, node.itemParamB);
             case CREATE_LINK_OUT -> isTruthy(in[0]) ? (in[0] > 1.0 ? Math.min(15.0, Math.round(in[0])) : 15.0) : 0.0;
             case ADD -> in[0] + in[1];
             case SUB -> in[0] - in[1];
@@ -566,6 +577,12 @@ public class GraphEvaluator {
                 double hi = Math.max(node.paramA, node.paramB);
                 yield Math.max(lo, Math.min(hi, in[0]));
             }
+            case ROUND -> Math.rint(in[0]);
+            case MOD -> Math.abs(in[1]) < 1e-6 ? 0.0 : (in[0] % in[1]);
+            case SIN -> Math.sin(Math.toRadians(in[0]));
+            case AVG -> (in[0] + in[1]) * 0.5;
+            case NAND -> !(isLogicTruthy(in[0]) && isLogicTruthy(in[1])) ? 1.0 : 0.0;
+            case NOR -> !(isLogicTruthy(in[0]) || isLogicTruthy(in[1])) ? 1.0 : 0.0;
             case MAP -> {
                 int mode = Math.floorMod((int) Math.round(node.paramA), 3);
                 yield switch (mode) {
@@ -670,11 +687,43 @@ public class GraphEvaluator {
                 smoothStates.put(node.id, next);
                 yield next;
             }
+            case EDGE_DETECT -> {
+                boolean cur = isTruthy(in[0]);
+                boolean prev = edgePrevInputs.getOrDefault(node.id, false);
+                edgePrevInputs.put(node.id, cur);
+                yield (cur && !prev) ? 1.0 : 0.0;
+            }
+            case PID -> {
+                double kp = (Math.abs(node.paramA) < 1e-6) ? 0.5 : node.paramA;
+                double ki = (Math.abs(node.paramB) < 1e-6) ? 0.02 : node.paramB;
+                double error = in[0] - in[1];
+                double integral = Math.max(-500.0, Math.min(500.0, pidIntegrals.getOrDefault(node.id, 0.0) + error));
+                double prevErr = pidPrevErrors.getOrDefault(node.id, error);
+                double derivative = error - prevErr;
+                pidIntegrals.put(node.id, integral);
+                pidPrevErrors.put(node.id, error);
+                yield error * kp + integral * ki + derivative * (kp * 0.25);
+            }
             case PROBE, OUTPUT_DISPLAY -> in.length > 0 ? in[0] : 0.0;
             case SUB_INPUT -> currentInjectedInputs.getOrDefault((((long) node.id) << 32), 0.0);
             case SUB_OUTPUT -> in[0];
             case SUBGRAPH -> 0.0;
         };
+    }
+
+    
+    private static double readCreateRedstoneLink(String itemA, String itemB) {
+        try {
+            Item a = (itemA == null || itemA.isBlank()) ? null : ForgeRegistries.ITEMS.getValue(ResourceLocation.tryParse(itemA));
+            Item b = (itemB == null || itemB.isBlank()) ? null : ForgeRegistries.ITEMS.getValue(ResourceLocation.tryParse(itemB));
+            ItemStack stA = a == null ? ItemStack.EMPTY : new ItemStack(a);
+            ItemStack stB = b == null ? ItemStack.EMPTY : new ItemStack(b);
+            RedstoneLinkNetworkHandler.Frequency fA = RedstoneLinkNetworkHandler.Frequency.of(stA);
+            RedstoneLinkNetworkHandler.Frequency fB = RedstoneLinkNetworkHandler.Frequency.of(stB);
+            return Create.REDSTONE_LINK_NETWORK_HANDLER.hasAnyLoadedPower(Couple.create(fA, fB)) ? 15.0 : 0.0;
+        } catch (Throwable ignored) {
+            return 0.0;
+        }
     }
 
     private static String normalizeVarName(String name) {

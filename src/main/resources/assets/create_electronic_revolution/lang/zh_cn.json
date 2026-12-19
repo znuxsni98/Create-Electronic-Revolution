@@ -165,5 +165,17 @@
   "message.create_electronic_revolution.radio_hub.online": "电波中枢运行中 | 覆盖半径 %s 格 | 网络内已发现 %s 台设备",
   "message.create_electronic_revolution.radio_hub.offline": "电波中枢待机（主机未运行） | 覆盖半径 %s 格 | 范围内 %s 台设备",
   "message.create_electronic_revolution.radio_hub.bind_ok": "已将该无线设备一键接入当前计算机网络！",
-  "message.create_electronic_revolution.radio_hub.bind_fail": "接入失败：目标设备未加载或不支持绑定。"
+  "message.create_electronic_revolution.radio_hub.bind_fail": "接入失败：目标设备未加载或不支持绑定。",
+  "gui.create_electronic_revolution.node.create_link_in": "机械无线接收",
+  "gui.create_electronic_revolution.node.stock_read": "仓储库存查询",
+  "gui.create_electronic_revolution.node.stock_request": "仓储物流发包",
+  "gui.create_electronic_revolution.node.train_status": "列车到站监测",
+  "gui.create_electronic_revolution.node.round": "四舍五入",
+  "gui.create_electronic_revolution.node.mod": "取余 (MOD)",
+  "gui.create_electronic_revolution.node.sin": "正弦波 (SIN)",
+  "gui.create_electronic_revolution.node.avg": "均值 (AVG)",
+  "gui.create_electronic_revolution.node.nand": "与非 (NAND)",
+  "gui.create_electronic_revolution.node.nor": "或非 (NOR)",
+  "gui.create_electronic_revolution.node.edge_detect": "上升沿检测",
+  "gui.create_electronic_revolution.node.pid": "PID 调节器"
 }

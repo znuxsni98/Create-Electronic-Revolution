@@ -14,7 +14,14 @@ import com.simibubi.create.content.kinetics.gauge.StressGaugeBlockEntity;
 import com.simibubi.create.content.fluids.tank.FluidTankBlockEntity;
 import com.simibubi.create.content.kinetics.speedController.SpeedControllerBlockEntity;
 import com.simibubi.create.content.redstone.nixieTube.NixieTubeBlockEntity;
+import com.simibubi.create.content.logistics.packager.InventorySummary;
+import com.simibubi.create.content.logistics.packagerLink.PackagerLinkBlockEntity;
+import com.simibubi.create.content.logistics.redstoneRequester.RedstoneRequesterBlockEntity;
+import com.simibubi.create.content.logistics.stockTicker.StockCheckingBlockEntity;
 import com.simibubi.create.content.trains.display.FlapDisplayBlockEntity;
+import com.simibubi.create.content.trains.observer.TrackObserverBlockEntity;
+import com.simibubi.create.content.trains.station.GlobalStation;
+import com.simibubi.create.content.trains.station.StationBlockEntity;
 import net.minecraft.world.level.block.entity.SignBlockEntity;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
@@ -75,7 +82,11 @@ public class NetworkConnectorBlockEntity extends BlockEntity
     public static final int MODE_READ_FLUID_AMOUNT = 13;
     public static final int MODE_READ_BOILER_LEVEL = 14;
     public static final int MODE_ACTUATE_DISPLAY = 15;
-    private static final int MODE_COUNT = 16;
+    public static final int MODE_READ_STOCK_TOTAL = 16;
+    public static final int MODE_READ_STOCK_TYPES = 17;
+    public static final int MODE_ACTUATE_LOGISTICS_REQ = 18;
+    public static final int MODE_READ_TRAIN_STATE = 19;
+    private static final int MODE_COUNT = 20;
 
     private static final String[] PRESET_FREQS = {
             "link_1", "link_2", "link_3", "link_4",
@@ -98,6 +109,7 @@ public class NetworkConnectorBlockEntity extends BlockEntity
     private boolean lastActuateBool = false;
     private int tickCounter = 0;
     private int blinkTicks = 0;
+    private boolean lastReqTrigger = false;
 
     public NetworkConnectorBlockEntity(BlockPos pos, BlockState state) {
         super(ModBlockEntities.NETWORK_CONNECTOR.get(), pos, state);
@@ -176,7 +188,13 @@ public class NetworkConnectorBlockEntity extends BlockEntity
         Direction facing = getBlockState().getValue(NetworkConnectorBlock.FACING);
         BlockPos targetPos = worldPosition.relative(facing.getOpposite());
         BlockEntity targetBe = level.getBlockEntity(targetPos);
-        if (targetBe instanceof FlapDisplayBlockEntity || targetBe instanceof NixieTubeBlockEntity || targetBe instanceof SignBlockEntity) {
+        if (targetBe instanceof RedstoneRequesterBlockEntity) {
+            this.mode = MODE_ACTUATE_LOGISTICS_REQ;
+        } else if (targetBe instanceof StockCheckingBlockEntity || targetBe instanceof PackagerLinkBlockEntity) {
+            this.mode = MODE_READ_STOCK_TOTAL;
+        } else if (targetBe instanceof StationBlockEntity || targetBe instanceof TrackObserverBlockEntity) {
+            this.mode = MODE_READ_TRAIN_STATE;
+        } else if (targetBe instanceof FlapDisplayBlockEntity || targetBe instanceof NixieTubeBlockEntity || targetBe instanceof SignBlockEntity) {
             this.mode = MODE_ACTUATE_DISPLAY;
         } else if (targetBe instanceof SpeedControllerBlockEntity) {
             this.mode = MODE_ACTUATE_SPEED_RPM;
@@ -214,6 +232,11 @@ public class NetworkConnectorBlockEntity extends BlockEntity
             case MODE_ACTUATE_DISPLAY -> targetBe instanceof FlapDisplayBlockEntity
                     || targetBe instanceof NixieTubeBlockEntity
                     || targetBe instanceof SignBlockEntity;
+            case MODE_READ_STOCK_TOTAL, MODE_READ_STOCK_TYPES -> targetBe instanceof StockCheckingBlockEntity
+                    || targetBe instanceof PackagerLinkBlockEntity;
+            case MODE_ACTUATE_LOGISTICS_REQ -> targetBe instanceof RedstoneRequesterBlockEntity;
+            case MODE_READ_TRAIN_STATE -> targetBe instanceof StationBlockEntity
+                    || targetBe instanceof TrackObserverBlockEntity;
             case MODE_ACTUATE_TOGGLE -> targetState.getBlock() instanceof DoorBlock
                     || targetState.getBlock() instanceof TrapDoorBlock
                     || targetState.getBlock() instanceof FenceGateBlock
@@ -259,7 +282,7 @@ public class NetworkConnectorBlockEntity extends BlockEntity
 
     public boolean isActuatorMode() {
         return mode == MODE_ACTUATE_REDSTONE || mode == MODE_ACTUATE_TOGGLE
-                || mode == MODE_ACTUATE_SPEED_RPM || mode == MODE_ACTUATE_DISPLAY;
+                || mode == MODE_ACTUATE_SPEED_RPM || mode == MODE_ACTUATE_DISPLAY || mode == MODE_ACTUATE_LOGISTICS_REQ;
     }
 
     public void setFrequency(String freq, @Nullable Player player) {
@@ -355,7 +378,13 @@ public class NetworkConnectorBlockEntity extends BlockEntity
                         int targetRpm = Math.max(-256, Math.min(256, (int) Math.round(nextVal)));
                         applySpeedControllerRpm(level, targetPos, targetRpm);
                     }
-                } else if (mode == MODE_ACTUATE_DISPLAY) {
+                } else if (mode == MODE_ACTUATE_LOGISTICS_REQ) {
+                boolean reqActive = Math.abs(nextVal) > 1e-4;
+                if (reqActive && !lastReqTrigger && level.getBlockEntity(targetPos) instanceof RedstoneRequesterBlockEntity req) {
+                    req.triggerRequest();
+                }
+                lastReqTrigger = reqActive;
+            } else if (mode == MODE_ACTUATE_DISPLAY) {
                     if (SimpleChannelBus.hasValue(level, frequency)) {
                         applyDisplayTargetText(level, targetPos, nextVal);
                     }
@@ -427,6 +456,9 @@ public class NetworkConnectorBlockEntity extends BlockEntity
             case MODE_READ_STRESS_PCT -> readKineticStressPercent(targetBe).orElse(0.0);
             case MODE_READ_OVERSTRESSED -> readKineticOverStressed(targetBe).orElse(0.0);
             case MODE_READ_SPEED_RPM -> readKineticSpeedRpm(targetBe).orElse(0.0);
+            case MODE_READ_STOCK_TOTAL -> readCreateStockTotal(targetBe);
+            case MODE_READ_STOCK_TYPES -> readCreateStockTypes(targetBe);
+            case MODE_READ_TRAIN_STATE -> readCreateTrainState(targetBe);
             default -> {
                 // MODE_AUTO_READ：按 物品 -> 流体 -> 能量 -> 机械动力应力占比 -> 比较器/红石 顺序自动识别
                 Optional<Double> items = readItemsFillPercent(targetBe, querySide);
@@ -440,6 +472,49 @@ public class NetworkConnectorBlockEntity extends BlockEntity
                 yield readRedstoneOrComparator(level, targetPos, targetState, querySide);
             }
         };
+    }
+
+
+    private double readCreateStockTotal(@Nullable BlockEntity be) {
+        try {
+            InventorySummary sum = null;
+            if (be instanceof StockCheckingBlockEntity sc) {
+                sum = sc.getRecentSummary();
+            } else if (be instanceof PackagerLinkBlockEntity pl && pl.behaviour != null) {
+                sum = pl.behaviour.getSummary(null);
+            }
+            return sum == null ? 0.0 : sum.getTotalCount();
+        } catch (Throwable ignored) {
+            return 0.0;
+        }
+    }
+
+    private double readCreateStockTypes(@Nullable BlockEntity be) {
+        try {
+            InventorySummary sum = null;
+            if (be instanceof StockCheckingBlockEntity sc) {
+                sum = sc.getRecentSummary();
+            } else if (be instanceof PackagerLinkBlockEntity pl && pl.behaviour != null) {
+                sum = pl.behaviour.getSummary(null);
+            }
+            return (sum == null || sum.getItemMap() == null) ? 0.0 : sum.getItemMap().size();
+        } catch (Throwable ignored) {
+            return 0.0;
+        }
+    }
+
+    private double readCreateTrainState(@Nullable BlockEntity be) {
+        try {
+            if (be instanceof StationBlockEntity st) {
+                GlobalStation gs = st.getStation();
+                return (gs != null && gs.getPresentTrain() != null) ? 1.0 : 0.0;
+            }
+            if (be instanceof TrackObserverBlockEntity obs) {
+                return obs.passingTrainUUID != null ? 1.0 : 0.0;
+            }
+        } catch (Throwable ignored) {
+        }
+        return 0.0;
     }
 
     private Optional<Double> readItemsFillPercent(@Nullable BlockEntity be, Direction side) {

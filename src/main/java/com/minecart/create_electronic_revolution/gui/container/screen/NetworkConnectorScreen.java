@@ -128,6 +128,25 @@ public class NetworkConnectorScreen extends Screen {
             ), true));
         }
 
+        if (be.isModeRecommendedForAttached(NetworkConnectorBlockEntity.MODE_ACTUATE_LOGISTICS_REQ)) {
+            groups.add(new SourceGroup("仓储物流网络 (发包)", List.of(
+                    new MetricOption(NetworkConnectorBlockEntity.MODE_ACTUATE_LOGISTICS_REQ, "触发红石发包器请求"),
+                    new MetricOption(NetworkConnectorBlockEntity.MODE_READ_STOCK_TOTAL, "物流网络总库存数"),
+                    new MetricOption(NetworkConnectorBlockEntity.MODE_READ_STOCK_TYPES, "物流网络物品种类数")
+            ), true));
+        } else if (be.isModeRecommendedForAttached(NetworkConnectorBlockEntity.MODE_READ_STOCK_TOTAL)) {
+            groups.add(new SourceGroup("仓储物流网络", List.of(
+                    new MetricOption(NetworkConnectorBlockEntity.MODE_READ_STOCK_TOTAL, "物流网络总库存数"),
+                    new MetricOption(NetworkConnectorBlockEntity.MODE_READ_STOCK_TYPES, "物流网络物品种类数")
+            ), true));
+        }
+
+        if (be.isModeRecommendedForAttached(NetworkConnectorBlockEntity.MODE_READ_TRAIN_STATE)) {
+            groups.add(new SourceGroup("列车调度网络", List.of(
+                    new MetricOption(NetworkConnectorBlockEntity.MODE_READ_TRAIN_STATE, "列车到站 / 经过 (0/1)")
+            ), true));
+        }
+
         if (be.isModeRecommendedForAttached(NetworkConnectorBlockEntity.MODE_READ_ENERGY_PCT)) {
             groups.add(new SourceGroup("电力存储 (FE)", List.of(
                     new MetricOption(NetworkConnectorBlockEntity.MODE_READ_ENERGY_PCT, "电量占比 (%)")

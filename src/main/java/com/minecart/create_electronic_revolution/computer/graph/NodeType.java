@@ -18,6 +18,10 @@ public enum NodeType {
     CHANNEL_IN("channel_in", Category.NETWORK, false, new String[]{}, new String[]{"信号"}),
     CHANNEL_OUT("channel_out", Category.NETWORK, false, new String[]{"信号"}, new String[]{}),
     CREATE_LINK_OUT("create_link_out", Category.NETWORK, false, new String[]{"触发"}, new String[]{}),
+    CREATE_LINK_IN("create_link_in", Category.NETWORK, false, new String[]{}, new String[]{"信号"}),
+    STOCK_READ("stock_read", Category.NETWORK, false, new String[]{}, new String[]{"库存"}),
+    STOCK_REQUEST("stock_request", Category.NETWORK, false, new String[]{"触发"}, new String[]{"已发"}),
+    TRAIN_STATUS("train_status", Category.NETWORK, false, new String[]{}, new String[]{"到站"}),
 
     // ===== 2. 数学运算 (Math) =====
     ADD("add", Category.MATH, false, new String[]{"A", "B"}, new String[]{"和"}),
@@ -29,6 +33,10 @@ public enum NodeType {
     MAX("max", Category.MATH, false, new String[]{"A", "B"}, new String[]{"较大"}),
     CLAMP("clamp", Category.MATH, false, new String[]{"输入"}, new String[]{"结果"}),
     MAP("map", Category.MATH, false, new String[]{"输入"}, new String[]{"映射"}),
+    ROUND("round", Category.MATH, false, new String[]{"输入"}, new String[]{"取整"}),
+    MOD("mod", Category.MATH, false, new String[]{"A", "B"}, new String[]{"余数"}),
+    SIN("sin", Category.MATH, false, new String[]{"角度"}, new String[]{"正弦"}),
+    AVG("avg", Category.MATH, false, new String[]{"A", "B"}, new String[]{"均值"}),
 
     // ===== 3. 逻辑判断 (Logic) =====
     COMPARE("compare", Category.LOGIC, false, new String[]{"A", "B"}, new String[]{"真假"}),
@@ -36,6 +44,8 @@ public enum NodeType {
     OR("or", Category.LOGIC, false, new String[]{"A", "B"}, new String[]{"结果"}),
     XOR("xor", Category.LOGIC, false, new String[]{"A", "B"}, new String[]{"结果"}),
     NOT("not", Category.LOGIC, false, new String[]{"输入"}, new String[]{"取反"}),
+    NAND("nand", Category.LOGIC, false, new String[]{"A", "B"}, new String[]{"结果"}),
+    NOR("nor", Category.LOGIC, false, new String[]{"A", "B"}, new String[]{"结果"}),
     SWITCH("switch", Category.LOGIC, false, new String[]{"条件", "真值", "假值"}, new String[]{"输出"}),
     HYSTERESIS("hysteresis", Category.LOGIC, false, new String[]{"输入"}, new String[]{"开关"}),
 
@@ -46,6 +56,8 @@ public enum NodeType {
     COUNTER("counter", Category.TIMING, true, new String[]{"计数", "归零"}, new String[]{"累计"}),
     CLOCK("clock", Category.TIMING, true, new String[]{"启用"}, new String[]{"节拍"}),
     SMOOTH("smooth", Category.TIMING, true, new String[]{"输入"}, new String[]{"平滑"}),
+    EDGE_DETECT("edge_detect", Category.TIMING, true, new String[]{"信号"}, new String[]{"沿脉冲"}),
+    PID("pid", Category.TIMING, true, new String[]{"设定值", "反馈值"}, new String[]{"控制量"}),
 
     // ===== 5. 调试 (Debug) =====
     PROBE("probe", Category.DEBUG, false, new String[]{"监测"}, new String[]{"透传"}),
@@ -114,7 +126,7 @@ public enum NodeType {
 
     public boolean supportsConstantFusion() {
         return switch (this) {
-            case ADD, SUB, MUL, DIV, MIN, MAX, COMPARE -> true;
+            case ADD, SUB, MUL, DIV, MIN, MAX, MOD, AVG, COMPARE -> true;
             default -> false;
         };
     }

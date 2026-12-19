@@ -150,5 +150,17 @@
   "message.create_electronic_revolution.radio_hub.online": "Radio Network Hub Online | Range: %s | Discovered Devices: %s",
   "message.create_electronic_revolution.radio_hub.offline": "Radio Network Hub Standby | Range: %s | Devices in Range: %s",
   "message.create_electronic_revolution.radio_hub.bind_ok": "Wireless device joined the computer network!",
-  "message.create_electronic_revolution.radio_hub.bind_fail": "Failed to bind device: unloaded or unsupported."
+  "message.create_electronic_revolution.radio_hub.bind_fail": "Failed to bind device: unloaded or unsupported.",
+  "gui.create_electronic_revolution.node.create_link_in": "Create Link RX",
+  "gui.create_electronic_revolution.node.stock_read": "Stock Read",
+  "gui.create_electronic_revolution.node.stock_request": "Stock Request",
+  "gui.create_electronic_revolution.node.train_status": "Train Status",
+  "gui.create_electronic_revolution.node.round": "Round",
+  "gui.create_electronic_revolution.node.mod": "Modulo",
+  "gui.create_electronic_revolution.node.sin": "Sine",
+  "gui.create_electronic_revolution.node.avg": "Average",
+  "gui.create_electronic_revolution.node.nand": "NAND",
+  "gui.create_electronic_revolution.node.nor": "NOR",
+  "gui.create_electronic_revolution.node.edge_detect": "Edge Detect",
+  "gui.create_electronic_revolution.node.pid": "PID Controller"
 }
