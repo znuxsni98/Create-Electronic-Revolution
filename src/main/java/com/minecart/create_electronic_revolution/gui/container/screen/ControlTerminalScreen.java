@@ -88,6 +88,16 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
 
     private NodeGraph localGraph = new NodeGraph();
     private NodeType.Category selectedCategory = NodeType.Category.IO;
+    private boolean devicesTabSelected = false;
+    private CreateStyleButton devicesTabBtn;
+    private CreateStyleEditBox paletteSearchBox;
+    private CreateStyleEditBox globalSearchBox;
+    private CreateStyleButton globalSearchTypeBtn;
+    private int globalSearchType = 0; // 0=全部 1=节点 2=变量 3=封装 4=设备 5=画布
+    private static final String[] GLOBAL_SEARCH_TYPES = {"全部", "节点", "变量", "封装", "设备", "画布"};
+    private boolean globalSearchOpen = false;
+    private record SearchHit(String badge, String label, int badgeColor, Runnable action) {}
+    private List<SearchHit> globalSearchHits = new ArrayList<>();
 
     // 编辑模式 vs 布线模式（布线模式锁定节点位置，点线创建折点/线节点）
     private boolean routingMode = false;
@@ -390,7 +400,32 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
                 b -> requestScopeSize(0),
                 CreateStyleButton.Style.WOOD));
 
-        // 左侧 7 大分类（4×2 网格，紧邻最左侧类 IDEA 竖条）
+        // 顶部全局搜索 + 类型筛选（置于标题与右侧按钮之间）
+        int searchTypeW = 30;
+        int searchRight = Math.min(mainRx, subRx) - 4;
+        int searchLeft = Math.max(x + 162, searchRight - 102);
+        int searchBoxW = Math.max(46, searchRight - searchLeft - searchTypeW - 2);
+        this.globalSearchTypeBtn = addRenderableWidget(new CreateStyleButton(
+                searchLeft, btnY + 1, searchTypeW, 16,
+                Component.literal(GLOBAL_SEARCH_TYPES[globalSearchType]),
+                b -> {
+                    globalSearchType = (globalSearchType + 1) % GLOBAL_SEARCH_TYPES.length;
+                    globalSearchTypeBtn.setMessage(Component.literal(GLOBAL_SEARCH_TYPES[globalSearchType]));
+                    rebuildGlobalSearchHits();
+                    globalSearchOpen = globalSearchBox != null && !globalSearchBox.getValue().trim().isEmpty();
+                },
+                CreateStyleButton.Style.WOOD));
+        this.globalSearchBox = new CreateStyleEditBox(this.font,
+                searchLeft + searchTypeW + 2, btnY + 1, searchBoxW, 16,
+                Component.literal("全局搜索")).withPlaceholder("搜索...");
+        this.globalSearchBox.setMaxLength(32);
+        this.globalSearchBox.setResponder(s -> {
+            rebuildGlobalSearchHits();
+            globalSearchOpen = !s.trim().isEmpty();
+        });
+        this.addRenderableWidget(this.globalSearchBox);
+
+        // 左侧 7 大分类 + 第 8 槽「设备」独立栏（完整 4×2 网格）
         categoryButtons.clear();
         NodeType.Category[] cats = NodeType.Category.values();
         int catY = y + TOP_BAR_H + 5;
@@ -403,16 +438,43 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
                     cx, cy, 51, 14,
                     Component.translatable(cat.getTranslationKey()),
                     b -> {
+                        devicesTabSelected = false;
                         selectedCategory = cat;
                         paletteScroll = 0.0;
                         updateCategorySelection();
                         rebuildPaletteButtons();
                     },
                     CreateStyleButton.Style.WOOD));
-            cb.setSelected(cat == selectedCategory);
+            cb.setSelected(!devicesTabSelected && cat == selectedCategory);
             cb.visible = !projectTreeMode;
             categoryButtons.add(cb);
         }
+        int devCx = catBaseX + 53;
+        int devCy = catY + 3 * 15;
+        this.devicesTabBtn = addRenderableWidget(new CreateStyleButton(
+                devCx, devCy, 51, 14,
+                Component.literal("设备"),
+                b -> {
+                    devicesTabSelected = true;
+                    paletteScroll = 0.0;
+                    updateCategorySelection();
+                    rebuildPaletteButtons();
+                },
+                CreateStyleButton.Style.WOOD));
+        this.devicesTabBtn.setSelected(devicesTabSelected);
+        this.devicesTabBtn.visible = !projectTreeMode;
+
+        // 左侧栏内独立搜索框（只过滤当前栏）
+        this.paletteSearchBox = new CreateStyleEditBox(this.font,
+                x + TOOL_STRIP_W + 4, paletteDividerY() + 5, PALETTE_W - 8, 14,
+                Component.literal("栏内搜索")).withPlaceholder("筛选本栏...");
+        this.paletteSearchBox.setMaxLength(28);
+        this.paletteSearchBox.setVisible(!projectTreeMode);
+        this.paletteSearchBox.setResponder(s -> {
+            paletteScroll = 0.0;
+            rebuildPaletteButtons();
+        });
+        this.addRenderableWidget(this.paletteSearchBox);
 
         // 初始化类 IDEA 项目结构侧边栏
         projectTreePanel.init(this.font, x + TOOL_STRIP_W + 3, y + TOP_BAR_H + 3,
@@ -496,7 +558,10 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
     private void updateCategorySelection() {
         NodeType.Category[] cats = NodeType.Category.values();
         for (int i = 0; i < categoryButtons.size() && i < cats.length; i++) {
-            categoryButtons.get(i).setSelected(cats[i] == selectedCategory);
+            categoryButtons.get(i).setSelected(!devicesTabSelected && cats[i] == selectedCategory);
+        }
+        if (devicesTabBtn != null) {
+            devicesTabBtn.setSelected(devicesTabSelected);
         }
     }
 
@@ -507,6 +572,12 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
         this.projectTreeMode = showProjectTree;
         for (CreateStyleButton cb : categoryButtons) {
             cb.visible = !projectTreeMode;
+        }
+        if (devicesTabBtn != null) {
+            devicesTabBtn.visible = !projectTreeMode;
+        }
+        if (paletteSearchBox != null) {
+            paletteSearchBox.setVisible(!projectTreeMode);
         }
         if (!projectTreeMode) {
             projectTreePanel.cancelRename();
@@ -523,7 +594,7 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
         lastWireCacheSig = Long.MIN_VALUE;
     }
     private int paletteDividerY() { return this.topPos + TOP_BAR_H + 67; }
-    private int paletteListTop() { return this.topPos + TOP_BAR_H + 73; }
+    private int paletteListTop() { return this.topPos + TOP_BAR_H + 90; }
     private int paletteListBottom() { return this.topPos + this.imageHeight - 6; }
 
     private boolean insidePaletteList(double mx, double my) {
@@ -556,7 +627,77 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
         int baseX = this.leftPos + TOOL_STRIP_W + 5;
         int fullW = PALETTE_W - 15;
 
-        if (selectedCategory == NodeType.Category.MODULE) {
+        String pq = (paletteSearchBox == null) ? "" : paletteSearchBox.getValue().trim().toLowerCase();
+
+        if (devicesTabSelected) {
+            CreateStyleButton netGrpBtn = new CreateStyleButton(
+                    baseX, 0, fullW, btnH,
+                    Component.literal("⚙ 网络设备分组"),
+                    b -> openGroupManager(2),
+                    CreateStyleButton.Style.BRASS);
+            paletteRows.add(new PaletteRow(netGrpBtn, null));
+
+            ControlTerminalBlockEntity be = menu.getBlockEntity();
+            List<WirelessNetworkManager.NetworkDeviceInfo> devices = be != null ? be.getNetworkDevices() : List.of();
+            Map<String, WirelessNetworkManager.NetworkDeviceInfo> devMap = new LinkedHashMap<>();
+            for (WirelessNetworkManager.NetworkDeviceInfo d : devices) {
+                String lbl = d.label() == null ? "" : d.label().toLowerCase();
+                String freq = d.frequency() == null ? "" : d.frequency().toLowerCase();
+                if (pq.isEmpty() || lbl.contains(pq) || freq.contains(pq)) {
+                    devMap.put(d.deviceKey(), d);
+                }
+            }
+            int actW = 20;
+            int devW = fullW - actW - 2;
+            for (GroupTreeData.FlatRow row : localGraph.getNetworkGroups().flatten(devMap.keySet())) {
+                if (row.isGroup() && row.group() != null) {
+                    if (!pq.isEmpty() && row.groupItemCount() == 0) continue;
+                    GroupTreeData.GroupNode grp = row.group();
+                    String prefix = " ".repeat(Math.min(3, row.depth())) + (grp.collapsed ? "▶ " : "▼ ");
+                    CreateStyleButton grpBtn = new CreateStyleButton(
+                            baseX, 0, fullW, btnH,
+                            Component.literal(prefix + grp.name + " (" + row.groupItemCount() + ")"),
+                            b -> {
+                                localGraph.getNetworkGroups().toggleCollapse(grp.id);
+                                rebuildPaletteButtons();
+                            },
+                            CreateStyleButton.Style.WOOD);
+                    paletteRows.add(new PaletteRow(grpBtn, null));
+                } else if (row.itemKey() != null) {
+                    WirelessNetworkManager.NetworkDeviceInfo dev = devMap.get(row.itemKey());
+                    if (dev == null) continue;
+                    String shortLabel = dev.label().length() > 6 ? dev.label().substring(0, 6) + ".." : dev.label();
+                    if (!dev.bound()) {
+                        int bindW = 24;
+                        int scanDevW = fullW - bindW - 2;
+                        CreateStyleButton scanBtn = new CreateStyleButton(
+                                baseX, 0, scanDevW, btnH,
+                                Component.literal("◎" + shortLabel),
+                                b -> requestBindScannedDevice(dev),
+                                CreateStyleButton.Style.PALETTE_ITEM).withAccent(0xFF56B8D8);
+                        CreateStyleButton bindBtn = new CreateStyleButton(
+                                baseX + scanDevW + 2, 0, bindW, btnH,
+                                Component.literal("接入"),
+                                b -> requestBindScannedDevice(dev),
+                                CreateStyleButton.Style.BRASS);
+                        paletteRows.add(new PaletteRow(scanBtn, bindBtn));
+                    } else {
+                        int accent = dev.online() ? 0xFF56C97E : 0xFFC85A4B;
+                        CreateStyleButton readBtn = new CreateStyleButton(
+                                baseX, 0, devW, btnH,
+                                Component.literal((dev.online() ? "●" : "○") + shortLabel),
+                                b -> spawnNetworkDeviceNode(dev.actuator() ? NodeType.NET_DEVICE_ACTUATE : NodeType.NET_DEVICE_READ, dev),
+                                CreateStyleButton.Style.PALETTE_ITEM).withAccent(accent);
+                        CreateStyleButton opBtn = new CreateStyleButton(
+                                baseX + devW + 2, 0, actW, btnH,
+                                Component.literal(dev.actuator() ? "控" : "读"),
+                                b -> spawnNetworkDeviceNode(dev.actuator() ? NodeType.NET_DEVICE_ACTUATE : NodeType.NET_DEVICE_READ, dev),
+                                CreateStyleButton.Style.WOOD);
+                        paletteRows.add(new PaletteRow(readBtn, opBtn));
+                    }
+                }
+            }
+        } else if (selectedCategory == NodeType.Category.MODULE) {
             if (editingModule != null) {
                 CreateStyleButton inBtn = new CreateStyleButton(
                         baseX, 0, fullW, btnH,
@@ -590,11 +731,15 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
                 Map<String, GraphNode> modMap = new LinkedHashMap<>();
                 for (GraphNode mod : localGraph.getModuleLibrary()) {
                     if (mod.moduleId != null && !mod.moduleId.isEmpty()) {
-                        modMap.put(mod.moduleId, mod);
+                        String title = (mod.textParam == null || mod.textParam.isBlank()) ? "封装模块" : mod.textParam;
+                        if (pq.isEmpty() || title.toLowerCase().contains(pq) || mod.moduleId.toLowerCase().contains(pq)) {
+                            modMap.put(mod.moduleId, mod);
+                        }
                     }
                 }
                 for (GroupTreeData.FlatRow row : localGraph.getModuleGroups().flatten(modMap.keySet())) {
                     if (row.isGroup() && row.group() != null) {
+                        if (!pq.isEmpty() && row.groupItemCount() == 0) continue;
                         GroupTreeData.GroupNode grp = row.group();
                         String prefix = " ".repeat(Math.min(3, row.depth())) + (grp.collapsed ? "▶ " : "▼ ");
                         CreateStyleButton grpBtn = new CreateStyleButton(
@@ -632,83 +777,23 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
                         b -> openGroupManager(0),
                         CreateStyleButton.Style.BRASS);
                 paletteRows.add(new PaletteRow(varGrpBtn, null));
-            } else if (selectedCategory == NodeType.Category.NETWORK) {
-                CreateStyleButton netGrpBtn = new CreateStyleButton(
-                        baseX, 0, fullW, btnH,
-                        Component.literal("⚙ 网络设备分组"),
-                        b -> openGroupManager(2),
-                        CreateStyleButton.Style.BRASS);
-                paletteRows.add(new PaletteRow(netGrpBtn, null));
             }
             for (NodeType type : NodeType.values()) {
                 if (type == NodeType.SUBGRAPH || type == NodeType.SUB_INPUT || type == NodeType.SUB_OUTPUT) {
                     continue;
                 }
                 if (type.getCategory() == selectedCategory) {
+                    String name = Component.translatable(type.getTranslationKey()).getString();
+                    if (!pq.isEmpty() && !name.toLowerCase().contains(pq) && !type.name().toLowerCase().contains(pq)) {
+                        continue;
+                    }
                     CreateStyleButton nb = new CreateStyleButton(
                             baseX, 0, fullW, btnH,
-                            Component.translatable(type.getTranslationKey()),
+                            Component.literal(name),
                             b -> addNodeToCanvas(type),
                             CreateStyleButton.Style.PALETTE_ITEM)
                             .withAccent(type.getCategory().getHeaderColor());
                     paletteRows.add(new PaletteRow(nb, null));
-                }
-            }
-            if (selectedCategory == NodeType.Category.NETWORK) {
-                ControlTerminalBlockEntity be = menu.getBlockEntity();
-                List<WirelessNetworkManager.NetworkDeviceInfo> devices = be != null ? be.getNetworkDevices() : List.of();
-                Map<String, WirelessNetworkManager.NetworkDeviceInfo> devMap = new LinkedHashMap<>();
-                for (WirelessNetworkManager.NetworkDeviceInfo d : devices) {
-                    devMap.put(d.deviceKey(), d);
-                }
-                int actW = 20;
-                int devW = fullW - actW - 2;
-                for (GroupTreeData.FlatRow row : localGraph.getNetworkGroups().flatten(devMap.keySet())) {
-                    if (row.isGroup() && row.group() != null) {
-                        GroupTreeData.GroupNode grp = row.group();
-                        String prefix = " ".repeat(Math.min(3, row.depth())) + (grp.collapsed ? "▶ " : "▼ ");
-                        CreateStyleButton grpBtn = new CreateStyleButton(
-                                baseX, 0, fullW, btnH,
-                                Component.literal(prefix + grp.name + " (" + row.groupItemCount() + ")"),
-                                b -> {
-                                    localGraph.getNetworkGroups().toggleCollapse(grp.id);
-                                    rebuildPaletteButtons();
-                                },
-                                CreateStyleButton.Style.WOOD);
-                        paletteRows.add(new PaletteRow(grpBtn, null));
-                    } else if (row.itemKey() != null) {
-                        WirelessNetworkManager.NetworkDeviceInfo dev = devMap.get(row.itemKey());
-                        if (dev == null) continue;
-                        String shortLabel = dev.label().length() > 6 ? dev.label().substring(0, 6) + ".." : dev.label();
-                        if (!dev.bound()) {
-                            int bindW = 24;
-                            int scanDevW = fullW - bindW - 2;
-                            CreateStyleButton scanBtn = new CreateStyleButton(
-                                    baseX, 0, scanDevW, btnH,
-                                    Component.literal("◎" + shortLabel),
-                                    b -> requestBindScannedDevice(dev),
-                                    CreateStyleButton.Style.PALETTE_ITEM).withAccent(0xFF56B8D8);
-                            CreateStyleButton bindBtn = new CreateStyleButton(
-                                    baseX + scanDevW + 2, 0, bindW, btnH,
-                                    Component.literal("接入"),
-                                    b -> requestBindScannedDevice(dev),
-                                    CreateStyleButton.Style.BRASS);
-                            paletteRows.add(new PaletteRow(scanBtn, bindBtn));
-                        } else {
-                            int accent = dev.online() ? 0xFF56C97E : 0xFFC85A4B;
-                            CreateStyleButton readBtn = new CreateStyleButton(
-                                    baseX, 0, devW, btnH,
-                                    Component.literal((dev.online() ? "●" : "○") + shortLabel),
-                                    b -> spawnNetworkDeviceNode(dev.actuator() ? NodeType.NET_DEVICE_ACTUATE : NodeType.NET_DEVICE_READ, dev),
-                                    CreateStyleButton.Style.PALETTE_ITEM).withAccent(accent);
-                            CreateStyleButton opBtn = new CreateStyleButton(
-                                    baseX + devW + 2, 0, actW, btnH,
-                                    Component.literal(dev.actuator() ? "控" : "读"),
-                                    b -> spawnNetworkDeviceNode(dev.actuator() ? NodeType.NET_DEVICE_ACTUATE : NodeType.NET_DEVICE_READ, dev),
-                                    CreateStyleButton.Style.WOOD);
-                            paletteRows.add(new PaletteRow(readBtn, opBtn));
-                        }
-                    }
                 }
             }
         }
@@ -716,6 +801,151 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
         paletteContentHeight = paletteRows.isEmpty() ? 0 : (paletteRows.size() * step + 2);
         paletteScroll = Math.max(0.0, Math.min(paletteScroll, maxPaletteScroll()));
         updatePaletteButtonPositions();
+    }
+
+    private void rebuildGlobalSearchHits() {
+        globalSearchHits.clear();
+        String q = (globalSearchBox == null) ? "" : globalSearchBox.getValue().trim().toLowerCase();
+        if (q.isEmpty()) return;
+        int t = globalSearchType; // 0=全部 1=节点 2=变量 3=封装 4=设备 5=画布
+
+        if (t == 0 || t == 1) {
+            for (NodeType nt : NodeType.values()) {
+                if (nt == NodeType.SUBGRAPH || nt == NodeType.SUB_INPUT || nt == NodeType.SUB_OUTPUT) continue;
+                String name = Component.translatable(nt.getTranslationKey()).getString();
+                if (name.toLowerCase().contains(q) || nt.name().toLowerCase().contains(q)) {
+                    globalSearchHits.add(new SearchHit("节点", name, nt.getCategory().getHeaderColor(), () -> {
+                        addNodeToCanvas(nt);
+                        clearGlobalSearch();
+                    }));
+                }
+            }
+        }
+        if (t == 0 || t == 2) {
+            for (Map.Entry<String, double[]> e : collectVariableEntries()) {
+                String vn = e.getKey();
+                if (vn.toLowerCase().contains(q)) {
+                    globalSearchHits.add(new SearchHit("变量", "$" + vn, 0xFF4A6B82, () -> {
+                        spawnVarNodeFromManager(NodeType.VAR_GET, vn);
+                        clearGlobalSearch();
+                    }));
+                }
+            }
+        }
+        if (t == 0 || t == 3) {
+            for (GraphNode mod : localGraph.getModuleLibrary()) {
+                String title = (mod.textParam == null || mod.textParam.isBlank()) ? "封装模块" : mod.textParam;
+                if (title.toLowerCase().contains(q)) {
+                    globalSearchHits.add(new SearchHit("封装", title, NodeType.Category.MODULE.getHeaderColor(), () -> {
+                        placeLibraryModuleOnCanvas(mod);
+                        clearGlobalSearch();
+                    }));
+                }
+            }
+        }
+        if (t == 0 || t == 4) {
+            ControlTerminalBlockEntity be = menu.getBlockEntity();
+            if (be != null) {
+                for (WirelessNetworkManager.NetworkDeviceInfo dev : be.getNetworkDevices()) {
+                    String lbl = dev.label() == null ? "" : dev.label();
+                    String freq = dev.frequency() == null ? "" : dev.frequency();
+                    if (lbl.toLowerCase().contains(q) || freq.toLowerCase().contains(q)) {
+                        String disp = lbl + (freq.isEmpty() ? "" : (" [" + freq + "]"));
+                        globalSearchHits.add(new SearchHit("设备", disp, dev.online() ? 0xFF3E7A56 : 0xFF9E4B42, () -> {
+                            if (!dev.bound()) {
+                                requestBindScannedDevice(dev);
+                            } else {
+                                spawnNetworkDeviceNode(dev.actuator() ? NodeType.NET_DEVICE_ACTUATE : NodeType.NET_DEVICE_READ, dev);
+                            }
+                            clearGlobalSearch();
+                        }));
+                    }
+                }
+            }
+        }
+        if (t == 0 || t == 5) {
+            for (GraphNode node : activeGraph().getNodes()) {
+                String name = node.type == NodeType.SUBGRAPH && node.textParam != null && !node.textParam.isBlank()
+                        ? node.textParam
+                        : Component.translatable(node.type.getTranslationKey()).getString();
+                String extra = node.textParam == null ? "" : node.textParam;
+                if (name.toLowerCase().contains(q) || extra.toLowerCase().contains(q)) {
+                    String disp = extra.isEmpty() || extra.equals(name) ? name : (name + " (" + extra + ")");
+                    globalSearchHits.add(new SearchHit("画布", disp, 0xFFB88A38, () -> {
+                        selectedNodeIds.clear();
+                        selectedNodeIds.add(node.id);
+                        int cw = canvasRight() - canvasLeft();
+                        int ch = canvasBottom() - canvasTop();
+                        panX = cw * 0.5 - (node.x + NODE_W * 0.5) * zoom;
+                        panY = ch * 0.5 - (node.y + 30) * zoom;
+                        clearGlobalSearch();
+                    }));
+                }
+            }
+        }
+        if (globalSearchHits.size() > 8) {
+            globalSearchHits = new ArrayList<>(globalSearchHits.subList(0, 8));
+        }
+    }
+
+    private void clearGlobalSearch() {
+        globalSearchOpen = false;
+        globalSearchHits.clear();
+        if (globalSearchBox != null) {
+            globalSearchBox.setValue("");
+            globalSearchBox.setFocused(false);
+        }
+    }
+
+    private void openPaletteContextMenu(int mx, int my) {
+        List<TerminalContextMenuOverlay.MenuItem> items = new ArrayList<>();
+        if (devicesTabSelected) {
+            items.add(new TerminalContextMenuOverlay.MenuItem("全部展开", () -> {
+                localGraph.getNetworkGroups().setAllCollapsed(false);
+                rebuildPaletteButtons();
+            }));
+            items.add(new TerminalContextMenuOverlay.MenuItem("全部折叠", () -> {
+                localGraph.getNetworkGroups().setAllCollapsed(true);
+                rebuildPaletteButtons();
+            }));
+            items.add(new TerminalContextMenuOverlay.MenuItem("设备分组管理", () -> openGroupManager(2)));
+        } else if (selectedCategory == NodeType.Category.MODULE) {
+            items.add(new TerminalContextMenuOverlay.MenuItem("全部展开", () -> {
+                localGraph.getModuleGroups().setAllCollapsed(false);
+                rebuildPaletteButtons();
+            }));
+            items.add(new TerminalContextMenuOverlay.MenuItem("全部折叠", () -> {
+                localGraph.getModuleGroups().setAllCollapsed(true);
+                rebuildPaletteButtons();
+            }));
+            items.add(new TerminalContextMenuOverlay.MenuItem("封装分组管理", () -> openGroupManager(1)));
+        } else if (selectedCategory == NodeType.Category.IO) {
+            items.add(new TerminalContextMenuOverlay.MenuItem("变量与分组管理", () -> openGroupManager(0)));
+        } else if (selectedCategory == NodeType.Category.NETWORK) {
+            items.add(new TerminalContextMenuOverlay.MenuItem("切到设备栏", () -> {
+                devicesTabSelected = true;
+                updateCategorySelection();
+                rebuildPaletteButtons();
+            }));
+        }
+        if (paletteSearchBox != null && !paletteSearchBox.getValue().isEmpty()) {
+            items.add(new TerminalContextMenuOverlay.MenuItem("清空搜索", () -> {
+                paletteSearchBox.setValue("");
+                paletteScroll = 0.0;
+                rebuildPaletteButtons();
+            }));
+        }
+        contextMenuOverlay.open(mx, my, this.leftPos + this.imageWidth, this.topPos + this.imageHeight, items);
+    }
+
+    private int globalDropX() {
+        return globalSearchBox != null ? globalSearchBox.getX() - 32 : this.leftPos + 160;
+    }
+    private int globalDropY() {
+        return this.topPos + TOP_BAR_H + 1;
+    }
+    private int globalDropW() {
+        return globalSearchBox != null ? Math.max(136, globalSearchBox.getWidth() + 34) : 140;
     }
 
     // ==================== 封装工作流 ====================
@@ -1645,7 +1875,30 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
             return true;
         }
 
+        if (globalSearchOpen && !globalSearchHits.isEmpty()) {
+            int dx = globalDropX();
+            int dy = globalDropY();
+            int dw = globalDropW();
+            int dh = globalSearchHits.size() * 15 + 4;
+            if (button == 0 && mouseX >= dx && mouseX <= dx + dw && mouseY >= dy && mouseY <= dy + dh) {
+                int idx = (int) ((mouseY - dy - 2) / 15);
+                if (idx >= 0 && idx < globalSearchHits.size()) {
+                    globalSearchHits.get(idx).action().run();
+                    return true;
+                }
+            }
+            boolean inTopSearch = (globalSearchBox != null && globalSearchBox.isMouseOver(mouseX, mouseY))
+                    || (globalSearchTypeBtn != null && globalSearchTypeBtn.isMouseOver(mouseX, mouseY));
+            if (!inTopSearch) {
+                globalSearchOpen = false;
+            }
+        }
+
         if (!projectTreeMode && insidePaletteList(mouseX, mouseY)) {
+            if (button == 1) {
+                openPaletteContextMenu((int) mouseX, (int) mouseY);
+                return true;
+            }
             for (PaletteRow row : paletteRows) {
                 if (row.secondary != null && row.secondary.mouseClicked(mouseX, mouseY, button)) {
                     return true;
@@ -2127,6 +2380,26 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
         if (settingsOverlay.keyPressed(keyCode)) return true;
         if (contextMenuOverlay.keyPressed(keyCode)) return true;
         if (projectTreeMode && projectTreePanel.keyPressed(keyCode, scanCode, modifiers)) return true;
+        if (globalSearchBox != null && globalSearchBox.isFocused()) {
+            if (keyCode == 256) {
+                clearGlobalSearch();
+                return true;
+            }
+            if ((keyCode == 257 || keyCode == 335) && !globalSearchHits.isEmpty()) {
+                globalSearchHits.get(0).action().run();
+                return true;
+            }
+            return globalSearchBox.keyPressed(keyCode, scanCode, modifiers) || true;
+        }
+        if (paletteSearchBox != null && paletteSearchBox.isVisible() && paletteSearchBox.isFocused()) {
+            if (keyCode == 256) {
+                paletteSearchBox.setValue("");
+                paletteSearchBox.setFocused(false);
+                rebuildPaletteButtons();
+                return true;
+            }
+            return paletteSearchBox.keyPressed(keyCode, scanCode, modifiers) || true;
+        }
         if (textEditBox != null && textEditBox.isVisible() && textEditBox.isFocused()) {
             if (keyCode == 257 || keyCode == 335) {
                 commitTextEdit();
@@ -2884,6 +3157,27 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
         gui.flush();
         gui.pose().pushPose();
         gui.pose().translate(0.0F, 0.0F, 300.0F);
+        if (globalSearchOpen && !globalSearchHits.isEmpty()) {
+            int dx = globalDropX();
+            int dy = globalDropY();
+            int dw = globalDropW();
+            int dh = globalSearchHits.size() * 15 + 4;
+            gui.fill(dx - 1, dy - 1, dx + dw + 1, dy + dh + 1, COL_WOOD_OUTER);
+            gui.fill(dx, dy, dx + dw, dy + dh, COL_WOOD_WELL);
+            for (int i = 0; i < globalSearchHits.size(); i++) {
+                SearchHit hit = globalSearchHits.get(i);
+                int ry = dy + 2 + i * 15;
+                boolean hov = mouseX >= dx && mouseX <= dx + dw && mouseY >= ry && mouseY < ry + 15;
+                if (hov) {
+                    gui.fill(dx + 1, ry, dx + dw - 1, ry + 14, COL_BRASS_ACCENT);
+                }
+                gui.fill(dx + 3, ry + 2, dx + 27, ry + 12, hit.badgeColor());
+                gui.drawString(this.font, hit.badge(), dx + 5, ry + 3, 0xFFFFFFFF, false);
+                String lbl = this.font.plainSubstrByWidth(hit.label(), dw - 34);
+                gui.drawString(this.font, lbl, dx + 30, ry + 3, hov ? 0xFF2B1C14 : 0xFFF2E6D0, false);
+            }
+            gui.flush();
+        }
         contextMenuOverlay.render(gui, this.font, mouseX, mouseY);
         gui.flush();
         settingsOverlay.render(gui, this.font, mouseX, mouseY, partialTick);

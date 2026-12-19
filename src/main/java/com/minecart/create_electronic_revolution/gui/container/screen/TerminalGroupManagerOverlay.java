@@ -45,8 +45,10 @@ final class TerminalGroupManagerOverlay {
     private CreateStyleButton addRootBtn;
     private EditBox nameBox;
     private EditBox valueBox;
+    private CreateStyleEditBox searchBox;
     private CreateStyleButton createAssignBtn;
     private CreateStyleButton closeBtn;
+    private final TerminalContextMenuOverlay listCtxMenu = new TerminalContextMenuOverlay();
 
     TerminalGroupManagerOverlay(ControlTerminalScreen host) {
         this.host = host;
@@ -86,8 +88,13 @@ final class TerminalGroupManagerOverlay {
         this.valueBox.setValue("0");
         this.createAssignBtn = new CreateStyleButton(vx + 212, vy + 44, 96, 18, Component.literal("创建 / 赋值变量"),
                 b -> commitVariableCreateOrAssign(), CreateStyleButton.Style.BRASS);
+        this.searchBox = new CreateStyleEditBox(font, vx + 188, vy + 61, 118, 14, Component.literal("搜索栏内"))
+                .withPlaceholder("搜索本栏...");
+        this.searchBox.setMaxLength(32);
+        this.searchBox.setResponder(s -> this.listScroll = 0);
         this.closeBtn = new CreateStyleButton(vx + 124, vy + 183, 68, 18, Component.literal("关闭"), b -> {
             open = false;
+            listCtxMenu.close();
             host.refreshSettingsWidgets();
         }, CreateStyleButton.Style.WOOD);
 
@@ -109,6 +116,7 @@ final class TerminalGroupManagerOverlay {
 
     void close() {
         this.open = false;
+        this.listCtxMenu.close();
     }
 
     void tick() {
@@ -117,6 +125,9 @@ final class TerminalGroupManagerOverlay {
         }
         if (valueBox != null) {
             valueBox.tick();
+        }
+        if (searchBox != null) {
+            searchBox.tick();
         }
     }
 
@@ -135,6 +146,11 @@ final class TerminalGroupManagerOverlay {
         if (valueBox != null) {
             valueBox.setFocused(false);
         }
+        if (searchBox != null) {
+            searchBox.setFocused(false);
+            searchBox.setValue("");
+        }
+        listCtxMenu.close();
     }
 
     private GroupTreeData activeTree() {
@@ -167,32 +183,58 @@ final class TerminalGroupManagerOverlay {
         host.showToast("变量 $" + name + " = " + ControlTerminalScreen.formatValue(val));
     }
 
+    private String searchQuery() {
+        return searchBox == null ? "" : searchBox.getValue().trim().toLowerCase();
+    }
+
     private List<GroupTreeData.FlatRow> collectFlatRows() {
         NodeGraph localGraph = host.getLocalGraph();
+        String q = searchQuery();
         if (activeTab == 0) {
             List<String> keys = new ArrayList<>();
             for (Map.Entry<String, double[]> e : host.collectVariableEntries()) {
-                keys.add(e.getKey());
+                String k = e.getKey();
+                if (q.isEmpty() || k.toLowerCase().contains(q)) {
+                    keys.add(k);
+                }
             }
-            return localGraph.getVariableGroups().flatten(keys);
+            return filterRowsIfSearching(localGraph.getVariableGroups().flatten(keys), q);
         }
         if (activeTab == 1) {
             List<String> keys = new ArrayList<>();
             for (GraphNode m : localGraph.getModuleLibrary()) {
                 if (m.moduleId != null && !m.moduleId.isEmpty()) {
-                    keys.add(m.moduleId);
+                    String title = (m.textParam == null ? "" : m.textParam).toLowerCase();
+                    if (q.isEmpty() || title.contains(q) || m.moduleId.toLowerCase().contains(q)) {
+                        keys.add(m.moduleId);
+                    }
                 }
             }
-            return localGraph.getModuleGroups().flatten(keys);
+            return filterRowsIfSearching(localGraph.getModuleGroups().flatten(keys), q);
         }
         ControlTerminalBlockEntity be = host.getMenu().getBlockEntity();
         List<String> keys = new ArrayList<>();
         if (be != null) {
             for (WirelessNetworkManager.NetworkDeviceInfo d : be.getNetworkDevices()) {
-                keys.add(d.deviceKey());
+                String lbl = d.label() == null ? "" : d.label().toLowerCase();
+                String freq = d.frequency() == null ? "" : d.frequency().toLowerCase();
+                if (q.isEmpty() || lbl.contains(q) || freq.contains(q)) {
+                    keys.add(d.deviceKey());
+                }
             }
         }
-        return localGraph.getNetworkGroups().flatten(keys);
+        return filterRowsIfSearching(localGraph.getNetworkGroups().flatten(keys), q);
+    }
+
+    private static List<GroupTreeData.FlatRow> filterRowsIfSearching(List<GroupTreeData.FlatRow> raw, String q) {
+        if (q.isEmpty()) return raw;
+        List<GroupTreeData.FlatRow> out = new ArrayList<>();
+        for (GroupTreeData.FlatRow r : raw) {
+            if (!r.isGroup() || r.groupItemCount() > 0) {
+                out.add(r);
+            }
+        }
+        return out;
     }
 
     boolean mouseScrolled(double delta) {
@@ -205,41 +247,97 @@ final class TerminalGroupManagerOverlay {
 
     boolean mouseClicked(double mouseX, double mouseY, int button) {
         if (!open) return false;
+        if (listCtxMenu.mouseClicked(mouseX, mouseY, button)) {
+            return true;
+        }
         if (addRootBtn.mouseClicked(mouseX, mouseY, button)
                 || closeBtn.mouseClicked(mouseX, mouseY, button)) {
+            return true;
+        }
+        if (searchBox != null && searchBox.mouseClicked(mouseX, mouseY, button)) {
+            searchBox.setFocused(true);
+            nameBox.setFocused(false);
+            valueBox.setFocused(false);
             return true;
         }
         if (nameBox.mouseClicked(mouseX, mouseY, button)) {
             nameBox.setFocused(true);
             valueBox.setFocused(false);
+            if (searchBox != null) searchBox.setFocused(false);
             return true;
         }
         if (activeTab == 0 && valueBox.mouseClicked(mouseX, mouseY, button)) {
             valueBox.setFocused(true);
             nameBox.setFocused(false);
+            if (searchBox != null) searchBox.setFocused(false);
             return true;
         }
         if (activeTab == 0 && createAssignBtn.mouseClicked(mouseX, mouseY, button)) {
             return true;
         }
+        int vx = leftPos + (imageWidth - PANEL_W) / 2;
+        int vy = topPos + (imageHeight - PANEL_H) / 2;
+        int listTop = vy + 78;
+        if (button == 1 && mouseX >= vx + 8 && mouseX <= vx + PANEL_W - 8
+                && mouseY >= listTop - 2 && mouseY <= listTop + 98) {
+            openListContextMenu((int) mouseX, (int) mouseY);
+            return true;
+        }
         if (button == 0 && handleRowClick(mouseX, mouseY)) {
             return true;
         }
-        int vx = leftPos + (imageWidth - PANEL_W) / 2;
-        int vy = topPos + (imageHeight - PANEL_H) / 2;
         if (mouseX < vx || mouseX > vx + PANEL_W || mouseY < vy || mouseY > vy + PANEL_H) {
             open = false;
+            listCtxMenu.close();
             host.refreshSettingsWidgets();
         }
         return true;
     }
 
+    private void openListContextMenu(int mx, int my) {
+        GroupTreeData tree = activeTree();
+        List<TerminalContextMenuOverlay.MenuItem> items = new ArrayList<>();
+        items.add(new TerminalContextMenuOverlay.MenuItem("全部展开", () -> {
+            tree.setAllCollapsed(false);
+            host.rebuildPaletteButtons();
+            host.showToast("已展开本栏全部分组");
+        }));
+        items.add(new TerminalContextMenuOverlay.MenuItem("全部折叠", () -> {
+            tree.setAllCollapsed(true);
+            host.rebuildPaletteButtons();
+            host.showToast("已折叠本栏全部分组");
+        }));
+        if (searchBox != null && !searchBox.getValue().isEmpty()) {
+            items.add(new TerminalContextMenuOverlay.MenuItem("清空搜索", () -> {
+                searchBox.setValue("");
+                listScroll = 0;
+            }));
+        }
+        items.add(new TerminalContextMenuOverlay.MenuItem("+ 新建分组", () -> {
+            GroupTreeData.GroupNode g = tree.createGroup(null, null);
+            if (g != null) {
+                host.syncGraphToServer();
+                host.rebuildPaletteButtons();
+                host.showToast("已新建分组：" + g.name);
+            }
+        }));
+        listCtxMenu.open(mx, my, leftPos + imageWidth, topPos + imageHeight, items);
+    }
+
     boolean keyPressed(int keyCode, int scanCode, int modifiers) {
         if (!open) return false;
+        if (listCtxMenu.keyPressed(keyCode)) return true;
         if (keyCode == 256) {
+            if (searchBox != null && searchBox.isFocused() && !searchBox.getValue().isEmpty()) {
+                searchBox.setValue("");
+                return true;
+            }
             open = false;
             host.refreshSettingsWidgets();
             return true;
+        }
+        if (searchBox != null && searchBox.isFocused()) {
+            return searchBox.keyPressed(keyCode, scanCode, modifiers) || true;
         }
         if (keyCode == 257 || keyCode == 335) {
             if (activeTab == 0) {
@@ -266,6 +364,9 @@ final class TerminalGroupManagerOverlay {
 
     boolean charTyped(char codePoint, int modifiers) {
         if (!open) return false;
+        if (searchBox != null && searchBox.isFocused()) {
+            return searchBox.charTyped(codePoint, modifiers);
+        }
         if (nameBox.isFocused()) {
             return nameBox.charTyped(codePoint, modifiers);
         }
@@ -462,7 +563,8 @@ final class TerminalGroupManagerOverlay {
             gui.drawString(font, "← 输入组名后点「+ 新建组」或组行「++」「名」", vx + 130, vy + 49, 0xFFD9CCB2, false);
         }
 
-        gui.drawString(font, "树形分组列表（滚轮翻页，点「组」切换归属）:", vx + 10, vy + 66, 0xFFF2D272, false);
+        gui.drawString(font, "树形分组列表 (右键菜单)", vx + 10, vy + 64, 0xFFF2D272, false);
+        if (searchBox != null) searchBox.render(gui, mouseX, mouseY, partialTick);
         int listTop = vy + 78;
         gui.fill(vx + 8, listTop - 2, vx + PANEL_W - 8, listTop + 98, ControlTerminalScreen.COL_WOOD_WELL);
 
@@ -553,6 +655,7 @@ final class TerminalGroupManagerOverlay {
             }
         }
         closeBtn.render(gui, mouseX, mouseY, partialTick);
+        listCtxMenu.render(gui, font, mouseX, mouseY);
     }
 
     private static void drawMiniPill(GuiGraphics gui, Font font, int x, int y, int w, int h,

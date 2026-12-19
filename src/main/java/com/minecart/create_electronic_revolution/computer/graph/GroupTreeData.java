@@ -177,6 +177,17 @@ public class GroupTreeData {
         }
     }
 
+    public void setAllCollapsed(boolean collapsed) {
+        setAllCollapsedRec(rootGroups, collapsed);
+    }
+
+    private void setAllCollapsedRec(List<GroupNode> list, boolean collapsed) {
+        for (GroupNode g : list) {
+            g.collapsed = collapsed;
+            setAllCollapsedRec(g.children, collapsed);
+        }
+    }
+
     /** 解散分组：子分组与条目上移至父级（或在根节点释放为未分组）。 */
     public boolean ungroup(UUID groupId) {
         return ungroupRec(rootGroups, null, groupId);
