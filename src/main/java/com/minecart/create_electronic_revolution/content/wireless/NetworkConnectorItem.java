@@ -9,26 +9,33 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.InteractionResultHolder;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.item.Item;
+import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.TooltipFlag;
 import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.state.BlockState;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
 
 /**
- * 网络连接器：用于将中继站、无线网络终端与高级网络无线终端绑定到指定控制终端主机。
+ * 网络连接器方块物品（类似机械动力的显示连接器）：
+ * <ul>
+ *   <li>右键控制终端：记录目标主机坐标；</li>
+ *   <li>右键已放置的中继站 / 无线终端 / 连接器：将其绑定到记录的控制终端；</li>
+ *   <li>右键任意其他设备方块：将网络连接器贴附放置在该方块表面，并自动写入绑定的控制终端坐标。</li>
+ * </ul>
  */
-public class NetworkConnectorItem extends Item {
+public class NetworkConnectorItem extends BlockItem {
 
     private static final String TAG_BOUND = "BoundTerminal";
     private static final String TAG_DIM = "BoundDim";
 
-    public NetworkConnectorItem(Properties properties) {
-        super(properties);
+    public NetworkConnectorItem(Block block, Properties properties) {
+        super(block, properties);
     }
 
     @Override
@@ -38,57 +45,88 @@ public class NetworkConnectorItem extends Item {
         Player player = ctx.getPlayer();
         ItemStack stack = ctx.getItemInHand();
 
-        if (level.isClientSide) {
-            return InteractionResult.SUCCESS;
-        }
-
         BlockEntity be = level.getBlockEntity(pos);
+
+        // 1. 右键控制终端 -> 记录目标主机坐标（不放置方块）
         if (be instanceof ControlTerminalBlockEntity terminal) {
-            BlockPos primaryPos = terminal.resolvePrimaryTerminal().getBlockPos();
-            CompoundTag tag = stack.getOrCreateTag();
-            tag.putLong(TAG_BOUND, primaryPos.asLong());
-            tag.putString(TAG_DIM, level.dimension().location().toString());
-            if (player != null) {
-                player.displayClientMessage(Component.translatable(
-                        "item.create_electronic_revolution.network_connector.bound_terminal",
-                        primaryPos.getX(), primaryPos.getY(), primaryPos.getZ())
-                        .withStyle(ChatFormatting.GOLD), true);
+            if (!level.isClientSide) {
+                BlockPos primaryPos = terminal.resolvePrimaryTerminal().getBlockPos();
+                CompoundTag tag = stack.getOrCreateTag();
+                tag.putLong(TAG_BOUND, primaryPos.asLong());
+                tag.putString(TAG_DIM, level.dimension().location().toString());
+                if (player != null) {
+                    player.displayClientMessage(Component.translatable(
+                            "item.create_electronic_revolution.network_connector.bound_terminal",
+                            primaryPos.getX(), primaryPos.getY(), primaryPos.getZ())
+                            .withStyle(ChatFormatting.GOLD), true);
+                }
             }
-            return InteractionResult.CONSUME;
+            return InteractionResult.sidedSuccess(level.isClientSide);
         }
 
+        // 2. 右键中继站 / 无线终端 / 已放置的网络连接器 -> 直接绑定主机坐标（不重复放置）
         if (be instanceof IWirelessBindable bindable) {
-            CompoundTag tag = stack.getTag();
-            if (tag == null || !tag.contains(TAG_BOUND)) {
+            if (!level.isClientSide) {
+                CompoundTag tag = stack.getTag();
+                if (tag == null || !tag.contains(TAG_BOUND)) {
+                    if (player != null) {
+                        player.displayClientMessage(Component.translatable(
+                                "item.create_electronic_revolution.network_connector.no_terminal")
+                                .withStyle(ChatFormatting.RED), true);
+                    }
+                    return InteractionResult.CONSUME;
+                }
+                String dim = tag.getString(TAG_DIM);
+                if (!level.dimension().location().toString().equals(dim)) {
+                    if (player != null) {
+                        player.displayClientMessage(Component.translatable(
+                                "item.create_electronic_revolution.network_connector.wrong_dim")
+                                .withStyle(ChatFormatting.RED), true);
+                    }
+                    return InteractionResult.CONSUME;
+                }
+                BlockPos terminalPos = BlockPos.of(tag.getLong(TAG_BOUND));
+                bindable.bindToTerminal(terminalPos);
+                double dist = Math.sqrt(terminalPos.distSqr(pos));
                 if (player != null) {
                     player.displayClientMessage(Component.translatable(
-                            "item.create_electronic_revolution.network_connector.no_terminal")
-                            .withStyle(ChatFormatting.RED), true);
+                            "item.create_electronic_revolution.network_connector.linked",
+                            terminalPos.getX(), terminalPos.getY(), terminalPos.getZ(), String.format("%.1f", dist))
+                            .withStyle(ChatFormatting.GREEN), true);
                 }
-                return InteractionResult.CONSUME;
             }
-            String dim = tag.getString(TAG_DIM);
-            if (!level.dimension().location().toString().equals(dim)) {
-                if (player != null) {
-                    player.displayClientMessage(Component.translatable(
-                            "item.create_electronic_revolution.network_connector.wrong_dim")
-                            .withStyle(ChatFormatting.RED), true);
-                }
-                return InteractionResult.CONSUME;
-            }
-            BlockPos terminalPos = BlockPos.of(tag.getLong(TAG_BOUND));
-            bindable.bindToTerminal(terminalPos);
-            double dist = Math.sqrt(terminalPos.distSqr(pos));
-            if (player != null) {
-                player.displayClientMessage(Component.translatable(
-                        "item.create_electronic_revolution.network_connector.linked",
-                        terminalPos.getX(), terminalPos.getY(), terminalPos.getZ(), String.format("%.1f", dist))
-                        .withStyle(ChatFormatting.GREEN), true);
-            }
-            return InteractionResult.CONSUME;
+            return InteractionResult.sidedSuccess(level.isClientSide);
         }
 
-        return InteractionResult.PASS;
+        // 3. 右键其他任意设备方块 -> 贴附放置网络连接器方块（类似显示连接器）
+        return super.useOn(ctx);
+    }
+
+    @Override
+    protected boolean updateCustomBlockEntityTag(BlockPos pos, Level level, @Nullable Player player,
+                                                 ItemStack stack, BlockState state) {
+        boolean result = super.updateCustomBlockEntityTag(pos, level, player, stack, state);
+        if (!level.isClientSide) {
+            CompoundTag tag = stack.getTag();
+            if (tag != null && tag.contains(TAG_BOUND)) {
+                String dim = tag.getString(TAG_DIM);
+                if (level.dimension().location().toString().equals(dim)) {
+                    BlockEntity be = level.getBlockEntity(pos);
+                    if (be instanceof NetworkConnectorBlockEntity connector) {
+                        BlockPos terminalPos = BlockPos.of(tag.getLong(TAG_BOUND));
+                        connector.bindToTerminal(terminalPos);
+                        if (player != null) {
+                            double dist = Math.sqrt(terminalPos.distSqr(pos));
+                            player.displayClientMessage(Component.translatable(
+                                    "item.create_electronic_revolution.network_connector.placed_linked",
+                                    terminalPos.getX(), terminalPos.getY(), terminalPos.getZ(), String.format("%.1f", dist))
+                                    .withStyle(ChatFormatting.GREEN), true);
+                        }
+                    }
+                }
+            }
+        }
+        return result;
     }
 
     @Override

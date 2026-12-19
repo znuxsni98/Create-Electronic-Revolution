@@ -1,0 +1,440 @@
+package com.minecart.create_electronic_revolution.content.wireless;
+
+import com.minecart.create_electronic_revolution.Config;
+import com.minecart.create_electronic_revolution.content.graph.SimpleChannelBus;
+import com.minecart.create_electronic_revolution.init.ModBlockEntities;
+import com.simibubi.create.api.equipment.goggles.IHaveGoggleInformation;
+import net.minecraft.ChatFormatting;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.protocol.Packet;
+import net.minecraft.network.protocol.game.ClientGamePacketListener;
+import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.monster.Enemy;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.DoorBlock;
+import net.minecraft.world.level.block.FenceGateBlock;
+import net.minecraft.world.level.block.LeverBlock;
+import net.minecraft.world.level.block.NoteBlock;
+import net.minecraft.world.level.block.TrapDoorBlock;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.AABB;
+import net.minecraftforge.common.capabilities.ForgeCapabilities;
+import net.minecraftforge.energy.IEnergyStorage;
+import net.minecraftforge.fluids.capability.IFluidHandler;
+import net.minecraftforge.items.IItemHandler;
+import org.jetbrains.annotations.Nullable;
+
+import java.util.List;
+import java.util.Optional;
+
+/**
+ * 网络连接器方块实体（类似机械动力的显示连接器）：
+ * <ul>
+ *   <li><b>获取信息模式</b>：自动/按类型读取附着设备的物品占比、物品总数、流体占比、FE 电量占比、红石/比较器强度或前方敌对生物数量，上传至指定频段；</li>
+ *   <li><b>操作设备模式</b>：订阅指定频段信号，向附着设备输出红石驱动，或直接开关门/活板门/栅栏门/拉杆/触发音符盒。</li>
+ * </ul>
+ */
+public class NetworkConnectorBlockEntity extends BlockEntity
+        implements NetworkConnectorItem.IWirelessBindable, IHaveGoggleInformation {
+
+    public static final int MODE_AUTO_READ = 0;
+    public static final int MODE_READ_ITEMS_PCT = 1;
+    public static final int MODE_READ_ITEMS_COUNT = 2;
+    public static final int MODE_READ_FLUID_PCT = 3;
+    public static final int MODE_READ_ENERGY_PCT = 4;
+    public static final int MODE_READ_REDSTONE = 5;
+    public static final int MODE_READ_HOSTILES = 6;
+    public static final int MODE_ACTUATE_REDSTONE = 7;
+    public static final int MODE_ACTUATE_TOGGLE = 8;
+    private static final int MODE_COUNT = 9;
+
+    private static final String[] PRESET_FREQS = {
+            "link_1", "link_2", "link_3", "link_4",
+            "link_5", "link_6", "link_7", "link_8",
+            "alpha", "beta", "gamma", "alarm"
+    };
+
+    private @Nullable BlockPos boundTerminal = null;
+    private String frequency = "link_1";
+    private int mode = MODE_AUTO_READ;
+
+    private boolean signalOnline = false;
+    private int lastHops = -1;
+    private double liveValue = 0.0;
+    private int redstoneOutput = 0;
+    private boolean lastActuateBool = false;
+    private int tickCounter = 0;
+
+    public NetworkConnectorBlockEntity(BlockPos pos, BlockState state) {
+        super(ModBlockEntities.NETWORK_CONNECTOR.get(), pos, state);
+    }
+
+    @Override
+    public void bindToTerminal(BlockPos terminalPos) {
+        this.boundTerminal = terminalPos.immutable();
+        setChanged();
+        syncToClient();
+    }
+
+    public int getRedstoneOutput() {
+        return redstoneOutput;
+    }
+
+    public int getMode() {
+        return mode;
+    }
+
+    public boolean isActuatorMode() {
+        return mode == MODE_ACTUATE_REDSTONE || mode == MODE_ACTUATE_TOGGLE;
+    }
+
+    public void setFrequency(String freq, @Nullable Player player) {
+        if (freq == null || freq.isBlank()) {
+            return;
+        }
+        this.frequency = freq.trim();
+        setChanged();
+        syncToClient();
+        if (player != null) {
+            player.displayClientMessage(Component.translatable(
+                    "gui.create_electronic_revolution.wireless.freq_set", this.frequency)
+                    .withStyle(ChatFormatting.GOLD), true);
+        }
+    }
+
+    public void cyclePresetFrequency(@Nullable Player player) {
+        int idx = 0;
+        for (int i = 0; i < PRESET_FREQS.length; i++) {
+            if (PRESET_FREQS[i].equals(this.frequency)) {
+                idx = (i + 1) % PRESET_FREQS.length;
+                break;
+            }
+        }
+        setFrequency(PRESET_FREQS[idx], player);
+    }
+
+    public void cycleMode(@Nullable Player player) {
+        this.mode = (this.mode + 1) % MODE_COUNT;
+        if (!isActuatorMode() && this.redstoneOutput != 0) {
+            this.redstoneOutput = 0;
+            if (level != null) {
+                notifyTargetRedstone(level, worldPosition, getBlockState());
+            }
+        }
+        setChanged();
+        syncToClient();
+        if (player != null) {
+            player.displayClientMessage(Component.translatable(modeTranslationKey(this.mode))
+                    .withStyle(isActuatorMode() ? ChatFormatting.GOLD : ChatFormatting.AQUA), true);
+        }
+    }
+
+    public void serverTick(Level level, BlockPos pos, BlockState state) {
+        tickCounter++;
+        if (tickCounter % 5 != 0) {
+            return;
+        }
+        int range = Config.SPEC.isLoaded() ? Config.WIRELESS_TERMINAL_RANGE.get() : 64;
+        WirelessNetworkManager.LinkStatus status = boundTerminal != null
+                ? WirelessNetworkManager.checkLink(level, boundTerminal, pos, range)
+                : WirelessNetworkManager.LinkStatus.UNBOUND;
+
+        boolean online = status.terminalOnline() && status.inRange();
+        Direction facing = state.getValue(NetworkConnectorBlock.FACING);
+        BlockPos targetPos = pos.relative(facing.getOpposite());
+
+        int nextRedstone = 0;
+        double nextVal = 0.0;
+
+        if (online) {
+            if (isActuatorMode()) {
+                nextVal = SimpleChannelBus.get(level, frequency);
+                boolean active = Math.abs(nextVal) > 1e-4;
+                if (mode == MODE_ACTUATE_REDSTONE) {
+                    nextRedstone = active ? (nextVal < 1.0 && nextVal > 0.0 ? 1 : Math.max(1, Math.min(15, (int) Math.round(nextVal)))) : 0;
+                } else if (mode == MODE_ACTUATE_TOGGLE) {
+                    nextRedstone = active ? 15 : 0;
+                    if (active != lastActuateBool) {
+                        applyDeviceActuation(level, targetPos, active);
+                        lastActuateBool = active;
+                    }
+                }
+            } else {
+                nextVal = readAttachedDeviceInfo(level, pos, targetPos, facing);
+                SimpleChannelBus.set(level, frequency, nextVal);
+            }
+        } else {
+            lastActuateBool = false;
+        }
+
+        boolean changed = (online != signalOnline)
+                || (status.hops() != lastHops)
+                || (Math.abs(nextVal - liveValue) > 1e-3)
+                || (nextRedstone != redstoneOutput);
+
+        this.signalOnline = online;
+        this.lastHops = status.hops();
+        this.liveValue = nextVal;
+
+        if (nextRedstone != this.redstoneOutput) {
+            this.redstoneOutput = nextRedstone;
+            notifyTargetRedstone(level, pos, state);
+        }
+
+        boolean visualActive = online && (isActuatorMode() ? Math.abs(nextVal) > 1e-4 : true);
+        if (state.getValue(NetworkConnectorBlock.ACTIVE) != visualActive) {
+            level.setBlock(pos, state.setValue(NetworkConnectorBlock.ACTIVE, visualActive), Block.UPDATE_ALL);
+        }
+
+        if (changed) {
+            setChanged();
+            syncToClient();
+        }
+    }
+
+    private double readAttachedDeviceInfo(Level level, BlockPos selfPos, BlockPos targetPos, Direction facing) {
+        BlockEntity targetBe = level.getBlockEntity(targetPos);
+        BlockState targetState = level.getBlockState(targetPos);
+        Direction querySide = facing; // 指向连接器自身的面
+
+        return switch (mode) {
+            case MODE_READ_ITEMS_PCT -> readItemsFillPercent(targetBe, querySide).orElse(0.0);
+            case MODE_READ_ITEMS_COUNT -> readItemsCount(targetBe, querySide).orElse(0.0);
+            case MODE_READ_FLUID_PCT -> readFluidFillPercent(targetBe, querySide).orElse(0.0);
+            case MODE_READ_ENERGY_PCT -> readEnergyFillPercent(targetBe, querySide).orElse(0.0);
+            case MODE_READ_REDSTONE -> readRedstoneOrComparator(level, targetPos, targetState, querySide);
+            case MODE_READ_HOSTILES -> countNearbyHostiles(level, selfPos, facing);
+            default -> {
+                // MODE_AUTO_READ：按 物品 -> 流体 -> 能量 -> 比较器/红石 顺序自动识别
+                Optional<Double> items = readItemsFillPercent(targetBe, querySide);
+                if (items.isPresent()) yield items.get();
+                Optional<Double> fluid = readFluidFillPercent(targetBe, querySide);
+                if (fluid.isPresent()) yield fluid.get();
+                Optional<Double> energy = readEnergyFillPercent(targetBe, querySide);
+                if (energy.isPresent()) yield energy.get();
+                yield readRedstoneOrComparator(level, targetPos, targetState, querySide);
+            }
+        };
+    }
+
+    private Optional<Double> readItemsFillPercent(@Nullable BlockEntity be, Direction side) {
+        if (be == null) return Optional.empty();
+        IItemHandler handler = be.getCapability(ForgeCapabilities.ITEM_HANDLER, side)
+                .orElse(be.getCapability(ForgeCapabilities.ITEM_HANDLER, null).orElse(null));
+        if (handler == null || handler.getSlots() <= 0) return Optional.empty();
+        long total = 0;
+        long cap = 0;
+        for (int i = 0; i < handler.getSlots(); i++) {
+            ItemStack st = handler.getStackInSlot(i);
+            int slotCap = Math.max(1, handler.getSlotLimit(i));
+            if (!st.isEmpty()) {
+                slotCap = Math.min(slotCap, st.getMaxStackSize());
+                total += st.getCount();
+            }
+            cap += slotCap;
+        }
+        return Optional.of(cap > 0 ? Math.round((total * 1000.0) / cap) / 10.0 : 0.0);
+    }
+
+    private Optional<Double> readItemsCount(@Nullable BlockEntity be, Direction side) {
+        if (be == null) return Optional.empty();
+        IItemHandler handler = be.getCapability(ForgeCapabilities.ITEM_HANDLER, side)
+                .orElse(be.getCapability(ForgeCapabilities.ITEM_HANDLER, null).orElse(null));
+        if (handler == null) return Optional.empty();
+        long total = 0;
+        for (int i = 0; i < handler.getSlots(); i++) {
+            total += handler.getStackInSlot(i).getCount();
+        }
+        return Optional.of((double) total);
+    }
+
+    private Optional<Double> readFluidFillPercent(@Nullable BlockEntity be, Direction side) {
+        if (be == null) return Optional.empty();
+        IFluidHandler handler = be.getCapability(ForgeCapabilities.FLUID_HANDLER, side)
+                .orElse(be.getCapability(ForgeCapabilities.FLUID_HANDLER, null).orElse(null));
+        if (handler == null || handler.getTanks() <= 0) return Optional.empty();
+        long amount = 0;
+        long cap = 0;
+        for (int i = 0; i < handler.getTanks(); i++) {
+            amount += handler.getFluidInTank(i).getAmount();
+            cap += handler.getTankCapacity(i);
+        }
+        return Optional.of(cap > 0 ? Math.round((amount * 1000.0) / cap) / 10.0 : 0.0);
+    }
+
+    private Optional<Double> readEnergyFillPercent(@Nullable BlockEntity be, Direction side) {
+        if (be == null) return Optional.empty();
+        IEnergyStorage storage = be.getCapability(ForgeCapabilities.ENERGY, side)
+                .orElse(be.getCapability(ForgeCapabilities.ENERGY, null).orElse(null));
+        if (storage == null || storage.getMaxEnergyStored() <= 0) return Optional.empty();
+        double pct = (storage.getEnergyStored() * 100.0) / storage.getMaxEnergyStored();
+        return Optional.of(Math.round(pct * 10.0) / 10.0);
+    }
+
+    private double readRedstoneOrComparator(Level level, BlockPos targetPos, BlockState targetState, Direction side) {
+        if (targetState.hasAnalogOutputSignal()) {
+            return targetState.getAnalogOutputSignal(level, targetPos);
+        }
+        return Math.max(targetState.getSignal(level, targetPos, side), level.getBestNeighborSignal(targetPos));
+    }
+
+    private double countNearbyHostiles(Level level, BlockPos selfPos, Direction facing) {
+        BlockPos center = selfPos.relative(facing, 6);
+        AABB box = new AABB(center).inflate(10.0, 5.0, 10.0);
+        List<LivingEntity> hostiles = level.getEntitiesOfClass(LivingEntity.class, box,
+                e -> e.isAlive() && e instanceof Enemy);
+        return hostiles.size();
+    }
+
+    private void applyDeviceActuation(Level level, BlockPos targetPos, boolean openOrOn) {
+        BlockState state = level.getBlockState(targetPos);
+        if (state.getBlock() instanceof DoorBlock door) {
+            if (door.isOpen(state) != openOrOn) {
+                door.setOpen(null, level, state, targetPos, openOrOn);
+            }
+            return;
+        }
+        if (state.getBlock() instanceof TrapDoorBlock && state.hasProperty(TrapDoorBlock.OPEN)) {
+            if (state.getValue(TrapDoorBlock.OPEN) != openOrOn) {
+                level.setBlock(targetPos, state.setValue(TrapDoorBlock.OPEN, openOrOn), Block.UPDATE_ALL);
+                level.playSound(null, targetPos, openOrOn ? SoundEvents.IRON_TRAPDOOR_OPEN : SoundEvents.IRON_TRAPDOOR_CLOSE,
+                        SoundSource.BLOCKS, 0.7F, 1.0F);
+            }
+            return;
+        }
+        if (state.getBlock() instanceof FenceGateBlock && state.hasProperty(FenceGateBlock.OPEN)) {
+            if (state.getValue(FenceGateBlock.OPEN) != openOrOn) {
+                level.setBlock(targetPos, state.setValue(FenceGateBlock.OPEN, openOrOn), Block.UPDATE_ALL);
+                level.playSound(null, targetPos, openOrOn ? SoundEvents.FENCE_GATE_OPEN : SoundEvents.FENCE_GATE_CLOSE,
+                        SoundSource.BLOCKS, 0.7F, 1.0F);
+            }
+            return;
+        }
+        if (state.getBlock() instanceof LeverBlock && state.hasProperty(LeverBlock.POWERED)) {
+            if (state.getValue(LeverBlock.POWERED) != openOrOn) {
+                level.setBlock(targetPos, state.setValue(LeverBlock.POWERED, openOrOn), Block.UPDATE_ALL);
+                level.updateNeighborsAt(targetPos, state.getBlock());
+                level.playSound(null, targetPos, SoundEvents.LEVER_CLICK, SoundSource.BLOCKS, 0.5F, openOrOn ? 0.6F : 0.5F);
+            }
+            return;
+        }
+        if (state.getBlock() instanceof NoteBlock && openOrOn) {
+            level.blockEvent(targetPos, state.getBlock(), 0, 0);
+        }
+    }
+
+    private void notifyTargetRedstone(Level level, BlockPos pos, BlockState state) {
+        level.updateNeighborsAt(pos, state.getBlock());
+        Direction facing = state.getValue(NetworkConnectorBlock.FACING);
+        BlockPos targetPos = pos.relative(facing.getOpposite());
+        level.updateNeighborsAt(targetPos, level.getBlockState(targetPos).getBlock());
+    }
+
+    public static String modeTranslationKey(int m) {
+        return switch (m) {
+            case MODE_READ_ITEMS_PCT -> "gui.create_electronic_revolution.connector.mode_items_pct";
+            case MODE_READ_ITEMS_COUNT -> "gui.create_electronic_revolution.connector.mode_items_count";
+            case MODE_READ_FLUID_PCT -> "gui.create_electronic_revolution.connector.mode_fluid_pct";
+            case MODE_READ_ENERGY_PCT -> "gui.create_electronic_revolution.connector.mode_energy_pct";
+            case MODE_READ_REDSTONE -> "gui.create_electronic_revolution.connector.mode_redstone_read";
+            case MODE_READ_HOSTILES -> "gui.create_electronic_revolution.connector.mode_hostiles";
+            case MODE_ACTUATE_REDSTONE -> "gui.create_electronic_revolution.connector.mode_actuate_redstone";
+            case MODE_ACTUATE_TOGGLE -> "gui.create_electronic_revolution.connector.mode_actuate_toggle";
+            default -> "gui.create_electronic_revolution.connector.mode_auto_read";
+        };
+    }
+
+    @Override
+    public boolean addToGoggleTooltip(List<Component> tooltip, boolean isPlayerSneaking) {
+        tooltip.add(Component.literal("    ").append(
+                Component.translatable("block.create_electronic_revolution.network_connector")
+                        .withStyle(ChatFormatting.GOLD)));
+        if (level != null) {
+            Direction facing = getBlockState().getValue(NetworkConnectorBlock.FACING);
+            BlockPos targetPos = worldPosition.relative(facing.getOpposite());
+            Component targetName = level.getBlockState(targetPos).getBlock().getName();
+            tooltip.add(Component.literal("    ").append(
+                    Component.translatable("gui.create_electronic_revolution.connector.attached", targetName)
+                            .withStyle(ChatFormatting.GRAY)));
+        }
+        tooltip.add(Component.literal("    ").append(
+                Component.translatable(modeTranslationKey(mode))
+                        .withStyle(isActuatorMode() ? ChatFormatting.YELLOW : ChatFormatting.AQUA)));
+        tooltip.add(Component.literal("    ").append(
+                Component.translatable("gui.create_electronic_revolution.wireless.freq_label", frequency)
+                        .withStyle(ChatFormatting.WHITE)));
+        if (boundTerminal == null) {
+            tooltip.add(Component.literal("    ").append(
+                    Component.translatable("gui.create_electronic_revolution.wireless.unbound")
+                            .withStyle(ChatFormatting.RED)));
+        } else {
+            tooltip.add(Component.literal("    ").append(
+                    Component.translatable(signalOnline
+                                    ? "gui.create_electronic_revolution.wireless.status_online"
+                                    : "gui.create_electronic_revolution.wireless.status_out_of_range",
+                            Math.max(0, lastHops))
+                            .withStyle(signalOnline ? ChatFormatting.GREEN : ChatFormatting.RED)));
+        }
+        int range = Config.SPEC.isLoaded() ? Config.WIRELESS_TERMINAL_RANGE.get() : 64;
+        tooltip.add(Component.literal("    ").append(
+                Component.translatable("gui.create_electronic_revolution.wireless.live_val",
+                        String.format("%.1f", liveValue), range)
+                        .withStyle(ChatFormatting.GRAY)));
+        return true;
+    }
+
+    private void syncToClient() {
+        if (level != null && !level.isClientSide) {
+            level.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(), Block.UPDATE_ALL);
+        }
+    }
+
+    @Override
+    protected void saveAdditional(CompoundTag tag) {
+        super.saveAdditional(tag);
+        if (boundTerminal != null) {
+            tag.putLong("BoundTerminal", boundTerminal.asLong());
+        }
+        tag.putString("Frequency", frequency);
+        tag.putInt("Mode", mode);
+        tag.putBoolean("SignalOnline", signalOnline);
+        tag.putInt("LastHops", lastHops);
+        tag.putDouble("LiveValue", liveValue);
+        tag.putInt("RedstoneOut", redstoneOutput);
+    }
+
+    @Override
+    public void load(CompoundTag tag) {
+        super.load(tag);
+        boundTerminal = tag.contains("BoundTerminal") ? BlockPos.of(tag.getLong("BoundTerminal")) : null;
+        if (tag.contains("Frequency")) {
+            frequency = tag.getString("Frequency");
+        }
+        mode = Math.max(0, Math.min(MODE_COUNT - 1, tag.getInt("Mode")));
+        signalOnline = tag.getBoolean("SignalOnline");
+        lastHops = tag.getInt("LastHops");
+        liveValue = tag.getDouble("LiveValue");
+        redstoneOutput = tag.getInt("RedstoneOut");
+    }
+
+    @Override
+    public CompoundTag getUpdateTag() {
+        return saveWithoutMetadata();
+    }
+
+    @Nullable
+    @Override
+    public Packet<ClientGamePacketListener> getUpdatePacket() {
+        return ClientboundBlockEntityDataPacket.create(this);
+    }
+}

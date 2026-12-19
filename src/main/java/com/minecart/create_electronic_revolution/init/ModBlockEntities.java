@@ -7,6 +7,7 @@ import com.minecart.create_electronic_revolution.content.rack.PowerSupplyBlockEn
 import com.minecart.create_electronic_revolution.content.rack.ProcessorRackBlockEntity;
 import com.minecart.create_electronic_revolution.content.rack.StorageRackBlockEntity;
 import com.minecart.create_electronic_revolution.content.wireless.AdvancedWirelessTerminalBlockEntity;
+import com.minecart.create_electronic_revolution.content.wireless.NetworkConnectorBlockEntity;
 import com.minecart.create_electronic_revolution.content.wireless.WirelessRelayBlockEntity;
 import com.minecart.create_electronic_revolution.content.wireless.WirelessTerminalBlockEntity;
 import com.minecart.create_electronic_revolution.init.block.ModBlocks;
@@ -55,6 +56,10 @@ public class ModBlockEntities {
     public static final RegistryObject<BlockEntityType<AdvancedWirelessTerminalBlockEntity>> ADVANCED_WIRELESS_TERMINAL =
             BLOCK_ENTITIES.register("advanced_wireless_terminal", () -> BlockEntityType.Builder
                     .of(AdvancedWirelessTerminalBlockEntity::new, ModBlocks.ADVANCED_WIRELESS_TERMINAL.get()).build(null));
+
+    public static final RegistryObject<BlockEntityType<NetworkConnectorBlockEntity>> NETWORK_CONNECTOR =
+            BLOCK_ENTITIES.register("network_connector", () -> BlockEntityType.Builder
+                    .of(NetworkConnectorBlockEntity::new, ModBlocks.NETWORK_CONNECTOR.get()).build(null));
 
     public static void register(IEventBus eventBus) {
         BLOCK_ENTITIES.register(eventBus);

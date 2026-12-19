@@ -8,6 +8,7 @@ import com.minecart.create_electronic_revolution.content.rack.PowerSupplyBlock;
 import com.minecart.create_electronic_revolution.content.rack.ProcessorRackBlock;
 import com.minecart.create_electronic_revolution.content.rack.StorageRackBlock;
 import com.minecart.create_electronic_revolution.content.wireless.AdvancedWirelessTerminalBlock;
+import com.minecart.create_electronic_revolution.content.wireless.NetworkConnectorBlock;
 import com.minecart.create_electronic_revolution.content.wireless.WirelessRelayBlock;
 import com.minecart.create_electronic_revolution.content.wireless.WirelessTerminalBlock;
 import net.minecraft.world.item.BlockItem;
@@ -63,6 +64,10 @@ public class ModBlocks {
             "advanced_wireless_terminal",
             () -> new AdvancedWirelessTerminalBlock(wirelessProperties(8)));
 
+    public static final RegistryObject<Block> NETWORK_CONNECTOR = BLOCKS.register(
+            "network_connector",
+            () -> new NetworkConnectorBlock(wirelessProperties(6)));
+
     private static BlockBehaviour.Properties rackProperties(int activeLightLevel) {
         return BlockBehaviour.Properties.of()
                 .mapColor(MapColor.METAL)
@@ -89,6 +94,9 @@ public class ModBlocks {
                         return activeLightLevel;
                     }
                     if (state.hasProperty(AdvancedWirelessTerminalBlock.ACTIVE) && state.getValue(AdvancedWirelessTerminalBlock.ACTIVE)) {
+                        return activeLightLevel;
+                    }
+                    if (state.hasProperty(NetworkConnectorBlock.ACTIVE) && state.getValue(NetworkConnectorBlock.ACTIVE)) {
                         return activeLightLevel;
                     }
                     return 0;

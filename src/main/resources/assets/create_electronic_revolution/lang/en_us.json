@@ -102,7 +102,7 @@
   "item.create_electronic_revolution.network_connector.cleared": "Cleared bound terminal",
   "item.create_electronic_revolution.network_connector.tooltip_bound": "Bound Terminal: (%s, %s, %s)",
   "item.create_electronic_revolution.network_connector.tooltip_empty": "Unbound",
-  "item.create_electronic_revolution.network_connector.tooltip_usage": "Right-click a Control Terminal, then a Relay or Wireless Terminal to link (Sneak + right-click air to clear)",
+  "item.create_electronic_revolution.network_connector.tooltip_usage": "Right-click a Control Terminal, then place on any block face to read info or actuate devices (or right-click a Relay/Wireless Terminal to bind)",
   "gui.create_electronic_revolution.node.create_link_out": "Create Link TX",
   "gui.create_electronic_revolution.wireless.unbound": "Status: Unbound (use Network Connector)",
   "gui.create_electronic_revolution.wireless.bound_pos": "Bound Host: (%s, %s, %s)",
@@ -116,5 +116,17 @@
   "gui.create_electronic_revolution.wireless.mode_tx": "Mode: Transmit Redstone to Frequency",
   "gui.create_electronic_revolution.wireless.mode_create": "Mode: Bridge to Create Redstone Link",
   "gui.create_electronic_revolution.wireless.create_slot_set": "Create Link Slot #%s set to: %s",
-  "gui.create_electronic_revolution.wireless.live_val": "Live Value: %s (range %s)"
+  "gui.create_electronic_revolution.wireless.live_val": "Live Value: %s (range %s)",
+  "block.create_electronic_revolution.network_connector": "Network Connector",
+  "item.create_electronic_revolution.network_connector.placed_linked": "Placed and linked to Control Terminal (%s, %s, %s) (%s blocks)",
+  "gui.create_electronic_revolution.connector.attached": "Attached: %s",
+  "gui.create_electronic_revolution.connector.mode_auto_read": "Mode: [Read] Auto-detect Device Info",
+  "gui.create_electronic_revolution.connector.mode_items_pct": "Mode: [Read] Inventory Fill (%)",
+  "gui.create_electronic_revolution.connector.mode_items_count": "Mode: [Read] Total Item Count",
+  "gui.create_electronic_revolution.connector.mode_fluid_pct": "Mode: [Read] Fluid Tank Fill (%)",
+  "gui.create_electronic_revolution.connector.mode_energy_pct": "Mode: [Read] Energy Fill (%)",
+  "gui.create_electronic_revolution.connector.mode_redstone_read": "Mode: [Read] Redstone / Comparator Signal",
+  "gui.create_electronic_revolution.connector.mode_hostiles": "Mode: [Read] Hostile Mobs Ahead",
+  "gui.create_electronic_revolution.connector.mode_actuate_redstone": "Mode: [Actuate] Drive Attached Block (Redstone 0-15)",
+  "gui.create_electronic_revolution.connector.mode_actuate_toggle": "Mode: [Actuate] Toggle Attached Door / Lever / Device"
 }

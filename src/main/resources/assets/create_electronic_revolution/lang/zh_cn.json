@@ -117,7 +117,7 @@
   "item.create_electronic_revolution.network_connector.cleared": "已清除网络连接器记录的终端坐标",
   "item.create_electronic_revolution.network_connector.tooltip_bound": "已绑定控制终端：(%s, %s, %s)",
   "item.create_electronic_revolution.network_connector.tooltip_empty": "未绑定控制终端",
-  "item.create_electronic_revolution.network_connector.tooltip_usage": "右键控制终端记录坐标，再右键中继站或无线终端完成绑定（潜行右键空气清除）",
+  "item.create_electronic_revolution.network_connector.tooltip_usage": "右键控制终端记录主机，再贴附放置到任意设备侧面以采集信息或操作设备（也可直接右键中继站/无线终端完成绑定）",
   "gui.create_electronic_revolution.node.create_link_out": "机械无线发射",
   "gui.create_electronic_revolution.wireless.unbound": "状态：未绑定（请使用网络连接器）",
   "gui.create_electronic_revolution.wireless.bound_pos": "绑定主机：(%s, %s, %s)",
@@ -131,5 +131,17 @@
   "gui.create_electronic_revolution.wireless.mode_tx": "模式：采集红石上传至频段",
   "gui.create_electronic_revolution.wireless.mode_create": "模式：桥接机械动力无线红石",
   "gui.create_electronic_revolution.wireless.create_slot_set": "机械无线频率物品 #%s 已设为：%s",
-  "gui.create_electronic_revolution.wireless.live_val": "当前数值：%s（有效半径 %s 格）"
+  "gui.create_electronic_revolution.wireless.live_val": "当前数值：%s（有效半径 %s 格）",
+  "block.create_electronic_revolution.network_connector": "网络连接器",
+  "item.create_electronic_revolution.network_connector.placed_linked": "已放置并连接至控制终端 (%s, %s, %s)（距离 %s 格）",
+  "gui.create_electronic_revolution.connector.attached": "附着设备：%s",
+  "gui.create_electronic_revolution.connector.mode_auto_read": "模式：[采集] 自动识别设备信息",
+  "gui.create_electronic_revolution.connector.mode_items_pct": "模式：[采集] 容器物品填充率 (%)",
+  "gui.create_electronic_revolution.connector.mode_items_count": "模式：[采集] 容器物品总数",
+  "gui.create_electronic_revolution.connector.mode_fluid_pct": "模式：[采集] 流体储罐填充率 (%)",
+  "gui.create_electronic_revolution.connector.mode_energy_pct": "模式：[采集] 蓄电设备电量占比 (%)",
+  "gui.create_electronic_revolution.connector.mode_redstone_read": "模式：[采集] 红石 / 比较器信号",
+  "gui.create_electronic_revolution.connector.mode_hostiles": "模式：[采集] 前方敌对生物数量",
+  "gui.create_electronic_revolution.connector.mode_actuate_redstone": "模式：[操作] 红石驱动附着设备 (0~15)",
+  "gui.create_electronic_revolution.connector.mode_actuate_toggle": "模式：[操作] 开关附着门 / 拉杆 / 设备"
 }

@@ -1,6 +1,3 @@
 {
-  "parent": "minecraft:item/handheld",
-  "textures": {
-    "layer0": "create_electronic_revolution:item/network_connector"
-  }
+  "parent": "create_electronic_revolution:block/network_connector"
 }

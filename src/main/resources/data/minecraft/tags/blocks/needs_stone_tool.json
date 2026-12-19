@@ -8,6 +8,7 @@
     "create_electronic_revolution:disk_writer",
     "create_electronic_revolution:wireless_relay",
     "create_electronic_revolution:wireless_terminal",
-    "create_electronic_revolution:advanced_wireless_terminal"
+    "create_electronic_revolution:advanced_wireless_terminal",
+    "create_electronic_revolution:network_connector"
   ]
 }
