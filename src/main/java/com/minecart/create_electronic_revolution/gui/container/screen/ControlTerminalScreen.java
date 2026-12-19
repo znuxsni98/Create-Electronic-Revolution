@@ -62,6 +62,7 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
     private static final int HEADER_H = 15;
     private static final int PIN_ROW_H = 14;
     private static final int PARAM_ROW_H = 16;
+    private static final int ITEM_PARAM_ROW_H = 22;
     private static final int FOOTER_H = 13;
     private static final int PIN_HIT_RADIUS = 8;
 
@@ -187,10 +188,11 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
     private final Map<Integer, int[]> dragInitialPos = new HashMap<>();
     private CompoundTag pendingDragUndoSnapshot = null;
 
-    // 撤销 / 重做快照栈
+    // 撤销 / 重做快照栈（按控制终端坐标静态持久化，关闭界面后依然保留）
     private static final int MAX_UNDO_STEPS = 120;
-    private final java.util.Deque<CompoundTag> undoStack = new java.util.ArrayDeque<>();
-    private final java.util.Deque<CompoundTag> redoStack = new java.util.ArrayDeque<>();
+    private static final Map<net.minecraft.core.BlockPos, java.util.Deque<CompoundTag>> PERSISTED_UNDO = new HashMap<>();
+    private static final Map<net.minecraft.core.BlockPos, java.util.Deque<CompoundTag>> PERSISTED_REDO = new HashMap<>();
+    private final Map<Integer, Integer> nodeItemScroll = new HashMap<>();
 
     // 连线状态
     private int wiringFromNodeId = -1;
@@ -1342,10 +1344,10 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
                 updateModeButtonVisual();
             }));
 
-            if (!undoStack.isEmpty()) {
+            if (!undoDeque().isEmpty()) {
                 entries.add(new TerminalContextMenuOverlay.MenuItem("撤销 (Ctrl+Z)", this::performUndo));
             }
-            if (!redoStack.isEmpty()) {
+            if (!redoDeque().isEmpty()) {
                 entries.add(new TerminalContextMenuOverlay.MenuItem("重做 (Ctrl+Y)", this::performRedo));
             }
             entries.add(new TerminalContextMenuOverlay.MenuItem("打开界面设置", () -> {
@@ -1581,28 +1583,39 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
         this.statusToastTicks = 60;
     }
 
+    private java.util.Deque<CompoundTag> undoDeque() {
+        return PERSISTED_UNDO.computeIfAbsent(menu.getBlockPos().immutable(), k -> new java.util.ArrayDeque<>());
+    }
+
+    private java.util.Deque<CompoundTag> redoDeque() {
+        return PERSISTED_REDO.computeIfAbsent(menu.getBlockPos().immutable(), k -> new java.util.ArrayDeque<>());
+    }
+
     private void pushUndoSnapshot() {
         NodeGraph target = activeGraph();
         if (target == null) return;
-        undoStack.push(target.toWorkingCanvasNbt());
-        while (undoStack.size() > MAX_UNDO_STEPS) {
-            undoStack.removeLast();
+        java.util.Deque<CompoundTag> u = undoDeque();
+        u.push(target.toWorkingCanvasNbt());
+        while (u.size() > MAX_UNDO_STEPS) {
+            u.removeLast();
         }
-        redoStack.clear();
+        redoDeque().clear();
     }
 
     private void performUndo() {
-        if (undoStack.isEmpty()) {
+        java.util.Deque<CompoundTag> u = undoDeque();
+        if (u.isEmpty()) {
             showToast("没有可撤销的操作");
             return;
         }
         commitTextEditIfOpen();
         NodeGraph target = activeGraph();
-        redoStack.push(target.toWorkingCanvasNbt());
-        while (redoStack.size() > MAX_UNDO_STEPS) {
-            redoStack.removeLast();
+        java.util.Deque<CompoundTag> r = redoDeque();
+        r.push(target.toWorkingCanvasNbt());
+        while (r.size() > MAX_UNDO_STEPS) {
+            r.removeLast();
         }
-        CompoundTag snap = undoStack.pop();
+        CompoundTag snap = u.pop();
         target.loadWorkingCanvasFromNbt(snap);
         selectedNodeIds.removeIf(id -> target.getNode(id) == null);
         if (editingModule == null) {
@@ -1612,17 +1625,19 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
     }
 
     private void performRedo() {
-        if (redoStack.isEmpty()) {
+        java.util.Deque<CompoundTag> r = redoDeque();
+        if (r.isEmpty()) {
             showToast("没有可重做的操作");
             return;
         }
         commitTextEditIfOpen();
         NodeGraph target = activeGraph();
-        undoStack.push(target.toWorkingCanvasNbt());
-        while (undoStack.size() > MAX_UNDO_STEPS) {
-            undoStack.removeLast();
+        java.util.Deque<CompoundTag> u = undoDeque();
+        u.push(target.toWorkingCanvasNbt());
+        while (u.size() > MAX_UNDO_STEPS) {
+            u.removeLast();
         }
-        CompoundTag snap = redoStack.pop();
+        CompoundTag snap = r.pop();
         target.loadWorkingCanvasFromNbt(snap);
         selectedNodeIds.removeIf(id -> target.getNode(id) == null);
         if (editingModule == null) {
@@ -1651,10 +1666,22 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
         if (paletteSearchBox != null) paletteSearchBox.setVisible(showPaletteWidgets);
     }
 
+    private int fullW() { return this.width; }
+    private int fullH() { return this.height; }
+
+    private void syncJeiBounds() {
+        if (itemPickerOverlay.isOpen()) {
+            net.minecraft.client.renderer.Rect2i area = itemPickerOverlay.getPanelArea();
+            this.imageWidth = Math.min(this.width, area.getX() + area.getWidth() + 6);
+        } else {
+            this.imageWidth = this.width;
+        }
+    }
+
     private int sidebarToggleX() { return canvasLeft(); }
-    private int sidebarToggleY() { return canvasTop() + Math.max(8, (canvasBottom() - canvasTop() - 44) / 2); }
-    private static final int SIDEBAR_TOGGLE_W = 11;
-    private static final int SIDEBAR_TOGGLE_H = 44;
+    private int sidebarToggleY() { return canvasTop() + 4; }
+    private static final int SIDEBAR_TOGGLE_W = 12;
+    private static final int SIDEBAR_TOGGLE_H = 22;
 
     static ItemStack resolveDeviceIcon(WirelessNetworkManager.NetworkDeviceInfo dev) {
         if (dev == null) return ItemStack.EMPTY;
@@ -1709,26 +1736,42 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
         return 0xFFE6B84C;
     }
 
+    private static boolean isItemSlotNode(NodeType type) {
+        return type == NodeType.ITEM_PARAM
+                || type == NodeType.STOCK_ITEM_COUNT
+                || type == NodeType.STOCK_READ
+                || type == NodeType.STOCK_REQUEST;
+    }
+
     private static boolean showsInlineItemIcons(GraphNode node) {
-        return node != null
-                && (node.type == NodeType.ITEM_PARAM || node.type == NodeType.STOCK_ITEM_COUNT || node.type == NodeType.STOCK_READ)
-                && node.itemParamA != null && !node.itemParamA.isBlank()
-                && (node.type == NodeType.ITEM_PARAM || node.type == NodeType.STOCK_ITEM_COUNT
-                    || com.minecart.create_electronic_revolution.computer.graph.CreateFilterHelper.isFilterParam(node.itemParamA)
-                    || node.itemParamA.contains(":"));
+        return node != null && isItemSlotNode(node.type);
+    }
+
+    private int nodeParamRowHeight(NodeType type) {
+        return isItemSlotNode(type) ? ITEM_PARAM_ROW_H : PARAM_ROW_H;
+    }
+
+    private int clampedItemScroll(int nodeId, int totalItems) {
+        int maxOff = Math.max(0, totalItems - 4);
+        int cur = nodeItemScroll.getOrDefault(nodeId, 0);
+        if (cur < 0) cur = 0;
+        if (cur > maxOff) cur = maxOff;
+        return cur;
     }
 
     private int findInlineItemSlotAt(GraphNode node, double wx, double wy) {
         if (!showsInlineItemIcons(node)) return -1;
         int rows = Math.max(1, Math.max(node.getInputCount(), node.getOutputCount()));
         int paramY = node.y + HEADER_H + rows * PIN_ROW_H;
-        if (wy < paramY + 1 || wy > paramY + 15) return -1;
+        if (wy < paramY + 2 || wy > paramY + 20) return -1;
         java.util.List<String> items = com.minecart.create_electronic_revolution.computer.graph.CreateFilterHelper.splitMulti(node.itemParamA);
-        int shown = Math.min(4, items.size());
+        if (items.isEmpty()) return -1;
+        int scroll = clampedItemScroll(node.id, items.size());
+        int shown = Math.min(4, items.size() - scroll);
         for (int ii = 0; ii < shown; ii++) {
-            int sx = node.x + 6 + ii * 18;
-            if (wx >= sx && wx <= sx + 16) {
-                return ii;
+            int sx = node.x + 5 + ii * 20;
+            if (wx >= sx && wx <= sx + 18) {
+                return scroll + ii;
             }
         }
         return -1;
@@ -1942,8 +1985,8 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
 
     private int canvasLeft() { return this.leftPos + TOOL_STRIP_W + (sidebarHidden ? 2 : PALETTE_W + 2); }
     private int canvasTop() { return this.topPos + TOP_BAR_H + 2; }
-    private int canvasRight() { return this.leftPos + this.imageWidth - 4; }
-    private int canvasBottom() { return this.topPos + this.imageHeight - 17; }
+    private int canvasRight() { return this.leftPos + fullW() - 4; }
+    private int canvasBottom() { return this.topPos + fullH() - 17; }
 
     private boolean insideCanvas(double mx, double my) {
         return mx >= canvasLeft() && mx <= canvasRight() && my >= canvasTop() && my <= canvasBottom();
@@ -1958,7 +2001,7 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
             return HEADER_H + rows * PIN_ROW_H + FOOTER_H;
         }
         int rows = Math.max(node.getInputCount(), node.getOutputCount());
-        int paramExtra = hasParamRow(node.type) ? PARAM_ROW_H : 0;
+        int paramExtra = hasParamRow(node.type) ? nodeParamRowHeight(node.type) : 0;
         return HEADER_H + Math.max(1, rows) * PIN_ROW_H + paramExtra + FOOTER_H;
     }
 
@@ -2009,9 +2052,9 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
         if (bestNode != null) {
             CompoundTag beforeWire = target.toWorkingCanvasNbt();
             if (target.connect(wiringFromNodeId, wiringFromPin, bestNode.id, bestPin)) {
-                undoStack.push(beforeWire);
-                while (undoStack.size() > MAX_UNDO_STEPS) undoStack.removeLast();
-                redoStack.clear();
+                undoDeque().push(beforeWire);
+                while (undoDeque().size() > MAX_UNDO_STEPS) undoDeque().removeLast();
+                redoDeque().clear();
                 if (editingModule == null) {
                     syncGraphToServer();
                 }
@@ -2161,6 +2204,7 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double delta) {
         if (itemPickerOverlay.mouseScrolled(mouseX, mouseY, delta)) return true;
+        if (itemPickerOverlay.isOpen()) return false; // 放行右侧滚动给 JEI/EMI 翻页
         if (groupManagerOverlay.mouseScrolled(delta)) {
             return true;
         }
@@ -2180,12 +2224,30 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
             return true;
         }
         if (insideCanvas(mouseX, mouseY)) {
-            double wxBefore = screenToWorldX(mouseX);
-            double wyBefore = screenToWorldY(mouseY);
+            double wx = screenToWorldX(mouseX);
+            double wy = screenToWorldY(mouseY);
+            List<GraphNode> allNodes = activeGraph().getNodes();
+            for (int i = allNodes.size() - 1; i >= 0; i--) {
+                GraphNode hn = allNodes.get(i);
+                int nh = getNodeHeight(hn);
+                if (wx >= hn.x && wx <= hn.x + NODE_W && wy >= hn.y && wy <= hn.y + nh) {
+                    if (isItemSlotNode(hn.type)) {
+                        java.util.List<String> items = com.minecart.create_electronic_revolution.computer.graph.CreateFilterHelper.splitMulti(hn.itemParamA);
+                        if (items.size() > 4) {
+                            int maxOff = items.size() - 4;
+                            int cur = clampedItemScroll(hn.id, items.size());
+                            int next = Math.max(0, Math.min(maxOff, cur + (delta > 0 ? -1 : 1)));
+                            nodeItemScroll.put(hn.id, next);
+                            return true;
+                        }
+                    }
+                    break;
+                }
+            }
             float factor = delta > 0 ? 1.12F : 0.89F;
             zoom = Math.max(0.2F, Math.min(2.0F, zoom * factor));
-            panX = mouseX - canvasLeft() - wxBefore * zoom;
-            panY = mouseY - canvasTop() - wyBefore * zoom;
+            panX = mouseX - canvasLeft() - wx * zoom;
+            panY = mouseY - canvasTop() - wy * zoom;
             return true;
         }
         return super.mouseScrolled(mouseX, mouseY, delta);
@@ -2196,7 +2258,11 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
         // 浮层按优先级依次拦截点击
         if (scopeConfirmOverlay.mouseClicked(mouseX, mouseY, button)) return true;
         if (nodeHelpOverlay.mouseClicked(mouseX, mouseY, button)) return true;
-        if (itemPickerOverlay.mouseClicked(this.minecraft, mouseX, mouseY, button)) return true;
+        if (itemPickerOverlay.mouseClicked(this.minecraft, mouseX, mouseY, button)) {
+            syncJeiBounds();
+            return true;
+        }
+        if (itemPickerOverlay.isOpen()) return false; // 放行右侧点击给 JEI/EMI 列表与搜索框
         if (groupManagerOverlay.mouseClicked(mouseX, mouseY, button)) return true;
         if (settingsOverlay.mouseClicked(mouseX, mouseY, button)) return true;
         if (contextMenuOverlay.mouseClicked(mouseX, mouseY, button)) return true;
@@ -2457,8 +2523,18 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
                 if (button == 0 && hasParamRow(node.type)) {
                     int rows = Math.max(1, Math.max(node.getInputCount(), node.getOutputCount()));
                     int paramY = ny + HEADER_H + rows * PIN_ROW_H;
-                    if (wy >= paramY && wy <= paramY + PARAM_ROW_H) {
+                    int pRowH = nodeParamRowHeight(node.type);
+                    if (wy >= paramY && wy <= paramY + pRowH) {
                         handleNodeParamClick(node, wx - nx);
+                        return true;
+                    }
+                }
+                // 5b. 仓储节点底栏点击名称区域 -> 修改设备名称
+                if (button == 0 && (node.type == NodeType.STOCK_READ || node.type == NodeType.STOCK_REQUEST || node.type == NodeType.STOCK_ITEM_COUNT)) {
+                    int footY = ny + nh - FOOTER_H;
+                    if (wy >= footY && wy <= ny + nh) {
+                        beginTextEdit(node);
+                        showToast("输入仓储连接器名称/ID");
                         return true;
                     }
                 }
@@ -2645,10 +2721,12 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
             }
             case CREATE_LINK_OUT, CREATE_LINK_IN -> {
                 itemPickerOverlay.open(node, localX >= NODE_W / 2.0);
+                syncJeiBounds();
                 closeContextMenu();
             }
             case ITEM_PARAM -> {
                 itemPickerOverlay.open(node, false);
+                syncJeiBounds();
                 closeContextMenu();
             }
             case ITEM_TAG_PARAM -> {
@@ -2656,13 +2734,9 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
                 showToast("输入物品标签，例如 #forge:ingots/iron");
             }
             case STOCK_READ, STOCK_REQUEST, STOCK_ITEM_COUNT -> {
-                if (localX < NODE_W / 2.0) {
-                    itemPickerOverlay.open(node, false);
-                    closeContextMenu();
-                } else {
-                    beginTextEdit(node);
-                    showToast("输入设备名称/ID");
-                }
+                itemPickerOverlay.open(node, false);
+                syncJeiBounds();
+                closeContextMenu();
             }
             case CHANNEL_IN, CHANNEL_OUT, NET_DEVICE_READ, NET_DEVICE_ACTUATE, TRAIN_STATUS, VAR_GET, VAR_SET, SUB_INPUT, SUB_OUTPUT, SUBGRAPH -> beginTextEdit(node);
             default -> {
@@ -2763,9 +2837,9 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
         }
         if (resizingLabelBox != null && button == 0) {
             if ((resizingLabelBox.w != resizeLabelStartW || resizingLabelBox.h != resizeLabelStartH) && pendingDragUndoSnapshot != null) {
-                undoStack.push(pendingDragUndoSnapshot);
-                while (undoStack.size() > MAX_UNDO_STEPS) undoStack.removeLast();
-                redoStack.clear();
+                undoDeque().push(pendingDragUndoSnapshot);
+                while (undoDeque().size() > MAX_UNDO_STEPS) undoDeque().removeLast();
+                redoDeque().clear();
             }
             pendingDragUndoSnapshot = null;
             resizingLabelBox = null;
@@ -2774,9 +2848,9 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
         }
         if (draggingLabelBox != null && button == 0) {
             if ((draggingLabelBox.x != dragLabelStartX || draggingLabelBox.y != dragLabelStartY) && pendingDragUndoSnapshot != null) {
-                undoStack.push(pendingDragUndoSnapshot);
-                while (undoStack.size() > MAX_UNDO_STEPS) undoStack.removeLast();
-                redoStack.clear();
+                undoDeque().push(pendingDragUndoSnapshot);
+                while (undoDeque().size() > MAX_UNDO_STEPS) undoDeque().removeLast();
+                redoDeque().clear();
             }
             pendingDragUndoSnapshot = null;
             draggingLabelBox = null;
@@ -2801,9 +2875,9 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
                 }
             }
             if (moved && pendingDragUndoSnapshot != null) {
-                undoStack.push(pendingDragUndoSnapshot);
-                while (undoStack.size() > MAX_UNDO_STEPS) undoStack.removeLast();
-                redoStack.clear();
+                undoDeque().push(pendingDragUndoSnapshot);
+                while (undoDeque().size() > MAX_UNDO_STEPS) undoDeque().removeLast();
+                redoDeque().clear();
             }
             pendingDragUndoSnapshot = null;
             dragInitialPos.clear();
@@ -2977,19 +3051,21 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
         int x = this.leftPos;
         int y = this.topPos;
 
+        int fw = fullW();
+        int fh = fullH();
         // 1. 胡桃木主外框
-        gui.fill(x - 3, y - 3, x + imageWidth + 3, y + imageHeight + 3, COL_WOOD_OUTER);
-        gui.fill(x - 2, y - 2, x + imageWidth + 2, y + imageHeight + 2, COL_WOOD_LIGHT);
-        gui.fill(x - 1, y - 1, x + imageWidth + 1, y + imageHeight + 1, COL_WOOD_PANEL);
-        gui.fill(x, y, x + imageWidth, y + imageHeight, COL_WOOD_PANEL);
+        gui.fill(x - 3, y - 3, x + fw + 3, y + fh + 3, COL_WOOD_OUTER);
+        gui.fill(x - 2, y - 2, x + fw + 2, y + fh + 2, COL_WOOD_LIGHT);
+        gui.fill(x - 1, y - 1, x + fw + 1, y + fh + 1, COL_WOOD_PANEL);
+        gui.fill(x, y, x + fw, y + fh, COL_WOOD_PANEL);
 
         // 2. 羊皮纸顶栏
-        gui.fill(x - 4, y - 2, x + imageWidth + 4, y + TOP_BAR_H, COL_WOOD_OUTER);
-        gui.fill(x - 3, y - 1, x + imageWidth + 3, y + TOP_BAR_H - 1, COL_PARCHMENT_MID);
-        gui.fill(x - 3, y - 1, x + imageWidth + 3, y + 1, COL_PARCHMENT_TOP);
-        gui.fill(x - 3, y + TOP_BAR_H - 3, x + imageWidth + 3, y + TOP_BAR_H - 1, COL_PARCHMENT_SHADOW);
+        gui.fill(x - 4, y - 2, x + fw + 4, y + TOP_BAR_H, COL_WOOD_OUTER);
+        gui.fill(x - 3, y - 1, x + fw + 3, y + TOP_BAR_H - 1, COL_PARCHMENT_MID);
+        gui.fill(x - 3, y - 1, x + fw + 3, y + 1, COL_PARCHMENT_TOP);
+        gui.fill(x - 3, y + TOP_BAR_H - 3, x + fw + 3, y + TOP_BAR_H - 1, COL_PARCHMENT_SHADOW);
         gui.fill(x, y + 2, x + 2, y + 4, COL_BRASS_ACCENT);
-        gui.fill(x + imageWidth - 2, y + 2, x + imageWidth, y + 4, COL_BRASS_ACCENT);
+        gui.fill(x + fw - 2, y + 2, x + fw, y + 4, COL_BRASS_ACCENT);
 
         // 3a. 最左侧类 IDEA 竖条：[节点] | [结构]
         int stripX = x + 2;
@@ -3544,10 +3620,11 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
                 gui.drawString(this.font, nameA, sxA + Math.max(2, (halfW - this.font.width(nameA)) / 2), paramY + 4, 0xFFE6CFA0, false);
                 gui.drawString(this.font, nameB, sxB + Math.max(2, (halfW - this.font.width(nameB)) / 2), paramY + 4, 0xFFC5BFA8, false);
             } else {
+                int pRowH = nodeParamRowHeight(node.type);
                 boolean hoverParam = wxMouse >= nx + 4 && wxMouse <= nx + NODE_W - 4
-                        && wyMouse >= paramY && wyMouse <= paramY + PARAM_ROW_H;
+                        && wyMouse >= paramY && wyMouse <= paramY + pRowH;
                 int paramBg = hoverParam ? 0xFF3A3C42 : 0xFF1E2024;
-                gui.fill(nx + 4, paramY + 1, nx + NODE_W - 4, paramY + PARAM_ROW_H - 1, paramBg);
+                gui.fill(nx + 4, paramY + 1, nx + NODE_W - 4, paramY + pRowH - 1, paramBg);
                 String paramText = switch (node.type) {
                     case CONSTANT -> String.format("-  %.1f  +", node.paramA);
                     case DELAY, PULSE -> String.format("-  %d刻  +", (int) Math.round(node.paramA));
@@ -3591,29 +3668,29 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
                     case SUBGRAPH -> "双击查看内部 (改名)";
                     default -> "";
                 };
-                if (node.type == NodeType.ITEM_PARAM || node.type == NodeType.STOCK_ITEM_COUNT || showsInlineItemIcons(node)) {
+                if (isItemSlotNode(node.type)) {
                     java.util.List<String> items = com.minecart.create_electronic_revolution.computer.graph.CreateFilterHelper.splitMulti(node.itemParamA);
                     int slotCount = 4;
-                    int shown = Math.min(slotCount, items.size());
+                    int scroll = clampedItemScroll(node.id, items.size());
+                    int remaining = Math.max(0, items.size() - scroll);
+                    int shown = Math.min(slotCount, remaining);
                     for (int ii = 0; ii < slotCount; ii++) {
-                        int sx = nx + 6 + ii * 18;
-                        gui.fill(sx, paramY + 1, sx + 16, paramY + 15, 0xFF3E2B1E);
-                        gui.fill(sx + 1, paramY + 2, sx + 15, paramY + 14, 0xFF7D5D43);
+                        int sx = nx + 5 + ii * 20;
+                        int sy = paramY + 2;
+                        gui.fill(sx, sy, sx + 18, sy + 18, 0xFF3E2B1E);
+                        gui.fill(sx + 1, sy + 1, sx + 17, sy + 17, 0xFF7D5D43);
                         if (ii < shown) {
-                            ItemStack icon = com.minecart.create_electronic_revolution.computer.graph.CreateFilterHelper.decodeDisplayStack(items.get(ii));
+                            ItemStack icon = com.minecart.create_electronic_revolution.computer.graph.CreateFilterHelper.decodeDisplayStack(items.get(scroll + ii));
                             if (!icon.isEmpty()) {
-                                gui.pose().pushPose();
-                                gui.pose().translate(sx + 1, paramY + 1, 0.0F);
-                                gui.pose().scale(0.82F, 0.82F, 1.0F);
-                                gui.renderItem(icon, 0, 0);
-                                gui.pose().popPose();
+                                gui.renderItem(icon, sx + 1, sy + 1);
                             }
-                        } else if (ii == shown) {
-                            gui.drawString(this.font, "+", sx + 5, paramY + 4, 0xFFE6CFA0, false);
+                        } else if (ii == shown && scroll == 0) {
+                            gui.drawString(this.font, "+", sx + 6, sy + 5, 0xFFE6CFA0, false);
                         }
                     }
                     if (items.size() > slotCount) {
-                        drawNodeText(gui, "+" + (items.size() - slotCount), nx + 6 + slotCount * 18, paramY + 4, 22, 0xFFF2D272, false);
+                        String pageTxt = (scroll + 1) + "/" + items.size();
+                        drawNodeText(gui, pageTxt, nx + 5 + slotCount * 20 + 2, paramY + 7, 26, 0xFFF2D272, false);
                     }
                 } else {
                     int tw = Math.min(NODE_W - 10, this.font.width(paramText));
@@ -3649,15 +3726,32 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
                 sb.append(formatValue(pv));
             }
             drawNodeText(gui, sb.toString(), nx + 5, footY + 3, NODE_W - 10, 0xFF8CE09C, false);
-        } else if ((node.type == NodeType.NET_DEVICE_READ || node.type == NodeType.STOCK_READ || node.type == NodeType.TRAIN_STATUS)
+        } else if (node.type == NodeType.ITEM_PARAM) {
+            java.util.List<String> items = com.minecart.create_electronic_revolution.computer.graph.CreateFilterHelper.splitMulti(node.itemParamA);
+            if (items.isEmpty()) {
+                drawNodeText(gui, "未设物品", nx + 5, footY + 3, NODE_W - 10, 0xFFF2C14E, false);
+            } else {
+                String txt = "已选 " + items.size() + " 项" + (items.size() > 4 ? " (滚轮)" : "");
+                drawNodeText(gui, txt, nx + 5, footY + 3, NODE_W - 10, 0xFF9AC8A8, false);
+            }
+        } else if (node.type == NodeType.ITEM_TAG_PARAM) {
+            if (node.itemParamA == null || node.itemParamA.isBlank()) {
+                drawNodeText(gui, "未设标签", nx + 5, footY + 3, NODE_W - 10, 0xFFF2C14E, false);
+            } else {
+                drawNodeText(gui, "标签已设", nx + 5, footY + 3, NODE_W - 10, 0xFF9AC8A8, false);
+            }
+        } else if (node.type == NodeType.STOCK_READ || node.type == NodeType.STOCK_REQUEST || node.type == NodeType.STOCK_ITEM_COUNT) {
+            if (node.textParam == null || node.textParam.isBlank()) {
+                drawNodeText(gui, "未填名称 (点此设置)", nx + 5, footY + 3, NODE_W - 10, 0xFFF2C14E, false);
+            } else {
+                String stockFooter = node.type == NodeType.STOCK_REQUEST
+                        ? ("名称:" + node.textParam)
+                        : ("@" + node.textParam + " =" + formatValue(liveValue));
+                drawNodeText(gui, stockFooter, nx + 5, footY + 3, NODE_W - 10, 0xFF9AC8A8, false);
+            }
+        } else if ((node.type == NodeType.NET_DEVICE_READ || node.type == NodeType.TRAIN_STATUS)
                 && (node.textParam == null || node.textParam.isBlank())) {
             drawNodeText(gui, "未填名称", nx + 5, footY + 3, NODE_W - 10, 0xFFF2C14E, false);
-        } else if ((node.type == NodeType.STOCK_ITEM_COUNT || node.type == NodeType.ITEM_PARAM)
-                && (node.itemParamA == null || node.itemParamA.isBlank())) {
-            drawNodeText(gui, "未设物品", nx + 5, footY + 3, NODE_W - 10, 0xFFF2C14E, false);
-        } else if (node.type == NodeType.ITEM_TAG_PARAM
-                && (node.itemParamA == null || node.itemParamA.isBlank())) {
-            drawNodeText(gui, "未设标签", nx + 5, footY + 3, NODE_W - 10, 0xFFF2C14E, false);
         } else {
             double displayVal = (node.type == NodeType.CONSTANT && Math.abs(liveValue) < 1e-6) ? node.paramA : liveValue;
             if (node.type == NodeType.NET_DEVICE_READ && Math.abs(displayVal) < 1e-6) {
@@ -3784,7 +3878,7 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
         }
 
         String zoomStr = Math.round(zoom * 100) + "%";
-        gui.drawString(this.font, zoomStr, imageWidth - this.font.width(zoomStr) - 8, imageHeight - 13,
+        gui.drawString(this.font, zoomStr, fullW() - this.font.width(zoomStr) - 8, fullH() - 13,
                 0xFFD9CCB2, false);
 
         int statusX = TOOL_STRIP_W + PALETTE_W + 6;
@@ -3807,6 +3901,7 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
 
     @Override
     public void render(GuiGraphics gui, int mouseX, int mouseY, float partialTick) {
+        syncJeiBounds();
         this.renderBackground(gui);
         super.render(gui, mouseX, mouseY, partialTick);
         // 强制提交底层控件与侧边栏的文字批次，防止文字穿透覆盖在上方弹窗与右键菜单上
@@ -3844,7 +3939,7 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
             gui.fill(stx, sty, stx + SIDEBAR_TOGGLE_W, sty + SIDEBAR_TOGGLE_H, COL_WOOD_OUTER);
             gui.fill(stx, sty + 1, stx + SIDEBAR_TOGGLE_W - 1, sty + SIDEBAR_TOGGLE_H - 1, hovToggle ? 0xFF6B4C35 : 0xFF473324);
             gui.fill(stx + SIDEBAR_TOGGLE_W - 2, sty + 2, stx + SIDEBAR_TOGGLE_W - 1, sty + SIDEBAR_TOGGLE_H - 2, hovToggle ? COL_BRASS_ACCENT : COL_WOOD_LIGHT);
-            gui.drawString(this.font, sidebarHidden ? "▶" : "◀", stx + 2, sty + 18, hovToggle ? 0xFFF2D272 : 0xFFD8C8AE, false);
+            gui.drawString(this.font, sidebarHidden ? "▶" : "◀", stx + 3, sty + 7, hovToggle ? 0xFFF2D272 : 0xFFD8C8AE, false);
         }
         settingsOverlay.render(gui, this.font, mouseX, mouseY, partialTick);
         nodeHelpOverlay.render(gui, this.font, mouseX, mouseY, partialTick);

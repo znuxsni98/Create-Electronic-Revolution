@@ -1,8 +1,8 @@
 {
-  "title": "应力过载自动调速控制（含最小应力停机）",
-  "description": "绑定应力表（剩余应力模式）：设置最小应力、最小转速与最大转速；当剩余应力低于最小应力时每秒降速 16 RPM，若低于最小转速或剩余应力耗尽则自动停机为 0",
+  "title": "应力自适应自动调速（过载降速 / 低于最小转速停机）",
+  "description": "设置最大转速与最小转速：未过载时每秒自动提速（最高到最大转速），过载时每秒降速；若降速后会低于最小转速则停机为 0，直到可以以不低于最小转速且不过载重启",
   "variables": {
-    "目标转速": 128.0
+    "目标转速": 32.0
   },
   "nodes": [
     {
@@ -10,146 +10,155 @@
       "type": "net_device_read",
       "x": 20,
       "y": 40,
-      "textParam": "stress_remaining"
-    },
-    {
-      "id": 17,
-      "type": "constant",
-      "x": 20,
-      "y": 125,
-      "paramA": 256.0,
-      "textParam": "最小应力"
-    },
-    {
-      "id": 18,
-      "type": "lt",
-      "x": 165,
-      "y": 55
+      "textParam": "stress_overload"
     },
     {
       "id": 2,
-      "type": "clock",
-      "x": 310,
-      "y": 40,
-      "paramA": 20.0
+      "type": "constant",
+      "x": 20,
+      "y": 125,
+      "paramA": 1.0,
+      "textParam": "常开节拍"
     },
     {
       "id": 3,
+      "type": "clock",
+      "x": 165,
+      "y": 125,
+      "paramA": 20.0
+    },
+    {
+      "id": 4,
       "type": "var_get",
       "x": 20,
       "y": 215,
       "textParam": "目标转速"
     },
     {
-      "id": 4,
+      "id": 5,
       "type": "constant",
       "x": 20,
       "y": 300,
       "paramA": 16.0,
-      "textParam": "降速步进"
-    },
-    {
-      "id": 5,
-      "type": "sub",
-      "x": 165,
-      "y": 235
+      "textParam": "调速步进"
     },
     {
       "id": 6,
-      "type": "switch",
-      "x": 455,
-      "y": 115
-    },
-    {
-      "id": 7,
       "type": "constant",
-      "x": 455,
-      "y": 245,
+      "x": 165,
+      "y": 300,
       "paramA": 32.0,
       "textParam": "最小转速"
     },
     {
-      "id": 8,
+      "id": 7,
       "type": "constant",
-      "x": 455,
-      "y": 330,
+      "x": 165,
+      "y": 385,
       "paramA": 256.0,
       "textParam": "最大转速"
     },
     {
+      "id": 8,
+      "type": "sub",
+      "x": 315,
+      "y": 150
+    },
+    {
       "id": 9,
-      "type": "min",
-      "x": 605,
-      "y": 215
+      "type": "gte",
+      "x": 465,
+      "y": 110
     },
     {
       "id": 10,
-      "type": "gte",
-      "x": 605,
-      "y": 115
-    },
-    {
-      "id": 11,
       "type": "constant",
-      "x": 605,
-      "y": 315,
+      "x": 465,
+      "y": 215,
       "paramA": 0.0,
       "textParam": "停机转速"
     },
     {
-      "id": 12,
+      "id": 11,
       "type": "switch",
-      "x": 760,
-      "y": 145
+      "x": 615,
+      "y": 120
+    },
+    {
+      "id": 12,
+      "type": "add",
+      "x": 315,
+      "y": 270
     },
     {
       "id": 13,
       "type": "max",
-      "x": 760,
-      "y": 270
+      "x": 465,
+      "y": 305
     },
     {
       "id": 14,
-      "type": "var_set",
-      "x": 915,
-      "y": 65,
-      "textParam": "目标转速"
+      "type": "min",
+      "x": 615,
+      "y": 305
     },
     {
       "id": 15,
-      "type": "output_display",
-      "x": 915,
-      "y": 185,
-      "paramA": 1.0
+      "type": "switch",
+      "x": 770,
+      "y": 180
     },
     {
       "id": 16,
+      "type": "switch",
+      "x": 925,
+      "y": 155
+    },
+    {
+      "id": 17,
+      "type": "var_set",
+      "x": 1080,
+      "y": 80,
+      "textParam": "目标转速"
+    },
+    {
+      "id": 18,
+      "type": "output_display",
+      "x": 1080,
+      "y": 190,
+      "paramA": 1.0
+    },
+    {
+      "id": 19,
       "type": "net_device_actuate",
-      "x": 1065,
-      "y": 185,
+      "x": 1230,
+      "y": 190,
       "textParam": "speed_ctrl"
     }
   ],
   "wires": [
-    { "from": 1, "fromPin": 0, "to": 18, "toPin": 0 },
-    { "from": 17, "fromPin": 0, "to": 18, "toPin": 1 },
-    { "from": 18, "fromPin": 0, "to": 2, "toPin": 0 },
-    { "from": 3, "fromPin": 0, "to": 5, "toPin": 0 },
-    { "from": 4, "fromPin": 0, "to": 5, "toPin": 1 },
-    { "from": 2, "fromPin": 0, "to": 6, "toPin": 0 },
-    { "from": 5, "fromPin": 0, "to": 6, "toPin": 1 },
-    { "from": 3, "fromPin": 0, "to": 6, "toPin": 2 },
-    { "from": 6, "fromPin": 0, "to": 9, "toPin": 0 },
-    { "from": 8, "fromPin": 0, "to": 9, "toPin": 1 },
-    { "from": 9, "fromPin": 0, "to": 10, "toPin": 0 },
-    { "from": 7, "fromPin": 0, "to": 10, "toPin": 1 },
-    { "from": 10, "fromPin": 0, "to": 12, "toPin": 0 },
-    { "from": 9, "fromPin": 0, "to": 12, "toPin": 1 },
-    { "from": 11, "fromPin": 0, "to": 12, "toPin": 2 },
+    { "from": 2, "fromPin": 0, "to": 3, "toPin": 0 },
+    { "from": 4, "fromPin": 0, "to": 8, "toPin": 0 },
+    { "from": 5, "fromPin": 0, "to": 8, "toPin": 1 },
+    { "from": 8, "fromPin": 0, "to": 9, "toPin": 0 },
+    { "from": 6, "fromPin": 0, "to": 9, "toPin": 1 },
+    { "from": 9, "fromPin": 0, "to": 11, "toPin": 0 },
+    { "from": 8, "fromPin": 0, "to": 11, "toPin": 1 },
+    { "from": 10, "fromPin": 0, "to": 11, "toPin": 2 },
+    { "from": 4, "fromPin": 0, "to": 12, "toPin": 0 },
+    { "from": 5, "fromPin": 0, "to": 12, "toPin": 1 },
     { "from": 12, "fromPin": 0, "to": 13, "toPin": 0 },
-    { "from": 11, "fromPin": 0, "to": 13, "toPin": 1 },
+    { "from": 6, "fromPin": 0, "to": 13, "toPin": 1 },
     { "from": 13, "fromPin": 0, "to": 14, "toPin": 0 },
-    { "from": 13, "fromPin": 0, "to": 15, "toPin": 0 },
-    { "from": 15, "fromPin": 0, "to": 16, "toPin": 0 }
+    { "from": 7, "fromPin": 0, "to": 14, "toPin": 1 },
+    { "from": 1, "fromPin": 0, "to": 15, "toPin": 0 },
+    { "from": 11, "fromPin": 0, "to": 15, "toPin": 1 },
+    { "from": 14, "fromPin": 0, "to": 15, "toPin": 2 },
+    { "from": 3, "fromPin": 0, "to": 16, "toPin": 0 },
+    { "from": 15, "fromPin": 0, "to": 16, "toPin": 1 },
+    { "from": 4, "fromPin": 0, "to": 16, "toPin": 2 },
+    { "from": 16, "fromPin": 0, "to": 17, "toPin": 0 },
+    { "from": 16, "fromPin": 0, "to": 18, "toPin": 0 },
+    { "from": 18, "fromPin": 0, "to": 19, "toPin": 0 }
   ]
 }
