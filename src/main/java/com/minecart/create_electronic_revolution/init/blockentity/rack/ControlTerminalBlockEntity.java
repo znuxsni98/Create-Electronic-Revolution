@@ -37,6 +37,7 @@ import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraftforge.common.capabilities.Capability;
@@ -140,7 +141,7 @@ public class ControlTerminalBlockEntity extends BlockEntity implements MenuProvi
 
     public List<WirelessNetworkManager.NetworkDeviceInfo> getNetworkDevices() {
         if (level != null && !level.isClientSide) {
-            return WirelessNetworkManager.getDevicesForTerminal(level, resolvePrimaryTerminal().getBlockPos());
+            return WirelessNetworkManager.getDevicesForTerminal(level, resolvePrimaryTerminalPure().getBlockPos());
         }
         return clientNetworkDevices;
     }
@@ -173,6 +174,33 @@ public class ControlTerminalBlockEntity extends BlockEntity implements MenuProvi
             }
         }
         return this;
+    }
+
+    /**
+     * 纯查询版本：只在既有拓扑上做一次方块实体查找，绝不触发重扫、发包或邻块更新。
+     * <p>比较器取值、{@code neighborChanged} 与同步封包都会在方块更新传播过程中被调用，
+     * 在这些只读路径上调用 {@link #resolvePrimaryTerminal()} 会引发
+     * {@code forceRescanNow() -> updateNeighborsAt()} 的递归重入，是幽灵方块的成因之一。
+     */
+    public ControlTerminalBlockEntity resolvePrimaryTerminalPure() {
+        if (level != null && !level.isClientSide && primaryTerminalPos != null
+                && !primaryTerminalPos.equals(this.worldPosition)
+                && level.isLoaded(primaryTerminalPos)
+                && level.getBlockEntity(primaryTerminalPos) instanceof ControlTerminalBlockEntity primary) {
+            return primary;
+        }
+        return this;
+    }
+
+    /**
+     * 比较器输出（只读，不产生任何副作用）。
+     */
+    public int getComparatorSignal() {
+        return switch (resolvePrimaryTerminalPure().computerState) {
+            case RUNNING -> 15;
+            case BOOTING -> 7;
+            default -> 0;
+        };
     }
 
     public void forceRescanNow() {
@@ -331,7 +359,9 @@ public class ControlTerminalBlockEntity extends BlockEntity implements MenuProvi
     public void onRedstoneSignalChanged(boolean powered) {
         boolean risingEdge = powered && !lastRedstonePowered;
         lastRedstonePowered = powered;
-        if (risingEdge && resolvePrimaryTerminal().getComputerState() == ComputerState.OFFLINE) {
+        // 本方法由 neighborChanged 在方块更新传播中调用，只能用纯查询解析主终端，
+        // 否则 forceRescanNow() 会在更新传播过程中再次写入方块状态并递归触发邻居更新。
+        if (risingEdge && resolvePrimaryTerminalPure().getComputerState() == ComputerState.OFFLINE) {
             requestBoot();
         }
     }
@@ -578,7 +608,10 @@ public class ControlTerminalBlockEntity extends BlockEntity implements MenuProvi
         }
         BlockState st = level.getBlockState(pos);
         if (st.getBlock() instanceof AbstractRackBlock && st.getValue(AbstractRackBlock.ACTIVE) != active) {
-            level.setBlock(pos, st.setValue(AbstractRackBlock.ACTIVE, active), 2);
+            // 光照由 LevelChunk.setBlockState 里的 LightEngine.checkBlock 负责，flag 2 也能刷新；
+            // 这里用 UPDATE_ALL 是为了让相邻方块与比较器输出也同步收到状态变化，
+            // 避免 ACTIVE 改变只同步了外观、邻居侧仍持旧值。
+            level.setBlock(pos, st.setValue(AbstractRackBlock.ACTIVE, active), Block.UPDATE_ALL);
         }
     }
 

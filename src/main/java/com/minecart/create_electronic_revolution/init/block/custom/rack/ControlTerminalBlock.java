@@ -130,12 +130,8 @@ public class ControlTerminalBlock extends AbstractRackBlock {
     @Override
     public int getAnalogOutputSignal(BlockState state, Level level, BlockPos pos) {
         if (level.getBlockEntity(pos) instanceof ControlTerminalBlockEntity terminal) {
-            ControlTerminalBlockEntity primary = terminal.resolvePrimaryTerminal();
-            return switch (primary.getComputerState()) {
-                case RUNNING -> 15;
-                case BOOTING -> 7;
-                default -> 0;
-            };
+            // 只读查询：绝不能在这里触发拓扑重扫/发包，否则会在方块更新传播中递归重入。
+            return terminal.getComparatorSignal();
         }
         return 0;
     }
