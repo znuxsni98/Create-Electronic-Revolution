@@ -27,8 +27,8 @@ import java.util.List;
 public class RadioHubScreen extends Screen {
 
     private static final int PANEL_W = CreateDisplayLinkGuiHelper.NATIVE_W; // 227px 原生宽度
-    private static final int PANEL_H = 212;
-    private static final int DIVIDER_Y = 58;
+    private static final int PANEL_H = 222;
+    private static final int DIVIDER_Y = 66;
     private static final int ROW_H = 22;
     private static final int VISIBLE_ROWS = 5;
 
@@ -76,7 +76,7 @@ public class RadioHubScreen extends Screen {
         this.listW = innerR - innerL;
         this.listH = VISIBLE_ROWS * ROW_H;
         int tabX = innerL;
-        int tabY = topPos + 46;
+        int tabY = topPos + 49;
         int tabW = Math.max(30, (innerR - innerL - 10) / HUB_CATEGORIES.length - 2);
         for (int ci = 0; ci < HUB_CATEGORIES.length; ci++) {
             final int catIdx = ci;

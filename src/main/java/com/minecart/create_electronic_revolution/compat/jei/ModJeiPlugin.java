@@ -1,27 +1,68 @@
 package com.minecart.create_electronic_revolution.compat.jei;
 
 import com.minecart.create_electronic_revolution.CreateElectronicRevolution;
+import com.minecart.create_electronic_revolution.gui.container.screen.ControlTerminalScreen;
 import mezz.jei.api.IModPlugin;
 import mezz.jei.api.JeiPlugin;
+import mezz.jei.api.constants.VanillaTypes;
+import mezz.jei.api.gui.handlers.IGhostIngredientHandler;
+import mezz.jei.api.ingredients.ITypedIngredient;
+import mezz.jei.api.registration.IGuiHandlerRegistration;
+import net.minecraft.client.renderer.Rect2i;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.item.ItemStack;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
 
 /**
- * JEI 插件入口（空壳）。
+ * JEI 插件入口（唯一 @JeiPlugin，同时通过 EMI 内置 JEI 桥接兼容 EMI）。
+ * 支持直接从 JEI/EMI 拖入普通物品与机械动力过滤器到主控台节点及物品选择抽屉。
  *
- * <p><b>本类只能由 JEI 通过 {@code @JeiPlugin} 注解扫描发现，
- * 绝不能被 {@code ClientSetup} / 主类这类必然加载的类引用。</b>
- * 因为 JEI 在 {@code build.gradle} 里是 {@code compileOnly}，
- * 正式环境没装 JEI 时主动引用会直接 {@code NoClassDefFoundError} 崩启动。
- * 注解扫描用 ASM 读注解、不加载类，正好满足这个约束。</p>
+ * <p>本类只能由 JEI 通过 {@code @JeiPlugin} 注解扫描发现，绝不能被 ClientSetup / 主类主动引用。</p>
  */
 @JeiPlugin
 public class ModJeiPlugin implements IModPlugin {
 
     @Override
     public ResourceLocation getPluginUid() {
-        // ResourceLocation(String,String) 在 1.20.1 已标记待删除，改用静态工厂
         return ResourceLocation.fromNamespaceAndPath(CreateElectronicRevolution.MOD_ID, "jei_plugin");
     }
 
-    // TODO: 需要时重写 registerCategories / registerRecipes / registerRecipeCatalysts
+    @Override
+    public void registerGuiHandlers(IGuiHandlerRegistration registration) {
+        registration.addGhostIngredientHandler(ControlTerminalScreen.class, new IGhostIngredientHandler<>() {
+            @Override
+            public <I> List<Target<I>> getTargetsTyped(ControlTerminalScreen gui, ITypedIngredient<I> ingredient, boolean doStart) {
+                ItemStack stack = ingredient.getIngredient(VanillaTypes.ITEM_STACK).orElse(ItemStack.EMPTY);
+                if (stack.isEmpty()) {
+                    return Collections.emptyList();
+                }
+                List<ControlTerminalScreen.ItemDropTarget> rawTargets = gui.collectItemDropTargets();
+                if (rawTargets.isEmpty()) {
+                    return Collections.emptyList();
+                }
+                List<Target<I>> targets = new ArrayList<>(rawTargets.size());
+                for (ControlTerminalScreen.ItemDropTarget dt : rawTargets) {
+                    targets.add(new Target<>() {
+                        @Override
+                        public Rect2i getArea() {
+                            return dt.area();
+                        }
+
+                        @Override
+                        public void accept(I ignored) {
+                            dt.onDrop().accept(stack.copy());
+                        }
+                    });
+                }
+                return targets;
+            }
+
+            @Override
+            public void onComplete() {
+            }
+        });
+    }
 }

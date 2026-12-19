@@ -73,7 +73,7 @@ public class WirelessTerminalScreen extends Screen {
         this.rangeBarY = topPos + CreateDisplayLinkGuiHelper.SLOT_ROW3_Y;
         this.outBarY = topPos + CreateDisplayLinkGuiHelper.SLOT_BOT_Y;
 
-        this.freqBox = new EditBox(this.font, barX + 5, freqBarY + 5, barW - 10, 10, Component.literal("监听频段"));
+        this.freqBox = new EditBox(this.font, barX + 5, freqBarY + 5, barW - 10, 10, Component.literal("监听名称"));
         this.freqBox.setBordered(false);
         this.freqBox.setTextColor(0xFFF2F2F2);
         this.freqBox.setTextColorUneditable(0xFFC2C2C2);
@@ -166,7 +166,7 @@ public class WirelessTerminalScreen extends Screen {
         CreateDisplayLinkGuiHelper.drawNativeSlotItem(gui, botIconX, botIconY, new ItemStack(Items.REDSTONE));
 
         if (freqBox != null && freqBox.getValue().isEmpty() && !freqBox.isFocused()) {
-            gui.drawString(this.font, "输入监听频段名称", barX + 5, freqBarY + 5, 0xFFC2C2C2, false);
+            gui.drawString(this.font, "输入监听名称", barX + 5, freqBarY + 5, 0xFFC2C2C2, false);
         }
 
         boolean hovPreset = isIn(mouseX, mouseY, barX, presetBarY, barW, barH);
@@ -199,10 +199,10 @@ public class WirelessTerminalScreen extends Screen {
 
         if (hovPreset) {
             gui.renderComponentTooltip(this.font,
-                    CreateDisplayLinkGuiHelper.buildScrollTooltip("快捷频段预设", PRESETS, presetIdx),
+                    CreateDisplayLinkGuiHelper.buildScrollTooltip("快捷名称预设", PRESETS, presetIdx),
                     mouseX, mouseY);
         } else if (CreateDisplayLinkGuiHelper.isMouseOverNativeConfirm(leftPos, topPos, mouseX, mouseY)) {
-            gui.renderComponentTooltip(this.font, List.of(Component.literal("§a确认并保存频段")), mouseX, mouseY);
+            gui.renderComponentTooltip(this.font, List.of(Component.literal("§a确认并保存名称")), mouseX, mouseY);
         }
     }
 }

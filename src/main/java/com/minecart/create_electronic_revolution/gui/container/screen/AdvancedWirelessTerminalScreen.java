@@ -31,8 +31,8 @@ public class AdvancedWirelessTerminalScreen extends Screen {
     private static final int PANEL_H = CreateDisplayLinkGuiHelper.NATIVE_H;
 
     private static final String[] MODE_LABELS = {
-            "接收频段 -> 输出红石",
-            "采集红石 -> 发射频段",
+            "接收名称 -> 输出红石",
+            "采集红石 -> 发射名称",
             "机械动力无线红石桥接"
     };
 
@@ -79,7 +79,7 @@ public class AdvancedWirelessTerminalScreen extends Screen {
         this.row3BarY = topPos + CreateDisplayLinkGuiHelper.SLOT_ROW3_Y;
         this.botBarY = topPos + CreateDisplayLinkGuiHelper.SLOT_BOT_Y;
 
-        this.freqBox = makeBorderlessBox(barX + 5, freqBarY + 5, barW - 10, 32, "绑定频段", terminal.getFrequency());
+        this.freqBox = makeBorderlessBox(barX + 5, freqBarY + 5, barW - 10, 32, "绑定名称", terminal.getFrequency());
         this.addRenderableWidget(this.freqBox);
 
         this.itemABox = makeBorderlessBox(barX + 5, row3BarY + 5, barW - 10, 64, "桥接物品1", terminal.getCreateItemA());
@@ -214,7 +214,7 @@ public class AdvancedWirelessTerminalScreen extends Screen {
                 MODE_LABELS[selectedMode], hovMode, true);
 
         if (freqBox != null && freqBox.getValue().isEmpty() && !freqBox.isFocused()) {
-            gui.drawString(this.font, "无线频段名称", barX + 5, freqBarY + 5, 0xFFC2C2C2, false);
+            gui.drawString(this.font, "无线设备名称", barX + 5, freqBarY + 5, 0xFFC2C2C2, false);
         }
 
         if (bridge) {

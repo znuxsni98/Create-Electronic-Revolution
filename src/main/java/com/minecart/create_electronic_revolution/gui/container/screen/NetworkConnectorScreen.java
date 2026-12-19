@@ -228,7 +228,7 @@ public class NetworkConnectorScreen extends Screen {
         this.thirdBarY = topPos + CreateDisplayLinkGuiHelper.SLOT_ROW3_Y;
         this.freqBarY = topPos + CreateDisplayLinkGuiHelper.SLOT_BOT_Y;
 
-        this.freqBox = new EditBox(this.font, barX + 5, freqBarY + 5, barW - 10, 10, Component.literal("无线频段"));
+        this.freqBox = new EditBox(this.font, barX + 5, freqBarY + 5, barW - 10, 10, Component.literal("设备名称"));
         this.freqBox.setBordered(false);
         this.freqBox.setTextColor(0xFFF2F2F2);
         this.freqBox.setTextColorUneditable(0xFFC2C2C2);
@@ -391,7 +391,7 @@ public class NetworkConnectorScreen extends Screen {
 
         // 空输入框提示
         if (freqBox != null && freqBox.getValue().isEmpty() && !freqBox.isFocused()) {
-            gui.drawString(this.font, "无线频段 (如 link_1)", barX + 5, freqBarY + 5, 0xFFC2C2C2, false);
+            gui.drawString(this.font, "名称 (如 link_1)", barX + 5, freqBarY + 5, 0xFFC2C2C2, false);
         }
 
         // 3. 底部浅灰确认栏状态文字
@@ -440,7 +440,7 @@ public class NetworkConnectorScreen extends Screen {
             }
         } else if (hovFreq && !freqBox.isFocused()) {
             gui.renderComponentTooltip(this.font, List.of(
-                    Component.literal("§9无线频段名称"),
+                    Component.literal("§9设备名称"),
                     Component.literal("§7点击输入，按回车或点击 ✓ 保存")
             ), mouseX, mouseY);
         } else if (isIn(mouseX, mouseY, srcIconX, srcIconY, 18, 18)) {
