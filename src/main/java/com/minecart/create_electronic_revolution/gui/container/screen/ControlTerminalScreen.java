@@ -25,6 +25,7 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraftforge.registries.ForgeRegistries;
 import net.minecraft.network.chat.Component;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.Item;
@@ -178,6 +179,12 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
     private double dragStartWorldX;
     private double dragStartWorldY;
     private final Map<Integer, int[]> dragInitialPos = new HashMap<>();
+    private CompoundTag pendingDragUndoSnapshot = null;
+
+    // 撤销 / 重做快照栈
+    private static final int MAX_UNDO_STEPS = 30;
+    private final java.util.Deque<CompoundTag> undoStack = new java.util.ArrayDeque<>();
+    private final java.util.Deque<CompoundTag> redoStack = new java.util.ArrayDeque<>();
 
     // 连线状态
     private int wiringFromNodeId = -1;
@@ -1183,6 +1190,7 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
                 return;
             }
         }
+        pushUndoSnapshot();
         GraphNode added = target.addNode(type, wx, wy);
         selectedNodeIds.clear();
         selectedNodeIds.add(added.id);
@@ -1218,6 +1226,7 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
             }
             if (node.hasFusedConstant()) {
                 entries.add(new TerminalContextMenuOverlay.MenuItem("拆分融合常数", () -> {
+                    pushUndoSnapshot();
                     if (node.inlineConstA) {
                         GraphNode c = target.addNode(NodeType.CONSTANT, node.x - NODE_W - 14, node.y);
                         c.paramA = node.inlineValA;
@@ -1238,6 +1247,7 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
                     duplicateNodeSet(target, new LinkedHashSet<>(selectedNodeIds), 24, 24);
                 }));
                 entries.add(new TerminalContextMenuOverlay.MenuItem("删除已选 (" + count + ")", () -> {
+                    pushUndoSnapshot();
                     for (int sid : new ArrayList<>(selectedNodeIds)) {
                         target.removeNode(sid);
                     }
@@ -1258,10 +1268,12 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
                     selectedNodeIds.addAll(downstreamHighlightIds);
                 }));
                 entries.add(new TerminalContextMenuOverlay.MenuItem("断开全部连线", () -> {
+                    pushUndoSnapshot();
                     target.getWires().removeIf(w -> w.fromNodeId == node.id || w.toNodeId == node.id);
                     if (editingModule == null) syncGraphToServer();
                 }));
                 entries.add(new TerminalContextMenuOverlay.MenuItem("删除节点", () -> {
+                    pushUndoSnapshot();
                     target.removeNode(node.id);
                     selectedNodeIds.remove(node.id);
                     if (editingModule == null) syncGraphToServer();
@@ -1336,6 +1348,12 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
                 relationHighlightEnabled = !relationHighlightEnabled;
                 showToast(relationHighlightEnabled ? "已开启上下游关联高亮" : "已关闭上下游关联高亮");
             }));
+            if (!undoStack.isEmpty()) {
+                entries.add(new TerminalContextMenuOverlay.MenuItem("撤销 (Ctrl+Z)", this::performUndo));
+            }
+            if (!redoStack.isEmpty()) {
+                entries.add(new TerminalContextMenuOverlay.MenuItem("重做 (Ctrl+Y)", this::performRedo));
+            }
             entries.add(new TerminalContextMenuOverlay.MenuItem("打开界面设置", () -> {
                 settingsOverlay.open();
                 refreshSettingsWidgets();
@@ -1367,6 +1385,7 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
             }
         }
 
+        pushUndoSnapshot();
         int sw = editingModule != null ? GraphNode.scopeWidth(editingScopeTier) : 0;
         int sh = editingModule != null ? GraphNode.scopeHeight(editingScopeTier) : 0;
         Map<Integer, Integer> idMap = new HashMap<>();
@@ -1458,6 +1477,7 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
                 return;
             }
         }
+        pushUndoSnapshot();
         int sw = editingModule != null ? GraphNode.scopeWidth(editingScopeTier) : 0;
         int sh = editingModule != null ? GraphNode.scopeHeight(editingScopeTier) : 0;
         Map<Integer, Integer> idMap = new HashMap<>();
@@ -1566,6 +1586,107 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
         this.statusToastTicks = 60;
     }
 
+    private void pushUndoSnapshot() {
+        NodeGraph target = activeGraph();
+        if (target == null) return;
+        undoStack.push(target.toWorkingCanvasNbt());
+        while (undoStack.size() > MAX_UNDO_STEPS) {
+            undoStack.removeLast();
+        }
+        redoStack.clear();
+    }
+
+    private void performUndo() {
+        if (undoStack.isEmpty()) {
+            showToast("没有可撤销的操作");
+            return;
+        }
+        commitTextEditIfOpen();
+        NodeGraph target = activeGraph();
+        redoStack.push(target.toWorkingCanvasNbt());
+        while (redoStack.size() > MAX_UNDO_STEPS) {
+            redoStack.removeLast();
+        }
+        CompoundTag snap = undoStack.pop();
+        target.loadWorkingCanvasFromNbt(snap);
+        selectedNodeIds.removeIf(id -> target.getNode(id) == null);
+        if (editingModule == null) {
+            syncGraphToServer();
+        }
+        showToast("已撤销");
+    }
+
+    private void performRedo() {
+        if (redoStack.isEmpty()) {
+            showToast("没有可重做的操作");
+            return;
+        }
+        commitTextEditIfOpen();
+        NodeGraph target = activeGraph();
+        undoStack.push(target.toWorkingCanvasNbt());
+        while (undoStack.size() > MAX_UNDO_STEPS) {
+            undoStack.removeLast();
+        }
+        CompoundTag snap = redoStack.pop();
+        target.loadWorkingCanvasFromNbt(snap);
+        selectedNodeIds.removeIf(id -> target.getNode(id) == null);
+        if (editingModule == null) {
+            syncGraphToServer();
+        }
+        showToast("已重做");
+    }
+
+    private static int pinSignalColor(GraphNode node, boolean isOutput, int pinIndex) {
+        if (node == null) return COL_BRASS_ACCENT;
+        NodeType t = node.type;
+        // 物品 / 标签 / 过滤器信号：柔和翠绿
+        if (t == NodeType.ITEM_PARAM || t == NodeType.ITEM_TAG_PARAM
+                || (!isOutput && t == NodeType.STOCK_ITEM_COUNT && pinIndex == 0)) {
+            return 0xFF7BE09C;
+        }
+        // 时序 / 脉冲信号：柔和紫
+        if (t == NodeType.CLOCK || t == NodeType.PULSE || t == NodeType.EDGE_DETECT
+                || t == NodeType.RISING_EDGE || t == NodeType.FALLING_EDGE || t == NodeType.TOGGLE) {
+            return 0xFFC77DFF;
+        }
+        // 布尔逻辑信号：天青
+        if (t == NodeType.AND || t == NodeType.OR || t == NodeType.XOR || t == NodeType.NOT
+                || t == NodeType.NAND || t == NodeType.NOR || t == NodeType.XNOR
+                || t == NodeType.EQ || t == NodeType.NEQ || t == NodeType.GT || t == NodeType.GTE
+                || t == NodeType.LT || t == NodeType.LTE || t == NodeType.IS_ZERO
+                || t == NodeType.IN_RANGE || t == NodeType.COMPARE || t == NodeType.HYSTERESIS
+                || (!isOutput && t == NodeType.SWITCH && pinIndex == 0)) {
+            return 0xFF5CE1E6;
+        }
+        // 数值 / 通用 IO：暖黄铜
+        return 0xFFE6B84C;
+    }
+
+    private static boolean showsInlineItemIcons(GraphNode node) {
+        return node != null
+                && (node.type == NodeType.ITEM_PARAM || node.type == NodeType.STOCK_ITEM_COUNT || node.type == NodeType.STOCK_READ)
+                && node.itemParamA != null && !node.itemParamA.isBlank()
+                && (node.type == NodeType.ITEM_PARAM || node.type == NodeType.STOCK_ITEM_COUNT
+                    || com.minecart.create_electronic_revolution.computer.graph.CreateFilterHelper.isFilterParam(node.itemParamA)
+                    || node.itemParamA.contains(":"));
+    }
+
+    private int findInlineItemSlotAt(GraphNode node, double wx, double wy) {
+        if (!showsInlineItemIcons(node)) return -1;
+        int rows = Math.max(1, Math.max(node.getInputCount(), node.getOutputCount()));
+        int paramY = node.y + HEADER_H + rows * PIN_ROW_H;
+        if (wy < paramY + 1 || wy > paramY + 15) return -1;
+        java.util.List<String> items = com.minecart.create_electronic_revolution.computer.graph.CreateFilterHelper.splitMulti(node.itemParamA);
+        int shown = Math.min(4, items.size());
+        for (int ii = 0; ii < shown; ii++) {
+            int sx = node.x + 6 + ii * 18;
+            if (wx >= sx && wx <= sx + 16) {
+                return ii;
+            }
+        }
+        return -1;
+    }
+
     private void beginTextEdit(GraphNode node) {
         this.editingModuleTitle = false;
         this.editingItemIdText = false;
@@ -1655,6 +1776,7 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
         String val = textEditBox.getValue().trim();
         if (editingLabelBoxTitle && editingLabelBox != null) {
             if (!val.isEmpty()) {
+                pushUndoSnapshot();
                 editingLabelBox.title = val;
             }
             if (editingModule == null) {
@@ -1665,6 +1787,7 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
                 editingModule.textParam = val;
             }
         } else if (editingTextNode != null) {
+            pushUndoSnapshot();
             if (editingNumericParam) {
                 applyNumericParamText(editingTextNode, val);
             } else if (editingItemIdText) {
@@ -1836,7 +1959,11 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
             }
         }
         if (bestNode != null) {
+            CompoundTag beforeWire = target.toWorkingCanvasNbt();
             if (target.connect(wiringFromNodeId, wiringFromPin, bestNode.id, bestPin)) {
+                undoStack.push(beforeWire);
+                while (undoStack.size() > MAX_UNDO_STEPS) undoStack.removeLast();
+                redoStack.clear();
                 if (editingModule == null) {
                     syncGraphToServer();
                 }
@@ -2175,6 +2302,7 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
                 }
             }
             if (bestInNode != null) {
+                pushUndoSnapshot();
                 target.disconnectInput(bestInNode.id, bestInPin);
                 if (editingModule == null) syncGraphToServer();
                 return true;
@@ -2210,6 +2338,7 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
 
                 // 3b. 删除按钮
                 if (button == 0 && !Screen.hasControlDown() && wx >= nx + NODE_W - 14 && wy <= ny + HEADER_H) {
+                    pushUndoSnapshot();
                     target.removeNode(node.id);
                     selectedNodeIds.remove(node.id);
                     if (editingTextNode == node) commitTextEdit();
@@ -2225,6 +2354,22 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
                         selectedNodeIds.add(node.id);
                     }
                     return true;
+                }
+
+                // 4b. 右键节点内单个物品图标 -> 直接移除该物品
+                if (button == 1) {
+                    int hitSlot = findInlineItemSlotAt(node, wx, wy);
+                    if (hitSlot >= 0) {
+                        java.util.List<String> items = new ArrayList<>(com.minecart.create_electronic_revolution.computer.graph.CreateFilterHelper.splitMulti(node.itemParamA));
+                        if (hitSlot < items.size()) {
+                            pushUndoSnapshot();
+                            items.remove(hitSlot);
+                            node.itemParamA = com.minecart.create_electronic_revolution.computer.graph.CreateFilterHelper.joinMulti(items);
+                            if (editingModule == null) syncGraphToServer();
+                            showToast("已移除物品");
+                        }
+                        return true;
+                    }
                 }
 
                 // 5. 参数行点击
@@ -2336,6 +2481,7 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
         draggingSelection = true;
         dragStartWorldX = wx;
         dragStartWorldY = wy;
+        pendingDragUndoSnapshot = target.toWorkingCanvasNbt();
         dragInitialPos.clear();
         for (int sid : selectedNodeIds) {
             GraphNode sn = target.getNode(sid);
@@ -2511,8 +2657,23 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
         }
         if (draggingSelection && button == 0) {
             draggingSelection = false;
+            boolean moved = false;
+            NodeGraph dragTarget = activeGraph();
+            for (Map.Entry<Integer, int[]> e : dragInitialPos.entrySet()) {
+                GraphNode dn = dragTarget.getNode(e.getKey());
+                if (dn != null && (dn.x != e.getValue()[0] || dn.y != e.getValue()[1])) {
+                    moved = true;
+                    break;
+                }
+            }
+            if (moved && pendingDragUndoSnapshot != null) {
+                undoStack.push(pendingDragUndoSnapshot);
+                while (undoStack.size() > MAX_UNDO_STEPS) undoStack.removeLast();
+                redoStack.clear();
+            }
+            pendingDragUndoSnapshot = null;
             dragInitialPos.clear();
-            tryFuseConstantOnDrop(activeGraph());
+            tryFuseConstantOnDrop(dragTarget);
             if (editingModule == null) syncGraphToServer();
             return true;
         }
@@ -2610,6 +2771,18 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
             return textEditBox.keyPressed(keyCode, scanCode, modifiers) || true;
         }
         if (Screen.hasControlDown()) {
+            if (keyCode == 90) { // Ctrl+Z / Ctrl+Shift+Z
+                if (Screen.hasShiftDown()) {
+                    performRedo();
+                } else {
+                    performUndo();
+                }
+                return true;
+            }
+            if (keyCode == 89) { // Ctrl+Y
+                performRedo();
+                return true;
+            }
             if (keyCode == 67 && !selectedNodeIds.isEmpty()) { // Ctrl+C
                 copySelectionToClipboard();
                 return true;
@@ -2634,6 +2807,7 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
         }
         if ((keyCode == 261 || keyCode == 259) && !selectedNodeIds.isEmpty()) {
             NodeGraph target = activeGraph();
+            pushUndoSnapshot();
             for (int sid : new ArrayList<>(selectedNodeIds)) {
                 target.removeNode(sid);
             }
@@ -3171,9 +3345,10 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
                 drawNodeText(gui, inNames[i], nx + 6, py - 4, 38, 0xFFF2D272, false);
             } else {
                 boolean hoverPin = Math.abs(wxMouse - nx) <= pinHitX && Math.abs(wyMouse - py) <= pinHitY;
-                int outer = hoverPin ? 0xFFFFFFFF : (wiringFromNodeId >= 0 ? 0xFF7BE0FF : COL_BRASS_ACCENT);
+                int typeCol = pinSignalColor(node, false, i);
+                int outer = hoverPin ? 0xFFFFFFFF : (wiringFromNodeId >= 0 ? 0xFF7BE0FF : typeCol);
                 gui.fill(nx - 4, py - 4, nx + 4, py + 4, outer);
-                gui.fill(nx - 2, py - 2, nx + 2, py + 2, hoverPin ? 0xFF7BE09C : 0xFF2B2D33);
+                gui.fill(nx - 2, py - 2, nx + 2, py + 2, hoverPin ? typeCol : 0xFF2B2D33);
                 drawNodeText(gui, inNames[i], nx + 6, py - 4, inMaxW, 0xFFD8D4C8, false);
             }
         }
@@ -3186,7 +3361,8 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
             double pinVal = (multiVals != null && i < multiVals.length) ? multiVals[i] : liveValue;
             boolean activePin = Math.abs(pinVal) > 1e-4;
             boolean hoverPin = Math.abs(wxMouse - px) <= pinHitX && Math.abs(wyMouse - py) <= pinHitY;
-            int pinColor = hoverPin ? 0xFFFFFFFF : (activePin ? 0xFF7BE09C : COL_BRASS_ACCENT);
+            int typeCol = pinSignalColor(node, true, i);
+            int pinColor = hoverPin ? 0xFFFFFFFF : (activePin ? typeCol : ((typeCol & 0x00FFFFFF) | 0xB8000000));
             gui.fill(px - 4, py - 4, px + 4, py + 4, 0xFF1A1B1E);
             gui.fill(px - 3, py - 3, px + 3, py + 3, pinColor);
             String outLabel = isDisplayNode ? ("出" + (i + 1)) : (showPerPinVal ? (outNames[i] + ":" + formatValue(pinVal)) : outNames[i]);
@@ -3274,11 +3450,7 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
                     case SUBGRAPH -> "双击查看内部 (改名)";
                     default -> "";
                 };
-                if ((node.type == NodeType.ITEM_PARAM || node.type == NodeType.STOCK_ITEM_COUNT || node.type == NodeType.STOCK_READ)
-                        && node.itemParamA != null && !node.itemParamA.isBlank()
-                        && (node.type == NodeType.ITEM_PARAM || node.type == NodeType.STOCK_ITEM_COUNT
-                            || com.minecart.create_electronic_revolution.computer.graph.CreateFilterHelper.isFilterParam(node.itemParamA)
-                            || node.itemParamA.contains(":"))) {
+                if (showsInlineItemIcons(node)) {
                     java.util.List<String> items = com.minecart.create_electronic_revolution.computer.graph.CreateFilterHelper.splitMulti(node.itemParamA);
                     int shown = Math.min(4, items.size());
                     for (int ii = 0; ii < shown; ii++) {
@@ -3331,6 +3503,12 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
                 sb.append(formatValue(pv));
             }
             drawNodeText(gui, sb.toString(), nx + 5, footY + 3, NODE_W - 10, 0xFF8CE09C, false);
+        } else if ((node.type == NodeType.NET_DEVICE_READ || node.type == NodeType.STOCK_READ || node.type == NodeType.TRAIN_STATUS)
+                && (node.textParam == null || node.textParam.isBlank())) {
+            drawNodeText(gui, "未填名称", nx + 5, footY + 3, NODE_W - 10, 0xFFF2C14E, false);
+        } else if ((node.type == NodeType.STOCK_ITEM_COUNT || node.type == NodeType.ITEM_PARAM)
+                && (node.itemParamA == null || node.itemParamA.isBlank())) {
+            drawNodeText(gui, "未设物品", nx + 5, footY + 3, NODE_W - 10, 0xFFF2C14E, false);
         } else {
             double displayVal = (node.type == NodeType.CONSTANT && Math.abs(liveValue) < 1e-6) ? node.paramA : liveValue;
             if (node.type == NodeType.NET_DEVICE_READ && Math.abs(displayVal) < 1e-6) {
@@ -3552,6 +3730,23 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
                     }
                     gui.renderComponentTooltip(this.font, tip, mouseX, mouseY);
                     break;
+                }
+                int slotIdx = findInlineItemSlotAt(hn, wx, wy);
+                if (slotIdx >= 0) {
+                    java.util.List<String> items = com.minecart.create_electronic_revolution.computer.graph.CreateFilterHelper.splitMulti(hn.itemParamA);
+                    if (slotIdx < items.size()) {
+                        String raw = items.get(slotIdx);
+                        ItemStack stack = com.minecart.create_electronic_revolution.computer.graph.CreateFilterHelper.decodeDisplayStack(raw);
+                        String label = !stack.isEmpty() ? stack.getHoverName().getString() : shortItemLabel(raw);
+                        if (com.minecart.create_electronic_revolution.computer.graph.CreateFilterHelper.isFilterParam(raw)) {
+                            label = "[过滤器] " + label;
+                        }
+                        List<Component> tip = new ArrayList<>();
+                        tip.add(Component.literal(label).withStyle(net.minecraft.ChatFormatting.GOLD));
+                        tip.add(Component.literal("右键移除").withStyle(net.minecraft.ChatFormatting.GRAY));
+                        gui.renderComponentTooltip(this.font, tip, mouseX, mouseY);
+                        break;
+                    }
                 }
             }
         }
