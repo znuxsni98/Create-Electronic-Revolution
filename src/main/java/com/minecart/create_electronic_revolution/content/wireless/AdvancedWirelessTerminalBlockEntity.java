@@ -211,7 +211,7 @@ public class AdvancedWirelessTerminalBlockEntity extends BlockEntity
         if (boundTerminal != null) {
             WirelessNetworkManager.registerDevice(level, boundTerminal,
                     new WirelessNetworkManager.NetworkDeviceInfo(
-                            pos, "advanced", "高级无线终端", frequency, mode != MODE_TRANSMIT_REDSTONE, online, status.hops(), nextLive));
+                            worldPosition, "advanced", "高级无线终端", frequency, mode != MODE_TRANSMIT_REDSTONE, online, status.hops(), nextLive));
         }
 
         if (changed) {

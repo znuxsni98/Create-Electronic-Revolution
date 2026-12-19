@@ -28,6 +28,14 @@ public class GraphWire {
         this.toPin = toPin;
     }
 
+    public GraphWire copy() {
+        GraphWire clone = new GraphWire(fromNodeId, fromPin, toNodeId, toPin);
+        for (int[] pt : waypoints) {
+            clone.waypoints.add(new int[]{pt[0], pt[1]});
+        }
+        return clone;
+    }
+
     public CompoundTag toNbt() {
         CompoundTag tag = new CompoundTag();
         tag.putInt("FromNode", fromNodeId);

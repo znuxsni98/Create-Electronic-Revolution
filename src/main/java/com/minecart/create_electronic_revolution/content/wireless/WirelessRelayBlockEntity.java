@@ -77,7 +77,7 @@ public class WirelessRelayBlockEntity extends BlockEntity implements NetworkConn
         if (boundTerminal != null) {
             WirelessNetworkManager.registerDevice(level, boundTerminal,
                     new WirelessNetworkManager.NetworkDeviceInfo(
-                            pos, "relay", "中继站", "", false, online, status.hops(), online ? 1.0 : 0.0));
+                            worldPosition, "relay", "中继站", "", false, nextOnline, status.hops(), nextOnline ? 1.0 : 0.0));
         }
 
         if (changed) {

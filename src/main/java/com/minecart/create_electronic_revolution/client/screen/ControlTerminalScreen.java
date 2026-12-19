@@ -20,7 +20,7 @@ import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.components.events.GuiEventListener;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
-import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraftforge.registries.ForgeRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.player.Inventory;
@@ -1097,12 +1097,7 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
                 }));
             }
             contextMenuItems.add(new ContextMenuItem("添加常数", () -> addNodeAtWorld(NodeType.CONSTANT, spawnX, spawnY)));
-            contextMenuItems.add(new ContextMenuItem("变量管理面板", () -> {
-                varManagerOpen = true;
-                varNameBox.setFocused(true);
-                varValueBox.setFocused(false);
-                refreshSettingsWidgets();
-            }));
+            contextMenuItems.add(new ContextMenuItem("变量管理面板", () -> openGroupManager(0)));
             contextMenuItems.add(new ContextMenuItem("添加读取变量", () -> addNodeAtWorld(NodeType.VAR_GET, spawnX, spawnY)));
             contextMenuItems.add(new ContextMenuItem("添加写入变量", () -> addNodeAtWorld(NodeType.VAR_SET, spawnX, spawnY)));
             if (editingModule != null) {
@@ -2773,9 +2768,9 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
             return "(空)";
         }
         ResourceLocation rl = ResourceLocation.tryParse(itemId.trim());
-        if (rl != null && BuiltInRegistries.ITEM.containsKey(rl)) {
-            Item item = BuiltInRegistries.ITEM.get(rl);
-            if (item != Items.AIR) {
+        if (rl != null && ForgeRegistries.ITEMS.containsKey(rl)) {
+            Item item = ForgeRegistries.ITEMS.getValue(rl);
+            if (item != null && item != Items.AIR) {
                 String n = new ItemStack(item).getHoverName().getString();
                 return n.length() > 4 ? n.substring(0, 4) + ".." : n;
             }
@@ -3225,11 +3220,13 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
             if (mouseX >= sx && mouseX <= sx + 18 && mouseY >= sy && mouseY <= sy + 18) {
                 ItemStack stack = inv.getItem(slot);
                 if (!stack.isEmpty()) {
-                    ResourceLocation key = BuiltInRegistries.ITEM.getKey(stack.getItem());
-                    if (pickingItemSlotB) {
-                        pickingItemNode.itemParamB = key.toString();
-                    } else {
-                        pickingItemNode.itemParamA = key.toString();
+                    ResourceLocation key = ForgeRegistries.ITEMS.getKey(stack.getItem());
+                    if (key != null) {
+                        if (pickingItemSlotB) {
+                            pickingItemNode.itemParamB = key.toString();
+                        } else {
+                            pickingItemNode.itemParamA = key.toString();
+                        }
                     }
                     if (editingModule == null) syncGraphToServer();
                     pickingItemNode = null;

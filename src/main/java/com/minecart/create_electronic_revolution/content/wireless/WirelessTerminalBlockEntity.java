@@ -126,7 +126,7 @@ public class WirelessTerminalBlockEntity extends BlockEntity implements NetworkC
         if (boundTerminal != null) {
             WirelessNetworkManager.registerDevice(level, boundTerminal,
                     new WirelessNetworkManager.NetworkDeviceInfo(
-                            pos, "terminal", "无线终端", frequency, true, online, status.hops(), nextOut));
+                            worldPosition, "terminal", "无线终端", frequency, true, online, status.hops(), nextSignal));
         }
 
         if (changed) {
