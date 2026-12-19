@@ -81,18 +81,14 @@ public final class SimpleChannelBus {
             return 0.0;
         }
         String f = itemOrTagFilter.trim();
-        if (f.startsWith("#")) {
-            ResourceLocation tagId = ResourceLocation.tryParse(f.substring(1));
-            if (tagId == null) {
-                return 0.0;
-            }
-            TagKey<Item> tagKey = TagKey.create(Registries.ITEM, tagId);
+        if (CreateFilterHelper.isFilterParam(f) || CreateFilterHelper.isTagParam(f)) {
             double sum = 0.0;
             for (Map.Entry<String, Double> e : snap.entrySet()) {
                 ResourceLocation itemId = ResourceLocation.tryParse(e.getKey());
                 if (itemId == null) continue;
                 Item item = ForgeRegistries.ITEMS.getValue(itemId);
-                if (item != null && item.builtInRegistryHolder().is(tagKey)) {
+                if (item == null) continue;
+                if (CreateFilterHelper.matches(level, f, new net.minecraft.world.item.ItemStack(item))) {
                     sum += e.getValue();
                 }
             }

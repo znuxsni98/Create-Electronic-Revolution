@@ -3242,19 +3242,59 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
     }
 
     private String shortItemLabel(String itemId) {
-        if (itemId == null || itemId.isBlank()) {
-            return "(空)";
+        return com.minecart.create_electronic_revolution.computer.graph.CreateFilterHelper.shortLabel(itemId);
+    }
+
+    public record ItemDropTarget(net.minecraft.client.renderer.Rect2i area, java.util.function.Consumer<ItemStack> onDrop) {}
+
+    public List<ItemDropTarget> collectItemDropTargets() {
+        List<ItemDropTarget> out = new ArrayList<>();
+        if (itemPickerOverlay.isOpen()) {
+            out.add(new ItemDropTarget(itemPickerOverlay.getPanelArea(), stack -> itemPickerOverlay.applyDroppedStack(stack)));
+            return out;
         }
-        ResourceLocation rl = ResourceLocation.tryParse(itemId.trim());
-        if (rl != null && ForgeRegistries.ITEMS.containsKey(rl)) {
-            Item item = ForgeRegistries.ITEMS.getValue(rl);
-            if (item != null && item != Items.AIR) {
-                String n = new ItemStack(item).getHoverName().getString();
-                return n.length() > 4 ? n.substring(0, 4) + ".." : n;
+        if (isAnyModalOpen()) {
+            return out;
+        }
+        NodeGraph target = activeGraph();
+        int cl = canvasLeft();
+        int ct = canvasTop();
+        int cr = canvasRight();
+        int cb = canvasBottom();
+        for (GraphNode node : target.getNodes()) {
+            boolean acceptsItem = switch (node.type) {
+                case ITEM_PARAM, ITEM_TAG_PARAM, STOCK_READ, STOCK_REQUEST, STOCK_ITEM_COUNT, CREATE_LINK_IN, CREATE_LINK_OUT -> true;
+                default -> false;
+            };
+            if (!acceptsItem) continue;
+            int nh = getNodeHeight(node);
+            int sx = (int) Math.round(cl + panX + node.x * zoom);
+            int sy = (int) Math.round(ct + panY + node.y * zoom);
+            int sw = (int) Math.max(12, Math.round(NODE_W * zoom));
+            int sh = (int) Math.max(12, Math.round(nh * zoom));
+            if (sx + sw < cl || sx > cr || sy + sh < ct || sy > cb) continue;
+
+            if (node.type == NodeType.CREATE_LINK_IN || node.type == NodeType.CREATE_LINK_OUT) {
+                int halfW = Math.max(6, sw / 2);
+                out.add(new ItemDropTarget(new net.minecraft.client.renderer.Rect2i(sx, sy, halfW, sh), stack -> {
+                    node.itemParamA = com.minecart.create_electronic_revolution.computer.graph.CreateFilterHelper.encodeParam(stack);
+                    if (editingModule == null) syncGraphToServer();
+                    showToast("已拖入频率 #1: " + shortItemLabel(node.itemParamA));
+                }));
+                out.add(new ItemDropTarget(new net.minecraft.client.renderer.Rect2i(sx + halfW, sy, sw - halfW, sh), stack -> {
+                    node.itemParamB = com.minecart.create_electronic_revolution.computer.graph.CreateFilterHelper.encodeParam(stack);
+                    if (editingModule == null) syncGraphToServer();
+                    showToast("已拖入频率 #2: " + shortItemLabel(node.itemParamB));
+                }));
+            } else {
+                out.add(new ItemDropTarget(new net.minecraft.client.renderer.Rect2i(sx, sy, sw, sh), stack -> {
+                    node.itemParamA = com.minecart.create_electronic_revolution.computer.graph.CreateFilterHelper.encodeParam(stack);
+                    if (editingModule == null) syncGraphToServer();
+                    showToast("已拖入参数: " + shortItemLabel(node.itemParamA));
+                }));
             }
         }
-        String raw = itemId.contains(":") ? itemId.substring(itemId.indexOf(':') + 1) : itemId;
-        return raw.length() > 5 ? raw.substring(0, 5) + ".." : raw;
+        return out;
     }
 
     private void drawSteppedWire(GuiGraphics gui, int x1, int y1, int x2, int y2, int color) {

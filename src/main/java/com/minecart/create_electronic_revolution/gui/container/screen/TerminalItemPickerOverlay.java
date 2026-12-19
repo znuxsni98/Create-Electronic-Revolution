@@ -85,6 +85,26 @@ final class TerminalItemPickerOverlay {
         this.pickingNode = null;
     }
 
+    net.minecraft.client.renderer.Rect2i getPanelArea() {
+        int ix = leftPos + (imageWidth - PANEL_W) / 2;
+        int iy = topPos + (imageHeight - PANEL_H) / 2;
+        return new net.minecraft.client.renderer.Rect2i(ix, iy, PANEL_W, PANEL_H);
+    }
+
+    void applyDroppedStack(ItemStack stack) {
+        if (pickingNode == null || stack == null || stack.isEmpty()) return;
+        String encoded = com.minecart.create_electronic_revolution.computer.graph.CreateFilterHelper.encodeParam(stack);
+        if (!encoded.isEmpty()) {
+            if (slotB) {
+                pickingNode.itemParamB = encoded;
+            } else {
+                pickingNode.itemParamA = encoded;
+            }
+            onGraphChanged.run();
+        }
+        pickingNode = null;
+    }
+
     boolean mouseClicked(Minecraft mc, double mouseX, double mouseY, int button) {
         if (!isOpen()) return false;
         if (clearBtn.mouseClicked(mouseX, mouseY, button)
@@ -128,12 +148,12 @@ final class TerminalItemPickerOverlay {
             if (mouseX >= sx && mouseX <= sx + 18 && mouseY >= sy && mouseY <= sy + 18) {
                 ItemStack stack = inv.getItem(slot);
                 if (!stack.isEmpty()) {
-                    ResourceLocation key = ForgeRegistries.ITEMS.getKey(stack.getItem());
-                    if (key != null) {
+                    String encoded = com.minecart.create_electronic_revolution.computer.graph.CreateFilterHelper.encodeParam(stack);
+                    if (!encoded.isEmpty()) {
                         if (slotB) {
-                            pickingNode.itemParamB = key.toString();
+                            pickingNode.itemParamB = encoded;
                         } else {
-                            pickingNode.itemParamA = key.toString();
+                            pickingNode.itemParamA = encoded;
                         }
                     }
                     onGraphChanged.run();
