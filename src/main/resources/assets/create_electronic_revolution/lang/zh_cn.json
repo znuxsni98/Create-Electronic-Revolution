@@ -148,5 +148,9 @@
   "gui.create_electronic_revolution.node_cat.network": "网络",
   "gui.create_electronic_revolution.node.net_device_read": "设备信息读取",
   "gui.create_electronic_revolution.node.net_device_actuate": "设备远程操作",
-  "item.create_electronic_revolution.old_hard_drive": "老旧硬盘"
+  "item.create_electronic_revolution.old_hard_drive": "老旧硬盘",
+  "gui.create_electronic_revolution.connector.mode_stress_pct": "模式: 采集机械动力应力占用率 (%)",
+  "gui.create_electronic_revolution.connector.mode_overstressed": "模式: 采集机械动力应力过载 (0/1)",
+  "gui.create_electronic_revolution.connector.mode_speed_rpm": "模式: 采集机械动力当前转速 (RPM)",
+  "gui.create_electronic_revolution.connector.mode_actuate_speed_rpm": "模式: 远程调控转速控制器 (RPM)"
 }

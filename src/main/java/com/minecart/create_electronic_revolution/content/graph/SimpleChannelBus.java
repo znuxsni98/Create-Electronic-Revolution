@@ -16,6 +16,14 @@ public final class SimpleChannelBus {
     private SimpleChannelBus() {
     }
 
+    public static boolean hasValue(Level level, String channelName) {
+        if (level == null || channelName == null || channelName.isBlank()) {
+            return false;
+        }
+        Map<String, Double> dimMap = BUS.get(level.dimension());
+        return dimMap != null && dimMap.containsKey(channelName.trim());
+    }
+
     public static double read(Level level, String channelName) {
         if (level == null || channelName == null || channelName.isBlank()) {
             return 0.0;

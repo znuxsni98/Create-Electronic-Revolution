@@ -133,5 +133,9 @@
   "gui.create_electronic_revolution.node_cat.network": "Network",
   "gui.create_electronic_revolution.node.net_device_read": "Read Device Info",
   "gui.create_electronic_revolution.node.net_device_actuate": "Actuate Device",
-  "item.create_electronic_revolution.old_hard_drive": "Old Hard Drive"
+  "item.create_electronic_revolution.old_hard_drive": "Old Hard Drive",
+  "gui.create_electronic_revolution.connector.mode_stress_pct": "Mode: Read Create Stress Usage (%)",
+  "gui.create_electronic_revolution.connector.mode_overstressed": "Mode: Read Create Overstressed (0/1)",
+  "gui.create_electronic_revolution.connector.mode_speed_rpm": "Mode: Read Create Speed (RPM)",
+  "gui.create_electronic_revolution.connector.mode_actuate_speed_rpm": "Mode: Control Speed Controller (RPM)"
 }

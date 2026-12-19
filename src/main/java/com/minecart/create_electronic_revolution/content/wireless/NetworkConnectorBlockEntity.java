@@ -4,6 +4,10 @@ import com.minecart.create_electronic_revolution.Config;
 import com.minecart.create_electronic_revolution.content.graph.SimpleChannelBus;
 import com.minecart.create_electronic_revolution.init.ModBlockEntities;
 import com.simibubi.create.api.equipment.goggles.IHaveGoggleInformation;
+import com.simibubi.create.content.kinetics.KineticNetwork;
+import com.simibubi.create.content.kinetics.base.KineticBlockEntity;
+import com.simibubi.create.content.kinetics.gauge.StressGaugeBlockEntity;
+import com.simibubi.create.content.kinetics.speedController.SpeedControllerBlockEntity;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -56,7 +60,11 @@ public class NetworkConnectorBlockEntity extends BlockEntity
     public static final int MODE_READ_HOSTILES = 6;
     public static final int MODE_ACTUATE_REDSTONE = 7;
     public static final int MODE_ACTUATE_TOGGLE = 8;
-    private static final int MODE_COUNT = 9;
+    public static final int MODE_READ_STRESS_PCT = 9;
+    public static final int MODE_READ_OVERSTRESSED = 10;
+    public static final int MODE_READ_SPEED_RPM = 11;
+    public static final int MODE_ACTUATE_SPEED_RPM = 12;
+    private static final int MODE_COUNT = 13;
 
     private static final String[] PRESET_FREQS = {
             "link_1", "link_2", "link_3", "link_4",
@@ -162,7 +170,7 @@ public class NetworkConnectorBlockEntity extends BlockEntity
     }
 
     public boolean isActuatorMode() {
-        return mode == MODE_ACTUATE_REDSTONE || mode == MODE_ACTUATE_TOGGLE;
+        return mode == MODE_ACTUATE_REDSTONE || mode == MODE_ACTUATE_TOGGLE || mode == MODE_ACTUATE_SPEED_RPM;
     }
 
     public void setFrequency(String freq, @Nullable Player player) {
@@ -235,6 +243,11 @@ public class NetworkConnectorBlockEntity extends BlockEntity
                         applyDeviceActuation(level, targetPos, active);
                         lastActuateBool = active;
                     }
+                } else if (mode == MODE_ACTUATE_SPEED_RPM) {
+                    if (SimpleChannelBus.hasValue(level, frequency)) {
+                        int targetRpm = Math.max(-256, Math.min(256, (int) Math.round(nextVal)));
+                        applySpeedControllerRpm(level, targetPos, targetRpm);
+                    }
                 }
             } else {
                 nextVal = readAttachedDeviceInfo(level, pos, targetPos, facing);
@@ -290,14 +303,19 @@ public class NetworkConnectorBlockEntity extends BlockEntity
             case MODE_READ_ENERGY_PCT -> readEnergyFillPercent(targetBe, querySide).orElse(0.0);
             case MODE_READ_REDSTONE -> readRedstoneOrComparator(level, targetPos, targetState, querySide);
             case MODE_READ_HOSTILES -> countNearbyHostiles(level, selfPos, facing);
+            case MODE_READ_STRESS_PCT -> readKineticStressPercent(targetBe).orElse(0.0);
+            case MODE_READ_OVERSTRESSED -> readKineticOverStressed(targetBe).orElse(0.0);
+            case MODE_READ_SPEED_RPM -> readKineticSpeedRpm(targetBe).orElse(0.0);
             default -> {
-                // MODE_AUTO_READ：按 物品 -> 流体 -> 能量 -> 比较器/红石 顺序自动识别
+                // MODE_AUTO_READ：按 物品 -> 流体 -> 能量 -> 机械动力应力占比 -> 比较器/红石 顺序自动识别
                 Optional<Double> items = readItemsFillPercent(targetBe, querySide);
                 if (items.isPresent()) yield items.get();
                 Optional<Double> fluid = readFluidFillPercent(targetBe, querySide);
                 if (fluid.isPresent()) yield fluid.get();
                 Optional<Double> energy = readEnergyFillPercent(targetBe, querySide);
                 if (energy.isPresent()) yield energy.get();
+                Optional<Double> stress = readKineticStressPercent(targetBe);
+                if (stress.isPresent()) yield stress.get();
                 yield readRedstoneOrComparator(level, targetPos, targetState, querySide);
             }
         };
@@ -355,6 +373,56 @@ public class NetworkConnectorBlockEntity extends BlockEntity
         if (storage == null || storage.getMaxEnergyStored() <= 0) return Optional.empty();
         double pct = (storage.getEnergyStored() * 100.0) / storage.getMaxEnergyStored();
         return Optional.of(Math.round(pct * 10.0) / 10.0);
+    }
+
+    private Optional<Double> readKineticStressPercent(@Nullable BlockEntity be) {
+        if (be instanceof StressGaugeBlockEntity gauge) {
+            float cap = gauge.getNetworkCapacity();
+            float stress = gauge.getNetworkStress();
+            if (cap <= 1e-4F) {
+                return Optional.of(stress > 1e-4F || gauge.isOverStressed() ? 100.0 : 0.0);
+            }
+            return Optional.of(Math.round((stress * 1000.0) / cap) / 10.0);
+        }
+        if (be instanceof KineticBlockEntity kbe) {
+            if (kbe.hasNetwork()) {
+                KineticNetwork net = kbe.getOrCreateNetwork();
+                if (net != null) {
+                    float cap = net.calculateCapacity();
+                    float stress = net.calculateStress();
+                    if (cap <= 1e-4F) {
+                        return Optional.of(stress > 1e-4F || kbe.isOverStressed() ? 100.0 : 0.0);
+                    }
+                    return Optional.of(Math.round((stress * 1000.0) / cap) / 10.0);
+                }
+            }
+            return Optional.of(kbe.isOverStressed() ? 100.0 : 0.0);
+        }
+        return Optional.empty();
+    }
+
+    private Optional<Double> readKineticOverStressed(@Nullable BlockEntity be) {
+        if (be instanceof KineticBlockEntity kbe) {
+            return Optional.of(kbe.isOverStressed() ? 1.0 : 0.0);
+        }
+        return Optional.empty();
+    }
+
+    private Optional<Double> readKineticSpeedRpm(@Nullable BlockEntity be) {
+        if (be instanceof KineticBlockEntity kbe) {
+            return Optional.of(Math.round(Math.abs(kbe.getSpeed()) * 10.0) / 10.0);
+        }
+        return Optional.empty();
+    }
+
+    private void applySpeedControllerRpm(Level level, BlockPos targetPos, int targetRpm) {
+        BlockEntity targetBe = level.getBlockEntity(targetPos);
+        if (targetBe instanceof SpeedControllerBlockEntity controller && controller.targetSpeed != null) {
+            if (controller.targetSpeed.getValue() != targetRpm) {
+                controller.targetSpeed.setValue(targetRpm);
+                controller.setChanged();
+            }
+        }
     }
 
     private double readRedstoneOrComparator(Level level, BlockPos targetPos, BlockState targetState, Direction side) {
@@ -426,6 +494,10 @@ public class NetworkConnectorBlockEntity extends BlockEntity
             case MODE_READ_HOSTILES -> "gui.create_electronic_revolution.connector.mode_hostiles";
             case MODE_ACTUATE_REDSTONE -> "gui.create_electronic_revolution.connector.mode_actuate_redstone";
             case MODE_ACTUATE_TOGGLE -> "gui.create_electronic_revolution.connector.mode_actuate_toggle";
+            case MODE_READ_STRESS_PCT -> "gui.create_electronic_revolution.connector.mode_stress_pct";
+            case MODE_READ_OVERSTRESSED -> "gui.create_electronic_revolution.connector.mode_overstressed";
+            case MODE_READ_SPEED_RPM -> "gui.create_electronic_revolution.connector.mode_speed_rpm";
+            case MODE_ACTUATE_SPEED_RPM -> "gui.create_electronic_revolution.connector.mode_actuate_speed_rpm";
             default -> "gui.create_electronic_revolution.connector.mode_auto_read";
         };
     }

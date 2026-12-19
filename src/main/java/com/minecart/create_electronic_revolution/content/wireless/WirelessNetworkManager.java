@@ -83,13 +83,24 @@ public final class WirelessNetworkManager {
     private WirelessNetworkManager() {
     }
 
+    private static BlockPos resolveAnchor(Level level, BlockPos terminalPos) {
+        if (level != null && terminalPos != null && level.isLoaded(terminalPos)) {
+            BlockEntity be = level.getBlockEntity(terminalPos);
+            if (be instanceof ControlTerminalBlockEntity terminal) {
+                return terminal.resolvePrimaryTerminal().getBlockPos().immutable();
+            }
+        }
+        return terminalPos.immutable();
+    }
+
     public static void registerRelay(Level level, BlockPos terminalPos, BlockPos relayPos) {
         if (level == null || level.isClientSide || terminalPos == null || relayPos == null) {
             return;
         }
+        BlockPos anchor = resolveAnchor(level, terminalPos);
         RELAYS_BY_TERMINAL
                 .computeIfAbsent(level.dimension(), k -> new ConcurrentHashMap<>())
-                .computeIfAbsent(terminalPos.immutable(), k -> ConcurrentHashMap.newKeySet())
+                .computeIfAbsent(anchor, k -> ConcurrentHashMap.newKeySet())
                 .add(relayPos.immutable());
     }
 
@@ -101,11 +112,14 @@ public final class WirelessNetworkManager {
         if (dimMap == null) {
             return;
         }
-        Set<BlockPos> relays = dimMap.get(terminalPos);
-        if (relays != null) {
-            relays.remove(relayPos);
-            if (relays.isEmpty()) {
-                dimMap.remove(terminalPos);
+        BlockPos anchor = resolveAnchor(level, terminalPos);
+        for (BlockPos key : List.of(anchor, terminalPos)) {
+            Set<BlockPos> relays = dimMap.get(key);
+            if (relays != null) {
+                relays.remove(relayPos);
+                if (relays.isEmpty()) {
+                    dimMap.remove(key);
+                }
             }
         }
     }
@@ -114,9 +128,10 @@ public final class WirelessNetworkManager {
         if (level == null || level.isClientSide || terminalPos == null || info == null) {
             return;
         }
+        BlockPos anchor = resolveAnchor(level, terminalPos);
         DEVICES_BY_TERMINAL
                 .computeIfAbsent(level.dimension(), k -> new ConcurrentHashMap<>())
-                .computeIfAbsent(terminalPos.immutable(), k -> new ConcurrentHashMap<>())
+                .computeIfAbsent(anchor, k -> new ConcurrentHashMap<>())
                 .put(info.pos().immutable(), info);
     }
 
@@ -128,11 +143,14 @@ public final class WirelessNetworkManager {
         if (dimMap == null) {
             return;
         }
-        Map<BlockPos, NetworkDeviceInfo> devMap = dimMap.get(terminalPos);
-        if (devMap != null) {
-            devMap.remove(devicePos);
-            if (devMap.isEmpty()) {
-                dimMap.remove(terminalPos);
+        BlockPos anchor = resolveAnchor(level, terminalPos);
+        for (BlockPos key : List.of(anchor, terminalPos)) {
+            Map<BlockPos, NetworkDeviceInfo> devMap = dimMap.get(key);
+            if (devMap != null) {
+                devMap.remove(devicePos);
+                if (devMap.isEmpty()) {
+                    dimMap.remove(key);
+                }
             }
         }
     }
@@ -145,7 +163,8 @@ public final class WirelessNetworkManager {
         if (dimMap == null) {
             return List.of();
         }
-        Map<BlockPos, NetworkDeviceInfo> devMap = dimMap.get(terminalPos);
+        BlockPos anchor = resolveAnchor(level, terminalPos);
+        Map<BlockPos, NetworkDeviceInfo> devMap = dimMap.get(anchor);
         if (devMap == null || devMap.isEmpty()) {
             return List.of();
         }
@@ -205,8 +224,9 @@ public final class WirelessNetworkManager {
         double finalHopRange = Math.max(deviceRange, relayRange);
         double finalHopSq = finalHopRange * finalHopRange;
 
+        BlockPos anchor = primary.getBlockPos().immutable();
         Map<BlockPos, Set<BlockPos>> dimMap = RELAYS_BY_TERMINAL.get(level.dimension());
-        Set<BlockPos> relays = dimMap != null ? dimMap.getOrDefault(terminalPos, Collections.emptySet()) : Collections.emptySet();
+        Set<BlockPos> relays = dimMap != null ? dimMap.getOrDefault(anchor, Collections.emptySet()) : Collections.emptySet();
         if (relays.isEmpty()) {
             return new LinkStatus(true, false, -1, directDist);
         }

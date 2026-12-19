@@ -33,7 +33,8 @@ public final class PresetProgramManager {
     public static final List<String> BUILTIN_IDS = List.of(
             "create_electronic_revolution:turret_ammo_guard",
             "create_electronic_revolution:base_lockdown",
-            "create_electronic_revolution:power_saver"
+            "create_electronic_revolution:power_saver",
+            "create_electronic_revolution:stress_auto_speed"
     );
 
     public record PresetDefinition(String id, String title, String description, NodeGraph templateGraph) {

@@ -18,17 +18,35 @@ import net.minecraft.world.item.ItemStack;
 public class NetworkConnectorScreen extends Screen {
 
     private static final int PANEL_W = 286;
-    private static final int PANEL_H = 216;
+    private static final int PANEL_H = 234;
 
     private static final String[] READ_MODES = {
             "自动识别", "物品填充率%", "物品总数", "流体填充率%",
-            "电量填充率%", "红石/比较器", "前方敌对数"
+            "电量填充率%", "红石/比较器", "前方敌对数",
+            "应力占用率%", "应力过载(0/1)", "当前转速RPM"
+    };
+    private static final int[] READ_MODE_IDS = {
+            NetworkConnectorBlockEntity.MODE_AUTO_READ,
+            NetworkConnectorBlockEntity.MODE_READ_ITEMS_PCT,
+            NetworkConnectorBlockEntity.MODE_READ_ITEMS_COUNT,
+            NetworkConnectorBlockEntity.MODE_READ_FLUID_PCT,
+            NetworkConnectorBlockEntity.MODE_READ_ENERGY_PCT,
+            NetworkConnectorBlockEntity.MODE_READ_REDSTONE,
+            NetworkConnectorBlockEntity.MODE_READ_HOSTILES,
+            NetworkConnectorBlockEntity.MODE_READ_STRESS_PCT,
+            NetworkConnectorBlockEntity.MODE_READ_OVERSTRESSED,
+            NetworkConnectorBlockEntity.MODE_READ_SPEED_RPM
     };
     private static final String[] ACTUATE_MODES = {
-            "红石输出(0~15)", "开关门/拉杆"
+            "红石输出(0~15)", "开关门/拉杆", "调控转速(RPM)"
+    };
+    private static final int[] ACTUATE_MODE_IDS = {
+            NetworkConnectorBlockEntity.MODE_ACTUATE_REDSTONE,
+            NetworkConnectorBlockEntity.MODE_ACTUATE_TOGGLE,
+            NetworkConnectorBlockEntity.MODE_ACTUATE_SPEED_RPM
     };
     private static final String[] PRESET_FREQS = {
-            "link_1", "link_2", "link_3", "link_4", "alpha", "beta", "alarm"
+            "link_1", "link_2", "stress_overload", "speed_ctrl", "alpha", "beta", "alarm"
     };
 
     private final NetworkConnectorBlockEntity connector;
@@ -58,12 +76,12 @@ public class NetworkConnectorScreen extends Screen {
         int x = leftPos;
         int y = topPos;
 
-        this.freqBox = new EditBox(this.font, x + 58, y + 148, 134, 16, Component.literal("无线频段"));
+        this.freqBox = new EditBox(this.font, x + 58, y + 166, 134, 16, Component.literal("无线频段"));
         this.freqBox.setMaxLength(32);
         this.freqBox.setValue(connector.getFrequency());
         this.addRenderableWidget(this.freqBox);
 
-        this.addRenderableWidget(new CreateStyleButton(x + 196, y + 147, 78, 18, Component.literal("切换预设频段"), b -> {
+        this.addRenderableWidget(new CreateStyleButton(x + 196, y + 165, 78, 18, Component.literal("切换预设频段"), b -> {
             String cur = freqBox.getValue().trim();
             int nextIdx = 0;
             for (int i = 0; i < PRESET_FREQS.length; i++) {
@@ -75,16 +93,16 @@ public class NetworkConnectorScreen extends Screen {
             freqBox.setValue(PRESET_FREQS[nextIdx]);
         }, CreateStyleButton.Style.WOOD));
 
-        this.labelBox = new EditBox(this.font, x + 58, y + 170, 216, 16, Component.literal("设备备注名"));
+        this.labelBox = new EditBox(this.font, x + 58, y + 188, 216, 16, Component.literal("设备备注名"));
         this.labelBox.setMaxLength(32);
         this.labelBox.setValue(connector.getCustomLabel());
         this.addRenderableWidget(this.labelBox);
 
-        this.addRenderableWidget(new CreateStyleButton(x + 68, y + 192, 72, 18, Component.literal("确认保存"), b -> {
+        this.addRenderableWidget(new CreateStyleButton(x + 68, y + 210, 72, 18, Component.literal("确认保存"), b -> {
             saveAndClose();
         }, CreateStyleButton.Style.BRASS));
 
-        this.addRenderableWidget(new CreateStyleButton(x + 148, y + 192, 72, 18, Component.literal("取消"), b -> {
+        this.addRenderableWidget(new CreateStyleButton(x + 148, y + 210, 72, 18, Component.literal("取消"), b -> {
             this.onClose();
         }, CreateStyleButton.Style.WOOD));
     }
@@ -124,17 +142,17 @@ public class NetworkConnectorScreen extends Screen {
                 int bx = rx + col * 86;
                 int by = ry + row * 17;
                 if (mouseX >= bx && mouseX <= bx + 82 && mouseY >= by && mouseY <= by + 15) {
-                    selectedMode = i;
+                    selectedMode = READ_MODE_IDS[i];
                     return true;
                 }
             }
-            // 右侧操作模式按钮（7..8）
+            // 右侧操作模式按钮
             int ax = leftPos + 188;
             int ay = topPos + 72;
             for (int i = 0; i < ACTUATE_MODES.length; i++) {
                 int by = ay + i * 20;
                 if (mouseX >= ax && mouseX <= ax + 88 && mouseY >= by && mouseY <= by + 17) {
-                    selectedMode = 7 + i;
+                    selectedMode = ACTUATE_MODE_IDS[i];
                     return true;
                 }
             }
@@ -214,19 +232,19 @@ public class NetworkConnectorScreen extends Screen {
             int row = i / 2;
             int bx = rx + col * 86;
             int by = ry + row * 17;
-            drawModeOption(gui, bx, by, 82, 15, READ_MODES[i], selectedMode == i, mouseX, mouseY, 0xFF2E4D46);
+            drawModeOption(gui, bx, by, 82, 15, READ_MODES[i], selectedMode == READ_MODE_IDS[i], mouseX, mouseY, 0xFF2E4D46);
         }
 
         int ax = x + 188;
         int ay = y + 72;
         for (int i = 0; i < ACTUATE_MODES.length; i++) {
             int by = ay + i * 20;
-            drawModeOption(gui, ax, by, 88, 17, ACTUATE_MODES[i], selectedMode == (7 + i), mouseX, mouseY, 0xFF5A452B);
+            drawModeOption(gui, ax, by, 88, 17, ACTUATE_MODES[i], selectedMode == ACTUATE_MODE_IDS[i], mouseX, mouseY, 0xFF5A452B);
         }
 
         // 输入框标签
-        gui.drawString(this.font, "无线频段:", x + 10, y + 152, 0xFFF2E6D0, false);
-        gui.drawString(this.font, "设备备注:", x + 10, y + 174, 0xFFF2E6D0, false);
+        gui.drawString(this.font, "无线频段:", x + 10, y + 170, 0xFFF2E6D0, false);
+        gui.drawString(this.font, "设备备注:", x + 10, y + 192, 0xFFF2E6D0, false);
 
         super.render(gui, mouseX, mouseY, partialTick);
     }

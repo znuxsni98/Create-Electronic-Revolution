@@ -1,0 +1,31 @@
+{
+  "title": "应力过载自动调速控制",
+  "description": "监测机械动力应力过载信号(stress_overload)，过载时每秒自动降速 16 RPM 并写入转速控制器(speed_ctrl)，直至稳定不过载",
+  "variables": {
+    "目标转速": 128.0
+  },
+  "nodes": [
+    { "id": 1, "type": "net_device_read", "x": 30, "y": 50, "textParam": "stress_overload" },
+    { "id": 2, "type": "clock", "x": 185, "y": 50, "paramA": 20.0 },
+    { "id": 3, "type": "var_get", "x": 30, "y": 160, "textParam": "目标转速" },
+    { "id": 4, "type": "constant", "x": 30, "y": 265, "paramA": 16.0 },
+    { "id": 5, "type": "sub", "x": 185, "y": 200 },
+    { "id": 6, "type": "switch", "x": 345, "y": 125 },
+    { "id": 7, "type": "clamp", "x": 495, "y": 125, "paramA": 16.0, "paramB": 256.0 },
+    { "id": 8, "type": "var_set", "x": 645, "y": 125, "textParam": "目标转速" },
+    { "id": 9, "type": "output_display", "x": 495, "y": 240, "paramA": 1.0 },
+    { "id": 10, "type": "net_device_actuate", "x": 645, "y": 240, "textParam": "speed_ctrl" }
+  ],
+  "wires": [
+    { "from": 1, "fromPin": 0, "to": 2, "toPin": 0 },
+    { "from": 3, "fromPin": 0, "to": 5, "toPin": 0 },
+    { "from": 4, "fromPin": 0, "to": 5, "toPin": 1 },
+    { "from": 2, "fromPin": 0, "to": 6, "toPin": 0 },
+    { "from": 5, "fromPin": 0, "to": 6, "toPin": 1 },
+    { "from": 3, "fromPin": 0, "to": 6, "toPin": 2 },
+    { "from": 6, "fromPin": 0, "to": 7, "toPin": 0 },
+    { "from": 7, "fromPin": 0, "to": 8, "toPin": 0 },
+    { "from": 8, "fromPin": 0, "to": 9, "toPin": 0 },
+    { "from": 9, "fromPin": 0, "to": 10, "toPin": 0 }
+  ]
+}
