@@ -66,6 +66,7 @@ public class GraphNode {
             case CLOCK -> paramA = 20.0;
             case SMOOTH -> paramA = 0.25;
             case CHANNEL_IN, CHANNEL_OUT -> textParam = "基地.警报";
+            case NET_DEVICE_READ, NET_DEVICE_ACTUATE -> textParam = "link_1";
             case CREATE_LINK_OUT -> {
                 itemParamA = "minecraft:redstone";
                 itemParamB = "";

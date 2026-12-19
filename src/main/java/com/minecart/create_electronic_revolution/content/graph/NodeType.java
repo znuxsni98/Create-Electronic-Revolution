@@ -11,9 +11,13 @@ public enum NodeType {
     VAR_SET("var_set", Category.IO, false, new String[]{"值"}, new String[]{"透传"}),
     REDSTONE_IN("redstone_in", Category.IO, false, new String[]{}, new String[]{"强度"}),
     REDSTONE_OUT("redstone_out", Category.IO, false, new String[]{"强度"}, new String[]{}),
-    CHANNEL_IN("channel_in", Category.IO, false, new String[]{}, new String[]{"信号"}),
-    CHANNEL_OUT("channel_out", Category.IO, false, new String[]{"信号"}, new String[]{}),
-    CREATE_LINK_OUT("create_link_out", Category.IO, false, new String[]{"触发"}, new String[]{}),
+
+    // ===== 1.5 网络与设备控制 (Network) =====
+    NET_DEVICE_READ("net_device_read", Category.NETWORK, false, new String[]{}, new String[]{"数据"}),
+    NET_DEVICE_ACTUATE("net_device_actuate", Category.NETWORK, false, new String[]{"控制"}, new String[]{}),
+    CHANNEL_IN("channel_in", Category.NETWORK, false, new String[]{}, new String[]{"信号"}),
+    CHANNEL_OUT("channel_out", Category.NETWORK, false, new String[]{"信号"}, new String[]{}),
+    CREATE_LINK_OUT("create_link_out", Category.NETWORK, false, new String[]{"触发"}, new String[]{}),
 
     // ===== 2. 数学运算 (Math) =====
     ADD("add", Category.MATH, false, new String[]{"A", "B"}, new String[]{"和"}),
@@ -56,6 +60,7 @@ public enum NodeType {
         MATH("math", 0xFF9E7B3B),
         LOGIC("logic", 0xFF517552),
         TIMING("timing", 0xFF795694),
+        NETWORK("network", 0xFF3E7A7C),
         DEBUG("debug", 0xFF6B5344),
         MODULE("module", 0xFF8C5B38);
 

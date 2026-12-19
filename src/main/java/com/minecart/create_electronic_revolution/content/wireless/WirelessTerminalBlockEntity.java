@@ -40,9 +40,20 @@ public class WirelessTerminalBlockEntity extends BlockEntity implements NetworkC
 
     @Override
     public void bindToTerminal(BlockPos terminalPos) {
+        if (level != null && !level.isClientSide && this.boundTerminal != null) {
+            WirelessNetworkManager.unregisterDevice(level, this.boundTerminal, worldPosition);
+        }
         this.boundTerminal = terminalPos.immutable();
         setChanged();
         syncToClients();
+    }
+
+    @Override
+    public void setRemoved() {
+        if (level != null && !level.isClientSide && boundTerminal != null) {
+            WirelessNetworkManager.unregisterDevice(level, boundTerminal, worldPosition);
+        }
+        super.setRemoved();
     }
 
     public void setFrequency(String freq, @Nullable Player player) {
@@ -112,6 +123,12 @@ public class WirelessTerminalBlockEntity extends BlockEntity implements NetworkC
         if (state.hasProperty(WirelessTerminalBlock.ACTIVE) && state.getValue(WirelessTerminalBlock.ACTIVE) != lit) {
             level.setBlock(worldPosition, state.setValue(WirelessTerminalBlock.ACTIVE, lit), Block.UPDATE_ALL);
         }
+        if (boundTerminal != null) {
+            WirelessNetworkManager.registerDevice(level, boundTerminal,
+                    new WirelessNetworkManager.NetworkDeviceInfo(
+                            pos, "terminal", "无线终端", frequency, true, online, status.hops(), nextOut));
+        }
+
         if (changed) {
             setChanged();
             syncToClients();

@@ -66,6 +66,9 @@ public class AdvancedWirelessTerminalBlockEntity extends BlockEntity
 
     @Override
     public void bindToTerminal(BlockPos terminalPos) {
+        if (level != null && !level.isClientSide && this.boundTerminal != null) {
+            WirelessNetworkManager.unregisterDevice(level, this.boundTerminal, worldPosition);
+        }
         this.boundTerminal = terminalPos.immutable();
         setChanged();
         syncToClients();
@@ -205,6 +208,12 @@ public class AdvancedWirelessTerminalBlockEntity extends BlockEntity
                 && state.getValue(AdvancedWirelessTerminalBlock.ACTIVE) != lit) {
             level.setBlock(worldPosition, state.setValue(AdvancedWirelessTerminalBlock.ACTIVE, lit), Block.UPDATE_ALL);
         }
+        if (boundTerminal != null) {
+            WirelessNetworkManager.registerDevice(level, boundTerminal,
+                    new WirelessNetworkManager.NetworkDeviceInfo(
+                            pos, "advanced", "高级无线终端", frequency, mode != MODE_TRANSMIT_REDSTONE, online, status.hops(), nextLive));
+        }
+
         if (changed) {
             setChanged();
             syncToClients();
@@ -246,6 +255,9 @@ public class AdvancedWirelessTerminalBlockEntity extends BlockEntity
 
     @Override
     public void setRemoved() {
+        if (level != null && !level.isClientSide && boundTerminal != null) {
+            WirelessNetworkManager.unregisterDevice(level, boundTerminal, worldPosition);
+        }
         unregisterCreateLink();
         super.setRemoved();
     }

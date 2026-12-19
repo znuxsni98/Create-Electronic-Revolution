@@ -25,6 +25,9 @@ public class NodeGraph {
     private final List<GraphNode> moduleLibrary = new ArrayList<>();
     /** 在独立变量管理界面中创建/赋值的持久化变量表（名称 -> 初始/设定值）。 */
     private final Map<String, Double> declaredVariables = new LinkedHashMap<>();
+    private GroupTreeData variableGroups = new GroupTreeData();
+    private GroupTreeData moduleGroups = new GroupTreeData();
+    private GroupTreeData networkGroups = new GroupTreeData();
     private int nextNodeId = 1;
     private int nextModuleId = 1;
 
@@ -53,8 +56,28 @@ public class NodeGraph {
 
     public void removeVariable(String name) {
         if (name != null) {
-            declaredVariables.remove(name.trim());
+            String clean = name.trim();
+            declaredVariables.remove(clean);
+            variableGroups.removeItemEverywhere(clean);
         }
+    }
+
+    public GroupTreeData getVariableGroups() {
+        return variableGroups;
+    }
+
+    public GroupTreeData getModuleGroups() {
+        return moduleGroups;
+    }
+
+    public GroupTreeData getNetworkGroups() {
+        return networkGroups;
+    }
+
+    public void removeModuleFromLibrary(String moduleId) {
+        if (moduleId == null || moduleId.isEmpty()) return;
+        moduleLibrary.removeIf(m -> moduleId.equals(m.moduleId));
+        moduleGroups.removeItemEverywhere(moduleId);
     }
 
     public int getNodeCount() {
@@ -390,6 +413,15 @@ public class NodeGraph {
             }
             tag.put("Variables", varTag);
         }
+        if (!variableGroups.isEmpty()) {
+            tag.put("VarGroups", variableGroups.toNbt());
+        }
+        if (!moduleGroups.isEmpty()) {
+            tag.put("ModGroups", moduleGroups.toNbt());
+        }
+        if (!networkGroups.isEmpty()) {
+            tag.put("NetGroups", networkGroups.toNbt());
+        }
         return tag;
     }
 
@@ -430,6 +462,15 @@ public class NodeGraph {
             for (String key : varTag.getAllKeys()) {
                 graph.declaredVariables.put(key, varTag.getDouble(key));
             }
+        }
+        if (tag.contains("VarGroups", Tag.TAG_COMPOUND)) {
+            graph.variableGroups = GroupTreeData.fromNbt(tag.getCompound("VarGroups"));
+        }
+        if (tag.contains("ModGroups", Tag.TAG_COMPOUND)) {
+            graph.moduleGroups = GroupTreeData.fromNbt(tag.getCompound("ModGroups"));
+        }
+        if (tag.contains("NetGroups", Tag.TAG_COMPOUND)) {
+            graph.networkGroups = GroupTreeData.fromNbt(tag.getCompound("NetGroups"));
         }
         return graph;
     }

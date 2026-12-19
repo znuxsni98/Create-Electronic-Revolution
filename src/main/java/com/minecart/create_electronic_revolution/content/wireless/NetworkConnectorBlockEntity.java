@@ -81,9 +81,20 @@ public class NetworkConnectorBlockEntity extends BlockEntity
 
     @Override
     public void bindToTerminal(BlockPos terminalPos) {
+        if (level != null && !level.isClientSide && this.boundTerminal != null) {
+            WirelessNetworkManager.unregisterDevice(level, this.boundTerminal, worldPosition);
+        }
         this.boundTerminal = terminalPos.immutable();
         setChanged();
         syncToClient();
+    }
+
+    @Override
+    public void setRemoved() {
+        if (level != null && !level.isClientSide && boundTerminal != null) {
+            WirelessNetworkManager.unregisterDevice(level, boundTerminal, worldPosition);
+        }
+        super.setRemoved();
     }
 
     public int getRedstoneOutput() {
@@ -158,7 +169,7 @@ public class NetworkConnectorBlockEntity extends BlockEntity
 
         if (online) {
             if (isActuatorMode()) {
-                nextVal = SimpleChannelBus.get(level, frequency);
+                nextVal = SimpleChannelBus.read(level, frequency);
                 boolean active = Math.abs(nextVal) > 1e-4;
                 if (mode == MODE_ACTUATE_REDSTONE) {
                     nextRedstone = active ? (nextVal < 1.0 && nextVal > 0.0 ? 1 : Math.max(1, Math.min(15, (int) Math.round(nextVal)))) : 0;
@@ -171,7 +182,7 @@ public class NetworkConnectorBlockEntity extends BlockEntity
                 }
             } else {
                 nextVal = readAttachedDeviceInfo(level, pos, targetPos, facing);
-                SimpleChannelBus.set(level, frequency, nextVal);
+                SimpleChannelBus.write(level, frequency, nextVal);
             }
         } else {
             lastActuateBool = false;
@@ -194,6 +205,13 @@ public class NetworkConnectorBlockEntity extends BlockEntity
         boolean visualActive = online && (isActuatorMode() ? Math.abs(nextVal) > 1e-4 : true);
         if (state.getValue(NetworkConnectorBlock.ACTIVE) != visualActive) {
             level.setBlock(pos, state.setValue(NetworkConnectorBlock.ACTIVE, visualActive), Block.UPDATE_ALL);
+        }
+
+        if (boundTerminal != null) {
+            String targetName = level.getBlockState(targetPos).getBlock().getName().getString();
+            WirelessNetworkManager.registerDevice(level, boundTerminal,
+                    new WirelessNetworkManager.NetworkDeviceInfo(
+                            pos, "connector", targetName, frequency, isActuatorMode(), online, status.hops(), nextVal));
         }
 
         if (changed) {

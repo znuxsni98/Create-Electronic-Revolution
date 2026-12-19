@@ -36,6 +36,7 @@ public class WirelessRelayBlockEntity extends BlockEntity implements NetworkConn
     public void bindToTerminal(BlockPos terminalPos) {
         if (level != null && !level.isClientSide && this.boundTerminal != null) {
             WirelessNetworkManager.unregisterRelay(level, this.boundTerminal, worldPosition);
+            WirelessNetworkManager.unregisterDevice(level, this.boundTerminal, worldPosition);
         }
         this.boundTerminal = terminalPos.immutable();
         if (level != null && !level.isClientSide) {
@@ -73,6 +74,12 @@ public class WirelessRelayBlockEntity extends BlockEntity implements NetworkConn
         if (state.hasProperty(WirelessRelayBlock.ACTIVE) && state.getValue(WirelessRelayBlock.ACTIVE) != nextOnline) {
             level.setBlock(worldPosition, state.setValue(WirelessRelayBlock.ACTIVE, nextOnline), Block.UPDATE_ALL);
         }
+        if (boundTerminal != null) {
+            WirelessNetworkManager.registerDevice(level, boundTerminal,
+                    new WirelessNetworkManager.NetworkDeviceInfo(
+                            pos, "relay", "中继站", "", false, online, status.hops(), online ? 1.0 : 0.0));
+        }
+
         if (changed) {
             setChanged();
             syncToClients();
@@ -83,6 +90,7 @@ public class WirelessRelayBlockEntity extends BlockEntity implements NetworkConn
     public void setRemoved() {
         if (level != null && !level.isClientSide && boundTerminal != null) {
             WirelessNetworkManager.unregisterRelay(level, boundTerminal, worldPosition);
+            WirelessNetworkManager.unregisterDevice(level, boundTerminal, worldPosition);
         }
         super.setRemoved();
     }

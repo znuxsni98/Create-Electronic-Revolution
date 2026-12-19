@@ -347,7 +347,7 @@ public class GraphEvaluator {
                         dirty.add(node.id);
                     }
                 }
-                case CHANNEL_IN -> {
+                case CHANNEL_IN, NET_DEVICE_READ -> {
                     double cur = SimpleChannelBus.read(level, node.textParam);
                     Double prev = lastChannelReads.get(node.id);
                     if (prev == null || Math.abs(cur - prev) > EPS) {
@@ -457,7 +457,7 @@ public class GraphEvaluator {
             if (node.type == NodeType.REDSTONE_OUT) {
                 int clamped = (int) Math.round(Math.max(0.0, Math.min(15.0, in[0])));
                 lastRedstoneByNode.put(node.id, clamped);
-            } else if (node.type == NodeType.CHANNEL_OUT) {
+            } else if (node.type == NodeType.CHANNEL_OUT || node.type == NodeType.NET_DEVICE_ACTUATE) {
                 SimpleChannelBus.write(level, node.textParam, in[0]);
             } else if (node.type == NodeType.CREATE_LINK_OUT) {
                 int strength = 0;
@@ -511,8 +511,8 @@ public class GraphEvaluator {
             }
             case REDSTONE_IN -> incomingRedstone;
             case REDSTONE_OUT -> in[0];
-            case CHANNEL_IN -> lastChannelReads.getOrDefault(node.id, SimpleChannelBus.read(level, node.textParam));
-            case CHANNEL_OUT -> in[0];
+            case CHANNEL_IN, NET_DEVICE_READ -> lastChannelReads.getOrDefault(node.id, SimpleChannelBus.read(level, node.textParam));
+            case CHANNEL_OUT, NET_DEVICE_ACTUATE -> in[0];
             case CREATE_LINK_OUT -> isTruthy(in[0]) ? (in[0] > 1.0 ? Math.min(15.0, Math.round(in[0])) : 15.0) : 0.0;
             case ADD -> in[0] + in[1];
             case SUB -> in[0] - in[1];

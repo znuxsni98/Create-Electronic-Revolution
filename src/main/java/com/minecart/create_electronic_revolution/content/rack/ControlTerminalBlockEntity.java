@@ -4,6 +4,7 @@ import com.minecart.create_electronic_revolution.Config;
 import com.minecart.create_electronic_revolution.content.graph.GraphEvaluator;
 import com.minecart.create_electronic_revolution.content.graph.NodeGraph;
 import com.minecart.create_electronic_revolution.content.rack.menu.ControlTerminalMenu;
+import com.minecart.create_electronic_revolution.content.wireless.WirelessNetworkManager;
 import com.minecart.create_electronic_revolution.init.ModBlockEntities;
 import com.simibubi.create.Create;
 import com.simibubi.create.api.equipment.goggles.IHaveGoggleInformation;
@@ -72,6 +73,7 @@ public class ControlTerminalBlockEntity extends BlockEntity implements MenuProvi
     private final GraphEvaluator evaluator = new GraphEvaluator();
     private Map<Integer, Double> clientLiveValues = new HashMap<>();
     private Map<String, Double> clientLiveVariables = new HashMap<>();
+    private List<WirelessNetworkManager.NetworkDeviceInfo> clientNetworkDevices = new ArrayList<>();
     private final Map<Integer, CreateLinkTransmitter> createLinkTransmitters = new HashMap<>();
 
     private final MiniEnergyStorage miniEnergy;
@@ -119,6 +121,13 @@ public class ControlTerminalBlockEntity extends BlockEntity implements MenuProvi
 
     public Map<String, Double> getLiveVariables() {
         return (level != null && level.isClientSide) ? clientLiveVariables : evaluator.getVariables();
+    }
+
+    public List<WirelessNetworkManager.NetworkDeviceInfo> getNetworkDevices() {
+        if (level != null && !level.isClientSide) {
+            return WirelessNetworkManager.getDevicesForTerminal(level, resolvePrimaryTerminal().getBlockPos());
+        }
+        return clientNetworkDevices;
     }
 
     public int getRedstoneOutputSignal() {
@@ -554,6 +563,7 @@ public class ControlTerminalBlockEntity extends BlockEntity implements MenuProvi
         buf.writeNbt(nodeGraph.toNbt());
         buf.writeNbt(evaluator.serializeLiveValues());
         buf.writeNbt(evaluator.serializeLiveVariables());
+        buf.writeNbt(WirelessNetworkManager.serializeDeviceList(getNetworkDevices()));
     }
 
     public void readSyncData(FriendlyByteBuf buf) {
@@ -564,6 +574,7 @@ public class ControlTerminalBlockEntity extends BlockEntity implements MenuProvi
         this.nodeGraph = NodeGraph.fromNbt(buf.readNbt());
         this.clientLiveValues = GraphEvaluator.deserializeLiveValues(buf.readNbt());
         this.clientLiveVariables = GraphEvaluator.deserializeLiveVariables(buf.readNbt());
+        this.clientNetworkDevices = WirelessNetworkManager.deserializeDeviceList(buf.readNbt());
     }
 
     @Override
@@ -599,6 +610,9 @@ public class ControlTerminalBlockEntity extends BlockEntity implements MenuProvi
         tag.put("NodeGraph", nodeGraph.toNbt());
         tag.put("LiveValues", evaluator.serializeLiveValues());
         tag.put("LiveVariables", evaluator.serializeLiveVariables());
+        if (level != null && !level.isClientSide) {
+            tag.put("NetDevices", WirelessNetworkManager.serializeDeviceList(getNetworkDevices()));
+        }
     }
 
     @Override
@@ -622,6 +636,9 @@ public class ControlTerminalBlockEntity extends BlockEntity implements MenuProvi
         }
         if (tag.contains("LiveVariables", CompoundTag.TAG_COMPOUND)) {
             this.clientLiveVariables = GraphEvaluator.deserializeLiveVariables(tag.getCompound("LiveVariables"));
+        }
+        if (tag.contains("NetDevices", CompoundTag.TAG_COMPOUND)) {
+            this.clientNetworkDevices = WirelessNetworkManager.deserializeDeviceList(tag.getCompound("NetDevices"));
         }
         this.dirtyTopology = true;
     }

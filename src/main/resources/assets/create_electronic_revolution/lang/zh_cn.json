@@ -143,5 +143,8 @@
   "gui.create_electronic_revolution.connector.mode_redstone_read": "模式：[采集] 红石 / 比较器信号",
   "gui.create_electronic_revolution.connector.mode_hostiles": "模式：[采集] 前方敌对生物数量",
   "gui.create_electronic_revolution.connector.mode_actuate_redstone": "模式：[操作] 红石驱动附着设备 (0~15)",
-  "gui.create_electronic_revolution.connector.mode_actuate_toggle": "模式：[操作] 开关附着门 / 拉杆 / 设备"
+  "gui.create_electronic_revolution.connector.mode_actuate_toggle": "模式：[操作] 开关附着门 / 拉杆 / 设备",
+  "gui.create_electronic_revolution.node_cat.network": "网络",
+  "gui.create_electronic_revolution.node.net_device_read": "设备信息读取",
+  "gui.create_electronic_revolution.node.net_device_actuate": "设备远程操作"
 }
