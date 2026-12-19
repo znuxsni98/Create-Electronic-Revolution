@@ -608,10 +608,9 @@ public class ControlTerminalBlockEntity extends BlockEntity implements MenuProvi
         }
         BlockState st = level.getBlockState(pos);
         if (st.getBlock() instanceof AbstractRackBlock && st.getValue(AbstractRackBlock.ACTIVE) != active) {
-            // 光照由 LevelChunk.setBlockState 里的 LightEngine.checkBlock 负责，flag 2 也能刷新；
-            // 这里用 UPDATE_ALL 是为了让相邻方块与比较器输出也同步收到状态变化，
-            // 避免 ACTIVE 改变只同步了外观、邻居侧仍持旧值。
-            level.setBlock(pos, st.setValue(AbstractRackBlock.ACTIVE, active), Block.UPDATE_ALL);
+            // 光照与客户端外观由 UPDATE_CLIENTS(2) 刷新，比较器已在 setComputerState 中单独通知；
+            // 避免对整套机柜集群广播 UPDATE_NEIGHBORS，防止插拔电子管开机瞬间级联触发邻居更新并打断破坏进度。
+            level.setBlock(pos, st.setValue(AbstractRackBlock.ACTIVE, active), Block.UPDATE_CLIENTS);
         }
     }
 

@@ -25,15 +25,15 @@ public final class Rack3DPrimitives {
     }
 
     public static VertexConsumer translucentConsumer(MultiBufferSource buffer) {
-        return buffer.getBuffer(RenderType.entityTranslucent(WHITE_TEX));
+        return buffer.getBuffer(RenderType.entityTranslucentCull(WHITE_TEX));
     }
 
     public static VertexConsumer texturedSolidConsumer(MultiBufferSource buffer, ResourceLocation texture) {
-        return buffer.getBuffer(RenderType.entityCutoutNoCull(texture));
+        return buffer.getBuffer(RenderType.entitySolid(texture));
     }
 
     public static VertexConsumer texturedTranslucentConsumer(MultiBufferSource buffer, ResourceLocation texture) {
-        return buffer.getBuffer(RenderType.entityTranslucent(texture));
+        return buffer.getBuffer(RenderType.entityTranslucentCull(texture));
     }
 
     /**
