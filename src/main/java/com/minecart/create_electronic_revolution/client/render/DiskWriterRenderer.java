@@ -32,6 +32,9 @@ public class DiskWriterRenderer implements BlockEntityRenderer<DiskWriterBlockEn
         }
 
         BlockState state = be.getBlockState();
+        if (!(state.getBlock() instanceof AbstractRackBlock)) {
+            return;
+        }
         Direction facing = state.getValue(AbstractRackBlock.FACING);
         boolean active = state.getValue(AbstractRackBlock.ACTIVE);
         boolean bootable = ProgramDiskItem.isBootable(disk);

@@ -18,9 +18,11 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.game.ClientGamePacketListener;
 import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.Containers;
 import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
@@ -53,10 +55,7 @@ public class DiskWriterBlockEntity extends BlockEntity implements IRackInventory
         @Override
         protected void onContentsChanged(int slot) {
             setChanged();
-            if (level != null && !level.isClientSide) {
-                RackClusterHelper.notifyClusterDirty(level, worldPosition);
-                level.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(), 3);
-            }
+            syncToTrackingClients();
         }
     };
 
@@ -64,6 +63,18 @@ public class DiskWriterBlockEntity extends BlockEntity implements IRackInventory
 
     public DiskWriterBlockEntity(BlockPos pos, BlockState state) {
         super(ModBlockEntities.DISK_WRITER.get(), pos, state);
+    }
+
+    private void syncToTrackingClients() {
+        if (level instanceof ServerLevel serverLevel) {
+            RackClusterHelper.notifyClusterDirty(serverLevel, worldPosition);
+            Packet<ClientGamePacketListener> packet = getUpdatePacket();
+            if (packet != null) {
+                serverLevel.getChunkSource().chunkMap
+                        .getPlayers(new ChunkPos(worldPosition), false)
+                        .forEach(player -> player.connection.send(packet));
+            }
+        }
     }
 
     public ItemStackHandler getInventory() {
@@ -119,10 +130,7 @@ public class DiskWriterBlockEntity extends BlockEntity implements IRackInventory
         ProgramDiskItem.setProgramName(disk, programName);
         ProgramDiskItem.setBootable(disk, bootable);
         setChanged();
-        if (level != null && !level.isClientSide) {
-            RackClusterHelper.notifyClusterDirty(level, worldPosition);
-            level.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(), 3);
-        }
+        syncToTrackingClients();
     }
 
     public boolean writeGraphToDisk(CompoundTag graphNbt, String defaultName) {
@@ -135,10 +143,7 @@ public class DiskWriterBlockEntity extends BlockEntity implements IRackInventory
             ProgramDiskItem.setProgramName(disk, defaultName);
         }
         setChanged();
-        if (level != null && !level.isClientSide) {
-            RackClusterHelper.notifyClusterDirty(level, worldPosition);
-            level.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(), 3);
-        }
+        syncToTrackingClients();
         return true;
     }
 

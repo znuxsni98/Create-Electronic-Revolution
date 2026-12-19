@@ -11,6 +11,9 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.game.ClientGamePacketListener;
 import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraftforge.common.capabilities.Capability;
@@ -24,13 +27,16 @@ import org.jetbrains.annotations.Nullable;
 import java.util.List;
 
 /**
- * 机柜供电器方块实体：通过 ForgeCapabilities.ENERGY 接收外部 FE（CC&A 等模组），
- * 为所属大型机集群供电，并支持机械动力工程师护目镜信息。
+ * 机柜供电器方块实体：通过 ForgeCapabilities.ENERGY 接收外部 FE（同时支持被动推入与主动从相邻电源拉取，
+ * 兼容 CC&A 发电机、创造电源、导线、蓄电池等各类 FE 供能方块），为所属大型机集群供电，
+ * 并通过定向数据包向客户端同步电量以支持机械动力工程师护目镜显示。
  */
 public class PowerSupplyBlockEntity extends BlockEntity implements IHaveGoggleInformation {
 
     private final ClusterEnergyStorage energyStorage;
     private LazyOptional<IEnergyStorage> energyCap;
+    private int lastSyncedEnergy = -1;
+    private int syncCooldown = 0;
 
     public PowerSupplyBlockEntity(BlockPos pos, BlockState state) {
         super(ModBlockEntities.POWER_SUPPLY.get(), pos, state);
@@ -39,6 +45,65 @@ public class PowerSupplyBlockEntity extends BlockEntity implements IHaveGoggleIn
                 Config.SPEC.isLoaded() ? Config.POWER_SUPPLY_MAX_RECEIVE.get() : 4000
         );
         this.energyCap = LazyOptional.of(() -> this.energyStorage);
+    }
+
+    public void serverTick(Level level, BlockPos pos, BlockState state) {
+        if (level.isClientSide) {
+            return;
+        }
+
+        // 主动从相邻 6 个方向的 FE 供能方块（如创造电源、蓄电池等仅支持拉取的电源）抽取电力
+        int remainingCapacity = energyStorage.getMaxEnergyStored() - energyStorage.getEnergyStored();
+        int maxPullThisTick = Math.min(energyStorage.getMaxReceive(), remainingCapacity);
+        if (maxPullThisTick > 0) {
+            for (Direction dir : Direction.values()) {
+                if (maxPullThisTick <= 0) {
+                    break;
+                }
+                BlockEntity neighbor = level.getBlockEntity(pos.relative(dir));
+                if (neighbor == null || neighbor instanceof PowerSupplyBlockEntity || neighbor instanceof ControlTerminalBlockEntity) {
+                    continue;
+                }
+                IEnergyStorage source = neighbor.getCapability(ForgeCapabilities.ENERGY, dir.getOpposite()).orElse(null);
+                if (source == null) {
+                    source = neighbor.getCapability(ForgeCapabilities.ENERGY, null).orElse(null);
+                }
+                if (source == null || !source.canExtract()) {
+                    continue;
+                }
+                int available = source.extractEnergy(maxPullThisTick, true);
+                if (available <= 0) {
+                    continue;
+                }
+                int accepted = energyStorage.receiveEnergy(available, false);
+                if (accepted > 0) {
+                    source.extractEnergy(accepted, false);
+                    maxPullThisTick -= accepted;
+                }
+            }
+        }
+
+        // 电量变化时通过定向数据包同步给追踪区块的客户端（避免 sendBlockUpdated 打断方块破坏）
+        if (syncCooldown > 0) {
+            syncCooldown--;
+        }
+        int currentEnergy = energyStorage.getEnergyStored();
+        if (currentEnergy != lastSyncedEnergy && (syncCooldown == 0 || currentEnergy == 0 || currentEnergy == energyStorage.getMaxEnergyStored())) {
+            lastSyncedEnergy = currentEnergy;
+            syncCooldown = 10;
+            syncToTrackingClients();
+        }
+    }
+
+    private void syncToTrackingClients() {
+        if (level instanceof ServerLevel serverLevel) {
+            Packet<ClientGamePacketListener> packet = getUpdatePacket();
+            if (packet != null) {
+                serverLevel.getChunkSource().chunkMap
+                        .getPlayers(new ChunkPos(worldPosition), false)
+                        .forEach(player -> player.connection.send(packet));
+            }
+        }
     }
 
     public int getEnergyStored() {
@@ -117,6 +182,10 @@ public class PowerSupplyBlockEntity extends BlockEntity implements IHaveGoggleIn
     private class ClusterEnergyStorage extends EnergyStorage {
         ClusterEnergyStorage(int capacity, int maxReceive) {
             super(capacity, maxReceive, 0);
+        }
+
+        int getMaxReceive() {
+            return this.maxReceive;
         }
 
         @Override

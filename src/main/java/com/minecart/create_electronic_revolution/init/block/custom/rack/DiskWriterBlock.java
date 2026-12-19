@@ -51,8 +51,11 @@ public class DiskWriterBlock extends AbstractRackBlock {
         // 槽位为空且手持程序磁盘/老旧硬盘 -> 插入
         if (existing.isEmpty()) {
             if (held.is(ModItems.PROGRAM_DISK.get()) || held.is(ModItems.OLD_HARD_DRIVE.get())) {
-                if (!level.isClientSide) {
-                    writer.getInventory().setStackInSlot(0, held.copyWithCount(1));
+                ItemStack toInsert = held.copyWithCount(1);
+                if (level.isClientSide) {
+                    writer.getInventory().setStackInSlot(0, toInsert);
+                } else {
+                    writer.getInventory().setStackInSlot(0, toInsert);
                     if (!player.getAbilities().instabuild) {
                         held.shrink(1);
                     }
@@ -83,7 +86,9 @@ public class DiskWriterBlock extends AbstractRackBlock {
 
         // 空手右键 -> 退盘
         if (held.isEmpty()) {
-            if (!level.isClientSide) {
+            if (level.isClientSide) {
+                writer.getInventory().extractItem(0, 1, false);
+            } else {
                 ItemStack extracted = writer.getInventory().extractItem(0, 1, false);
                 if (!extracted.isEmpty()) {
                     if (!player.getInventory().add(extracted)) {

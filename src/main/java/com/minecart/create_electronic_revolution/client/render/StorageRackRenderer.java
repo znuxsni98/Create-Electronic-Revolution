@@ -26,6 +26,9 @@ public class StorageRackRenderer implements BlockEntityRenderer<StorageRackBlock
     public void render(StorageRackBlockEntity be, float partialTick, PoseStack poseStack,
                        MultiBufferSource buffer, int packedLight, int packedOverlay) {
         BlockState state = be.getBlockState();
+        if (!(state.getBlock() instanceof AbstractRackBlock)) {
+            return;
+        }
         Direction facing = state.getValue(AbstractRackBlock.FACING);
         boolean active = state.getValue(AbstractRackBlock.ACTIVE);
 
