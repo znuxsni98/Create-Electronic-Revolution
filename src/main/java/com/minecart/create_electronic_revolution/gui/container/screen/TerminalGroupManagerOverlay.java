@@ -192,9 +192,19 @@ final class TerminalGroupManagerOverlay {
         String q = searchQuery();
         if (activeTab == 0) {
             List<String> keys = new ArrayList<>();
+            java.util.Set<String> seen = new java.util.HashSet<>();
             for (Map.Entry<String, double[]> e : host.collectVariableEntries()) {
                 String k = e.getKey();
+                seen.add(k);
                 if (q.isEmpty() || k.toLowerCase().contains(q)) {
+                    keys.add(k);
+                }
+            }
+            // 追加计算机中其他 .cer 文件里的变量，便于一键导入/读取/写入
+            for (Map.Entry<String, String> e : host.collectOtherFileVariables().entrySet()) {
+                String k = e.getKey();
+                String fname = e.getValue() == null ? "" : e.getValue();
+                if (!seen.contains(k) && (q.isEmpty() || k.toLowerCase().contains(q) || fname.toLowerCase().contains(q))) {
                     keys.add(k);
                 }
             }
@@ -462,6 +472,12 @@ final class TerminalGroupManagerOverlay {
                         }
                     }
                     if (mouseX >= vx + 194 && mouseX <= vx + 222) {
+                        if (host.collectOtherFileVariables().containsKey(key)) {
+                            host.getLocalGraph().setVariable(key, 0.0);
+                            host.syncGraphToServer();
+                            host.showToast("已导入变量 $" + key + " 到当前文件");
+                            return true;
+                        }
                         nameBox.setValue(key);
                         valueBox.setValue(ControlTerminalScreen.formatValue(curVal));
                         valueBox.setFocused(true);
@@ -588,6 +604,7 @@ final class TerminalGroupManagerOverlay {
                     varValMap.put(e.getKey(), e.getValue()[1]);
                 }
             }
+            Map<String, String> otherFileVars = (activeTab == 0) ? host.collectOtherFileVariables() : Map.of();
             Map<String, WirelessNetworkManager.NetworkDeviceInfo> devMap = new HashMap<>();
             if (activeTab == 2 && host.getMenu().getBlockEntity() != null) {
                 for (WirelessNetworkManager.NetworkDeviceInfo d : host.getMenu().getBlockEntity().getNetworkDevices()) {
@@ -621,15 +638,26 @@ final class TerminalGroupManagerOverlay {
                     drawMiniPill(gui, font, vx + 166, ry + 1, 24, 13, "组", mouseX, mouseY, 0xFF4C4338);
 
                     if (activeTab == 0) {
-                        double val = varValMap.getOrDefault(key, 0.0);
-                        String label = "$" + key + " = " + ControlTerminalScreen.formatValue(val);
-                        if (label.length() > 16) label = label.substring(0, 16) + "..";
-                        gui.drawString(font, label, vx + 14 + indent, ry + 4, 0xFFF2E6D0, false);
+                        String otherSrc = otherFileVars.get(key);
+                        if (otherSrc != null) {
+                            String shortSrc = otherSrc.length() > 6 ? otherSrc.substring(0, 6) + ".." : otherSrc;
+                            String label = "§b[" + shortSrc + "] §f$" + key;
+                            gui.drawString(font, font.plainSubstrByWidth(label, 148 - indent), vx + 14 + indent, ry + 4, 0xFFD8E6F2, false);
 
-                        drawMiniPill(gui, font, vx + 194, ry + 1, 28, 13, "赋值", mouseX, mouseY, 0xFF5A4530);
-                        drawMiniPill(gui, font, vx + 226, ry + 1, 22, 13, "读", mouseX, mouseY, 0xFF3B5A47);
-                        drawMiniPill(gui, font, vx + 252, ry + 1, 22, 13, "写", mouseX, mouseY, 0xFF475066);
-                        drawMiniPill(gui, font, vx + 278, ry + 1, 22, 13, "删", mouseX, mouseY, 0xFF6B3532);
+                            drawMiniPill(gui, font, vx + 194, ry + 1, 28, 13, "导入", mouseX, mouseY, 0xFF3E6A66);
+                            drawMiniPill(gui, font, vx + 226, ry + 1, 22, 13, "读", mouseX, mouseY, 0xFF3B5A47);
+                            drawMiniPill(gui, font, vx + 252, ry + 1, 22, 13, "写", mouseX, mouseY, 0xFF475066);
+                        } else {
+                            double val = varValMap.getOrDefault(key, 0.0);
+                            String label = "$" + key + " = " + ControlTerminalScreen.formatValue(val);
+                            if (label.length() > 16) label = label.substring(0, 16) + "..";
+                            gui.drawString(font, label, vx + 14 + indent, ry + 4, 0xFFF2E6D0, false);
+
+                            drawMiniPill(gui, font, vx + 194, ry + 1, 28, 13, "赋值", mouseX, mouseY, 0xFF5A4530);
+                            drawMiniPill(gui, font, vx + 226, ry + 1, 22, 13, "读", mouseX, mouseY, 0xFF3B5A47);
+                            drawMiniPill(gui, font, vx + 252, ry + 1, 22, 13, "写", mouseX, mouseY, 0xFF475066);
+                            drawMiniPill(gui, font, vx + 278, ry + 1, 22, 13, "删", mouseX, mouseY, 0xFF6B3532);
+                        }
                     } else if (activeTab == 1) {
                         GraphNode mod = localGraph.findModule(key);
                         String title = (mod != null && mod.textParam != null && !mod.textParam.isBlank()) ? mod.textParam : "封装模块";

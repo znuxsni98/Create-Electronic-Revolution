@@ -1562,6 +1562,13 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
         for (Map.Entry<String, Double> e : localGraph.getDeclaredVariables().entrySet()) {
             merged.put(e.getKey(), new double[]{e.getValue(), e.getValue()});
         }
+        // 同步包含当前文件中所有 VAR_GET / VAR_SET 节点引用到的变量（即使尚未显式声明）
+        for (GraphNode n : localGraph.getNodes()) {
+            if ((n.type == NodeType.VAR_GET || n.type == NodeType.VAR_SET)
+                    && n.textParam != null && !n.textParam.isBlank()) {
+                merged.putIfAbsent(n.textParam.trim(), new double[]{0.0, 0.0});
+            }
+        }
         ControlTerminalBlockEntity be = menu.getBlockEntity();
         if (be != null) {
             for (Map.Entry<String, Double> e : be.getLiveVariables().entrySet()) {
@@ -1570,6 +1577,43 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
             }
         }
         return new ArrayList<>(merged.entrySet());
+    }
+
+    /** 扫描计算机项目结构树中其他 .cer 文件里声明或引用的变量：key = 变量名, value = 来源文件名 */
+    Map<String, String> collectOtherFileVariables() {
+        Map<String, String> result = new LinkedHashMap<>();
+        Set<String> localVars = new HashSet<>(localGraph.getDeclaredVariables().keySet());
+        for (GraphNode n : localGraph.getNodes()) {
+            if ((n.type == NodeType.VAR_GET || n.type == NodeType.VAR_SET)
+                    && n.textParam != null && !n.textParam.isBlank()) {
+                localVars.add(n.textParam.trim());
+            }
+        }
+        com.minecart.create_electronic_revolution.computer.graph.ProjectFileTree tree = localGraph.getProjectTree();
+        if (tree == null) return result;
+        String activeId = tree.getActiveFileId();
+        for (com.minecart.create_electronic_revolution.computer.graph.ProjectFileTree.Entry entry : tree.getEntries()) {
+            if (entry.folder || entry.id.equals(activeId) || entry.graphNbt == null || entry.graphNbt.isEmpty()) {
+                continue;
+            }
+            NodeGraph other = NodeGraph.fromNbt(entry.graphNbt);
+            String fname = entry.name == null ? "其他文件" : entry.name;
+            for (String vk : other.getDeclaredVariables().keySet()) {
+                if (!vk.isBlank() && !localVars.contains(vk)) {
+                    result.putIfAbsent(vk, fname);
+                }
+            }
+            for (GraphNode n : other.getNodes()) {
+                if ((n.type == NodeType.VAR_GET || n.type == NodeType.VAR_SET)
+                        && n.textParam != null && !n.textParam.isBlank()) {
+                    String vk = n.textParam.trim();
+                    if (!localVars.contains(vk)) {
+                        result.putIfAbsent(vk, fname);
+                    }
+                }
+            }
+        }
+        return result;
     }
 
     void syncGraphToServer() {
