@@ -36,7 +36,7 @@ import org.jetbrains.annotations.Nullable;
 public class WirelessTerminalBlock extends BaseEntityBlock {
 
     public static final BooleanProperty ACTIVE = BooleanProperty.create("active");
-    private static final VoxelShape SHAPE = Block.box(2.0, 0.0, 2.0, 14.0, 11.0, 14.0);
+    private static final VoxelShape SHAPE = Block.box(1.0, 0.0, 1.0, 15.0, 6.0, 15.0);
 
     public WirelessTerminalBlock(Properties properties) {
         super(properties);
