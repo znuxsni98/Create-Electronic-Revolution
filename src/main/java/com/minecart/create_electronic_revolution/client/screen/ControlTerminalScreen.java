@@ -55,16 +55,16 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
     private static final int PIN_HIT_RADIUS = 8;
 
     private static final int COL_PARCHMENT_TOP = 0xFFE8DFC9;
-    private static final int COL_PARCHMENT_MID = 0xFFD9CCB2;
+    static final int COL_PARCHMENT_MID = 0xFFD9CCB2;
     private static final int COL_PARCHMENT_SHADOW = 0xFFA6967A;
-    private static final int COL_WOOD_OUTER = 0xFF2B1C14;
-    private static final int COL_WOOD_LIGHT = 0xFF83604B;
-    private static final int COL_WOOD_PANEL = 0xFF634636;
-    private static final int COL_WOOD_WELL = 0xFF473125;
+    static final int COL_WOOD_OUTER = 0xFF2B1C14;
+    static final int COL_WOOD_LIGHT = 0xFF83604B;
+    static final int COL_WOOD_PANEL = 0xFF634636;
+    static final int COL_WOOD_WELL = 0xFF473125;
     private static final int COL_CANVAS_BG = 0xFF343538;
     private static final int COL_CANVAS_DOT = 0xFF4B4D52;
-    private static final int COL_BRASS_ACCENT = 0xFFC8A458;
-    private static final int COL_SELECT_GOLD = 0xFFF2D272;
+    static final int COL_BRASS_ACCENT = 0xFFC8A458;
+    static final int COL_SELECT_GOLD = 0xFFF2D272;
 
     // 重叠连线自动分色调色板
     private static final int[] OVERLAP_WIRE_PALETTE = {
@@ -84,53 +84,19 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
     private GraphWire draggingWaypointWire = null;
     private int draggingWaypointIndex = -1;
 
-    // 设置浮层开关
-    private boolean settingsOpen = false;
-    private CreateStyleButton settingMouseBtn;
-    private CreateStyleButton settingFuseBtn;
-    private CreateStyleButton settingWireColorBtn;
-    private CreateStyleButton settingCloseBtn;
+    // 独立浮层子组件（设置 / 统一三标签分组管理 / 封装确认 / 无线物品选择 / 右键菜单）
+    private final TerminalSettingsOverlay settingsOverlay = new TerminalSettingsOverlay();
+    private final TerminalGroupManagerOverlay groupManagerOverlay = new TerminalGroupManagerOverlay(this);
+    private final TerminalScopeConfirmOverlay scopeConfirmOverlay = new TerminalScopeConfirmOverlay();
+    private final TerminalItemPickerOverlay itemPickerOverlay = new TerminalItemPickerOverlay();
+    private final TerminalContextMenuOverlay contextMenuOverlay = new TerminalContextMenuOverlay();
 
-    // 统一分类分组管理浮层（参考 FIB-mod 5层树形分组：0=变量, 1=封装, 2=网络）
-    private boolean varManagerOpen = false;
-    private int groupManagerTab = 0;
-    private EditBox varNameBox;
-    private EditBox varValueBox;
-    private CreateStyleButton varCreateAssignBtn;
-    private CreateStyleButton groupTabVarBtn;
-    private CreateStyleButton groupTabModBtn;
-    private CreateStyleButton groupTabNetBtn;
-    private CreateStyleButton groupAddRootBtn;
-    private CreateStyleButton varCloseBtn;
-    private int varListScroll = 0;
-
-    // 封装尺寸调整确认弹窗（当缩小范围会导致内部节点位置移动时弹出）
-    private int pendingScopeTier = -1;
-    private int pendingScopeAffectedCount = 0;
-    private CreateStyleButton scopeConfirmYesBtn;
-    private CreateStyleButton scopeConfirmNoBtn;
-
-    // 机械动力无线发射节点（CREATE_LINK_OUT）双物品频段选择浮层
-    private GraphNode pickingItemNode = null;
-    private boolean pickingItemSlotB = false;
-    private CreateStyleButton itemPickerClearBtn;
-    private CreateStyleButton itemPickerManualBtn;
-    private CreateStyleButton itemPickerCloseBtn;
     private boolean editingItemIdText = false;
     private boolean editingItemIdSlotB = false;
 
     // 多选复制剪贴板（支持 Ctrl+C / Ctrl+V / Ctrl+D 与右键多选复制）
     private final List<GraphNode> clipboardNodes = new ArrayList<>();
     private final List<GraphWire> clipboardWires = new ArrayList<>();
-
-    // 右键快捷菜单
-    private boolean contextMenuOpen = false;
-    private int contextMenuX;
-    private int contextMenuY;
-    private double contextWorldX;
-    private double contextWorldY;
-    private int contextTargetNodeId = -1;
-    private final List<ContextMenuItem> contextMenuItems = new ArrayList<>();
     private double rightPressStartX;
     private double rightPressStartY;
     private boolean rightPressPendingMenu = false;
@@ -224,16 +190,6 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
         }
     }
 
-    private static final class ContextMenuItem {
-        final String label;
-        final Runnable action;
-
-        ContextMenuItem(String label, Runnable action) {
-            this.label = label;
-            this.action = action;
-        }
-    }
-
     public ControlTerminalScreen(ControlTerminalMenu menu, Inventory playerInventory, Component title) {
         super(menu, playerInventory, title);
     }
@@ -303,7 +259,7 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
                 Component.literal("⚙"),
                 b -> {
                     closeContextMenu();
-                    settingsOpen = !settingsOpen;
+                    settingsOverlay.toggle();
                     refreshSettingsWidgets();
                 },
                 CreateStyleButton.Style.WOOD));
@@ -329,8 +285,8 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
                 rx, btnY, 28, 18,
                 Component.literal("变量"),
                 b -> {
-                    if (varManagerOpen && groupManagerTab == 0) {
-                        varManagerOpen = false;
+                    if (groupManagerOverlay.isOpen() && groupManagerOverlay.getActiveTab() == 0) {
+                        groupManagerOverlay.close();
                         refreshSettingsWidgets();
                     } else {
                         openGroupManager(0);
@@ -465,110 +421,13 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
                 },
                 CreateStyleButton.Style.BRASS));
 
-        // 设置浮层内的配置按钮（去除 Scratch 风格，保留纯机械动力蓝图风格）
-        int sx = this.leftPos + (this.imageWidth - 250) / 2;
-        int sy = this.topPos + (this.imageHeight - 124) / 2;
-        this.settingMouseBtn = new CreateStyleButton(sx + 122, sy + 28, 114, 18, Component.empty(), b -> {
-            if (Config.SPEC.isLoaded()) {
-                Config.EDITOR_LEFT_DRAG_PANS.set(!Config.EDITOR_LEFT_DRAG_PANS.get());
-                Config.SPEC.save();
-            }
-            refreshSettingsWidgets();
-        }, CreateStyleButton.Style.WOOD);
-
-        this.settingFuseBtn = new CreateStyleButton(sx + 122, sy + 52, 114, 18, Component.empty(), b -> {
-            if (Config.SPEC.isLoaded()) {
-                Config.EDITOR_AUTO_FUSE_CONSTANT.set(!Config.EDITOR_AUTO_FUSE_CONSTANT.get());
-                Config.SPEC.save();
-            }
-            refreshSettingsWidgets();
-        }, CreateStyleButton.Style.WOOD);
-
-        this.settingWireColorBtn = new CreateStyleButton(sx + 122, sy + 76, 114, 18, Component.empty(), b -> {
-            if (Config.SPEC.isLoaded()) {
-                Config.EDITOR_OVERLAP_WIRE_COLOR.set(!Config.EDITOR_OVERLAP_WIRE_COLOR.get());
-                Config.SPEC.save();
-            }
-            refreshSettingsWidgets();
-        }, CreateStyleButton.Style.WOOD);
-
-        this.settingCloseBtn = new CreateStyleButton(sx + 92, sy + 100, 66, 18, Component.literal("完成"), b -> {
-            settingsOpen = false;
-            refreshSettingsWidgets();
-        }, CreateStyleButton.Style.BRASS);
-
-        // 统一分类分组管理浮层控件（316×206，支持 变量 / 封装 / 网络 三大标签 + 5层树形分组）
-        int vx = this.leftPos + (this.imageWidth - 316) / 2;
-        int vy = this.topPos + (this.imageHeight - 206) / 2;
-        this.groupTabVarBtn = new CreateStyleButton(vx + 8, vy + 23, 56, 16, Component.literal("变量分组"), b -> switchGroupTab(0), CreateStyleButton.Style.WOOD);
-        this.groupTabModBtn = new CreateStyleButton(vx + 68, vy + 23, 56, 16, Component.literal("封装分组"), b -> switchGroupTab(1), CreateStyleButton.Style.WOOD);
-        this.groupTabNetBtn = new CreateStyleButton(vx + 128, vy + 23, 56, 16, Component.literal("网络设备"), b -> switchGroupTab(2), CreateStyleButton.Style.WOOD);
-        this.groupAddRootBtn = new CreateStyleButton(vx + 244, vy + 23, 64, 16, Component.literal("+ 新建组"), b -> {
-            String name = varNameBox.getValue().trim();
-            GroupTreeData tree = activeGroupTree();
-            GroupTreeData.GroupNode created = tree.createGroup(null, name.isEmpty() ? null : name);
-            if (created != null) {
-                syncGraphToServer();
-                rebuildPaletteButtons();
-                showToast("已新建分组：" + created.name);
-            }
-        }, CreateStyleButton.Style.BRASS);
-
-        this.varNameBox = new EditBox(this.font, vx + 10, vy + 45, 114, 16, Component.literal("名称/组名"));
-        this.varNameBox.setMaxLength(24);
-        this.varNameBox.setValue("x");
-        this.varValueBox = new EditBox(this.font, vx + 130, vy + 45, 76, 16, Component.literal("数值"));
-        this.varValueBox.setMaxLength(16);
-        this.varValueBox.setValue("0");
-        this.varCreateAssignBtn = new CreateStyleButton(vx + 212, vy + 44, 96, 18, Component.literal("创建 / 赋值变量"), b -> {
-            commitVariableCreateOrAssign();
-        }, CreateStyleButton.Style.BRASS);
-        this.varCloseBtn = new CreateStyleButton(vx + 124, vy + 183, 68, 18, Component.literal("关闭"), b -> {
-            varManagerOpen = false;
-            refreshSettingsWidgets();
-        }, CreateStyleButton.Style.WOOD);
-
-        // 封装尺寸调整确认弹窗按钮
-        int cx = this.leftPos + (this.imageWidth - 236) / 2;
-        int cy = this.topPos + (this.imageHeight - 92) / 2;
-        this.scopeConfirmYesBtn = new CreateStyleButton(cx + 34, cy + 64, 76, 18, Component.literal("确认调整"), b -> {
-            int tier = pendingScopeTier;
-            pendingScopeTier = -1;
-            pendingScopeAffectedCount = 0;
-            if (tier >= 0) {
-                setScopeSize(tier);
-            }
-        }, CreateStyleButton.Style.BRASS);
-        this.scopeConfirmNoBtn = new CreateStyleButton(cx + 126, cy + 64, 76, 18, Component.literal("取消"), b -> {
-            pendingScopeTier = -1;
-            pendingScopeAffectedCount = 0;
-        }, CreateStyleButton.Style.WOOD);
-
-        // 机械动力无线发射物品选择浮层按钮
-        int ix = this.leftPos + (this.imageWidth - 236) / 2;
-        int iy = this.topPos + (this.imageHeight - 146) / 2;
-        this.itemPickerClearBtn = new CreateStyleButton(ix + 12, iy + 122, 62, 18, Component.literal("清空槽位"), b -> {
-            if (pickingItemNode != null) {
-                if (pickingItemSlotB) {
-                    pickingItemNode.itemParamB = "";
-                } else {
-                    pickingItemNode.itemParamA = "";
-                }
-                if (editingModule == null) syncGraphToServer();
-            }
-            pickingItemNode = null;
-        }, CreateStyleButton.Style.WOOD);
-        this.itemPickerManualBtn = new CreateStyleButton(ix + 82, iy + 122, 74, 18, Component.literal("手动输入ID"), b -> {
-            GraphNode targetNode = pickingItemNode;
-            boolean slotB = pickingItemSlotB;
-            pickingItemNode = null;
-            if (targetNode != null) {
-                beginItemIdTextEdit(targetNode, slotB);
-            }
-        }, CreateStyleButton.Style.WOOD);
-        this.itemPickerCloseBtn = new CreateStyleButton(ix + 164, iy + 122, 60, 18, Component.literal("关闭"), b -> {
-            pickingItemNode = null;
-        }, CreateStyleButton.Style.BRASS);
+        // 初始化各独立浮层子组件
+        settingsOverlay.init(this.leftPos, this.topPos, this.imageWidth, this.imageHeight, this::refreshSettingsWidgets);
+        groupManagerOverlay.init(this.font, this.leftPos, this.topPos, this.imageWidth, this.imageHeight);
+        scopeConfirmOverlay.init(this.leftPos, this.topPos, this.imageWidth, this.imageHeight, this::setScopeSize);
+        itemPickerOverlay.init(this.leftPos, this.topPos, this.imageWidth, this.imageHeight,
+                () -> { if (editingModule == null) syncGraphToServer(); },
+                this::beginItemIdTextEdit);
 
         // 底部名称编辑浮框
         int editY = y + imageHeight - 24;
@@ -591,20 +450,21 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
         rebuildPaletteButtons();
     }
 
-    private void refreshSettingsWidgets() {
-        settingsButton.setSelected(settingsOpen);
+    void refreshSettingsWidgets() {
+        settingsButton.setSelected(settingsOverlay.isOpen());
         if (varManagerButton != null) {
-            varManagerButton.setSelected(varManagerOpen);
+            varManagerButton.setSelected(groupManagerOverlay.isOpen());
         }
-        settingMouseBtn.setMessage(Component.literal(isLeftPanMode() ? "左键移动 / 右键选择" : "左键选择 / 右键移动"));
-        settingFuseBtn.setMessage(Component.literal(isAutoFuseEnabled() ? "已开启" : "已关闭"));
-        settingFuseBtn.setSelected(isAutoFuseEnabled());
-        settingWireColorBtn.setMessage(Component.literal(isOverlapWireColorEnabled() ? "已开启" : "已关闭"));
-        settingWireColorBtn.setSelected(isOverlapWireColorEnabled());
+        settingsOverlay.refreshWidgets();
+    }
+
+    NodeGraph getLocalGraph() {
+        return localGraph;
     }
 
     private boolean isAnyModalOpen() {
-        return settingsOpen || varManagerOpen || pendingScopeTier >= 0 || pickingItemNode != null;
+        return settingsOverlay.isOpen() || groupManagerOverlay.isOpen()
+                || scopeConfirmOverlay.isOpen() || itemPickerOverlay.isOpen();
     }
 
     private void updateModeButtonVisual() {
@@ -672,7 +532,7 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
         }
     }
 
-    private void rebuildPaletteButtons() {
+    void rebuildPaletteButtons() {
         paletteRows.clear();
         int btnH = 19;
         int step = 21;
@@ -839,7 +699,7 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
         openModuleEditor(toEdit, canvasNode);
     }
 
-    private void openModuleEditor(GraphNode moduleCopy, GraphNode canvasInstance) {
+    void openModuleEditor(GraphNode moduleCopy, GraphNode canvasInstance) {
         closeContextMenu();
         if (this.editingModule == null) {
             this.savedMainPanX = this.panX;
@@ -895,8 +755,7 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
             }
         }
         if (affected > 0) {
-            pendingScopeTier = clampedTier;
-            pendingScopeAffectedCount = affected;
+            scopeConfirmOverlay.open(clampedTier, affected);
             closeContextMenu();
             return;
         }
@@ -961,7 +820,7 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
         updateTopBarModeVisibility();
     }
 
-    private void placeLibraryModuleOnCanvas(GraphNode template) {
+    void placeLibraryModuleOnCanvas(GraphNode template) {
         ControlTerminalBlockEntity be = menu.getBlockEntity();
         int maxNodes = be != null ? Math.max(1, be.getSnapshot().maxNodes) : 8;
         if (localGraph.getNodeCount() >= maxNodes) {
@@ -1025,16 +884,11 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
     // ==================== 右键菜单 ====================
 
     private void closeContextMenu() {
-        contextMenuOpen = false;
-        contextMenuItems.clear();
-        contextTargetNodeId = -1;
+        contextMenuOverlay.close();
     }
 
     private void openContextMenu(int sx, int sy, double wx, double wy, int nodeId) {
-        contextMenuItems.clear();
-        contextTargetNodeId = nodeId;
-        contextWorldX = wx;
-        contextWorldY = wy;
+        List<TerminalContextMenuOverlay.MenuItem> entries = new ArrayList<>();
         NodeGraph target = activeGraph();
 
         if (nodeId >= 0) {
@@ -1044,10 +898,10 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
                 return;
             }
             if (node.type == NodeType.SUBGRAPH && editingModule == null) {
-                contextMenuItems.add(new ContextMenuItem("查看 / 编辑内部", () -> openSubgraphNodeForEdit(node)));
+                entries.add(new TerminalContextMenuOverlay.MenuItem("查看 / 编辑内部", () -> openSubgraphNodeForEdit(node)));
             }
             if (node.hasFusedConstant()) {
-                contextMenuItems.add(new ContextMenuItem("拆分融合常数", () -> {
+                entries.add(new TerminalContextMenuOverlay.MenuItem("拆分融合常数", () -> {
                     if (node.inlineConstA) {
                         GraphNode c = target.addNode(NodeType.CONSTANT, node.x - NODE_W - 14, node.y);
                         c.paramA = node.inlineValA;
@@ -1064,10 +918,10 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
             boolean multiSel = selectedNodeIds.contains(node.id) && selectedNodeIds.size() > 1;
             if (multiSel) {
                 int count = selectedNodeIds.size();
-                contextMenuItems.add(new ContextMenuItem("复制已选 (" + count + ")", () -> {
+                entries.add(new TerminalContextMenuOverlay.MenuItem("复制已选 (" + count + ")", () -> {
                     duplicateNodeSet(target, new LinkedHashSet<>(selectedNodeIds), 24, 24);
                 }));
-                contextMenuItems.add(new ContextMenuItem("删除已选 (" + count + ")", () -> {
+                entries.add(new TerminalContextMenuOverlay.MenuItem("删除已选 (" + count + ")", () -> {
                     for (int sid : new ArrayList<>(selectedNodeIds)) {
                         target.removeNode(sid);
                     }
@@ -1075,14 +929,14 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
                     if (editingModule == null) syncGraphToServer();
                 }));
             } else {
-                contextMenuItems.add(new ContextMenuItem("复制节点", () -> {
+                entries.add(new TerminalContextMenuOverlay.MenuItem("复制节点", () -> {
                     duplicateNodeSet(target, Set.of(node.id), 22, 22);
                 }));
-                contextMenuItems.add(new ContextMenuItem("断开全部连线", () -> {
+                entries.add(new TerminalContextMenuOverlay.MenuItem("断开全部连线", () -> {
                     target.getWires().removeIf(w -> w.fromNodeId == node.id || w.toNodeId == node.id);
                     if (editingModule == null) syncGraphToServer();
                 }));
-                contextMenuItems.add(new ContextMenuItem("删除节点", () -> {
+                entries.add(new TerminalContextMenuOverlay.MenuItem("删除节点", () -> {
                     target.removeNode(node.id);
                     selectedNodeIds.remove(node.id);
                     if (editingModule == null) syncGraphToServer();
@@ -1092,35 +946,31 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
             int spawnX = (int) Math.round(wx) - NODE_W / 2;
             int spawnY = (int) Math.round(wy) - 20;
             if (!selectedNodeIds.isEmpty()) {
-                contextMenuItems.add(new ContextMenuItem("复制已选 (" + selectedNodeIds.size() + ")", () -> {
+                entries.add(new TerminalContextMenuOverlay.MenuItem("复制已选 (" + selectedNodeIds.size() + ")", () -> {
                     duplicateNodeSet(target, new LinkedHashSet<>(selectedNodeIds), 24, 24);
                 }));
             }
-            contextMenuItems.add(new ContextMenuItem("添加常数", () -> addNodeAtWorld(NodeType.CONSTANT, spawnX, spawnY)));
-            contextMenuItems.add(new ContextMenuItem("变量管理面板", () -> openGroupManager(0)));
-            contextMenuItems.add(new ContextMenuItem("添加读取变量", () -> addNodeAtWorld(NodeType.VAR_GET, spawnX, spawnY)));
-            contextMenuItems.add(new ContextMenuItem("添加写入变量", () -> addNodeAtWorld(NodeType.VAR_SET, spawnX, spawnY)));
+            entries.add(new TerminalContextMenuOverlay.MenuItem("添加常数", () -> addNodeAtWorld(NodeType.CONSTANT, spawnX, spawnY)));
+            entries.add(new TerminalContextMenuOverlay.MenuItem("变量管理面板", () -> openGroupManager(0)));
+            entries.add(new TerminalContextMenuOverlay.MenuItem("添加读取变量", () -> addNodeAtWorld(NodeType.VAR_GET, spawnX, spawnY)));
+            entries.add(new TerminalContextMenuOverlay.MenuItem("添加写入变量", () -> addNodeAtWorld(NodeType.VAR_SET, spawnX, spawnY)));
             if (editingModule != null) {
-                contextMenuItems.add(new ContextMenuItem("添加封装输入", () -> addNodeAtWorld(NodeType.SUB_INPUT, spawnX, spawnY)));
-                contextMenuItems.add(new ContextMenuItem("添加封装输出", () -> addNodeAtWorld(NodeType.SUB_OUTPUT, spawnX, spawnY)));
+                entries.add(new TerminalContextMenuOverlay.MenuItem("添加封装输入", () -> addNodeAtWorld(NodeType.SUB_INPUT, spawnX, spawnY)));
+                entries.add(new TerminalContextMenuOverlay.MenuItem("添加封装输出", () -> addNodeAtWorld(NodeType.SUB_OUTPUT, spawnX, spawnY)));
             } else {
-                contextMenuItems.add(new ContextMenuItem("新建封装模块", this::openNewModuleEditor));
+                entries.add(new TerminalContextMenuOverlay.MenuItem("新建封装模块", this::openNewModuleEditor));
             }
-            contextMenuItems.add(new ContextMenuItem(routingMode ? "切回编辑模式" : "切换布线模式", () -> {
+            entries.add(new TerminalContextMenuOverlay.MenuItem(routingMode ? "切回编辑模式" : "切换布线模式", () -> {
                 routingMode = !routingMode;
                 updateModeButtonVisual();
             }));
-            contextMenuItems.add(new ContextMenuItem("打开界面设置", () -> {
-                settingsOpen = true;
+            entries.add(new TerminalContextMenuOverlay.MenuItem("打开界面设置", () -> {
+                settingsOverlay.open();
                 refreshSettingsWidgets();
             }));
         }
 
-        int menuW = 92;
-        int menuH = contextMenuItems.size() * 16 + 4;
-        contextMenuX = Math.min(sx, this.leftPos + this.imageWidth - menuW - 4);
-        contextMenuY = Math.min(sy, this.topPos + this.imageHeight - menuH - 4);
-        contextMenuOpen = true;
+        contextMenuOverlay.open(sx, sy, this.leftPos + this.imageWidth, this.topPos + this.imageHeight, entries);
     }
 
     private void duplicateNodeSet(NodeGraph target, Set<Integer> sourceIds, int offsetX, int offsetY) {
@@ -1279,64 +1129,17 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
         showToast("已粘贴 " + newSel.size() + " 个节点");
     }
 
-    private void commitVariableCreateOrAssign() {
-        String name = varNameBox.getValue().trim();
-        if (name.isEmpty()) {
-            showToast("请输入变量名");
-            return;
-        }
-        double val = 0.0;
-        try {
-            String raw = varValueBox.getValue().trim();
-            if (!raw.isEmpty()) {
-                val = Double.parseDouble(raw);
-            }
-        } catch (NumberFormatException e) {
-            showToast("数值格式无效");
-            return;
-        }
-        localGraph.setVariable(name, val);
-        syncGraphToServer();
-        showToast("变量 $" + name + " = " + formatValue(val));
-    }
-
     private void openGroupManager(int tab) {
         closeContextMenu();
-        settingsOpen = false;
-        pickingItemNode = null;
-        pendingScopeTier = -1;
-        varManagerOpen = true;
-        switchGroupTab(tab);
+        settingsOverlay.close();
+        itemPickerOverlay.close();
+        scopeConfirmOverlay.close();
+        groupManagerOverlay.open(tab);
         refreshSettingsWidgets();
     }
 
-    private void switchGroupTab(int tab) {
-        groupManagerTab = Math.max(0, Math.min(2, tab));
-        varListScroll = 0;
-        if (groupTabVarBtn != null) groupTabVarBtn.setSelected(groupManagerTab == 0);
-        if (groupTabModBtn != null) groupTabModBtn.setSelected(groupManagerTab == 1);
-        if (groupTabNetBtn != null) groupTabNetBtn.setSelected(groupManagerTab == 2);
-        if (varNameBox != null) {
-            varNameBox.setFocused(true);
-            if (groupManagerTab != 0 && "x".equals(varNameBox.getValue())) {
-                varNameBox.setValue("");
-            }
-        }
-        if (varValueBox != null) {
-            varValueBox.setFocused(false);
-        }
-    }
-
-    private GroupTreeData activeGroupTree() {
-        return switch (groupManagerTab) {
-            case 1 -> localGraph.getModuleGroups();
-            case 2 -> localGraph.getNetworkGroups();
-            default -> localGraph.getVariableGroups();
-        };
-    }
-
-    private void spawnNetworkDeviceNode(NodeType type, WirelessNetworkManager.NetworkDeviceInfo dev) {
-        varManagerOpen = false;
+    void spawnNetworkDeviceNode(NodeType type, WirelessNetworkManager.NetworkDeviceInfo dev) {
+        groupManagerOverlay.close();
         refreshSettingsWidgets();
         addNodeToCanvas(type);
         NodeGraph target = activeGraph();
@@ -1350,8 +1153,8 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
         }
     }
 
-    private void spawnVarNodeFromManager(NodeType type, String varName) {
-        varManagerOpen = false;
+    void spawnVarNodeFromManager(NodeType type, String varName) {
+        groupManagerOverlay.close();
         refreshSettingsWidgets();
         addNodeToCanvas(type);
         NodeGraph target = activeGraph();
@@ -1364,7 +1167,7 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
         }
     }
 
-    private List<Map.Entry<String, double[]>> collectVariableEntries() {
+    List<Map.Entry<String, double[]>> collectVariableEntries() {
         // value[0] = declared/initial, value[1] = live runtime (or declared if offline)
         Map<String, double[]> merged = new LinkedHashMap<>();
         for (Map.Entry<String, Double> e : localGraph.getDeclaredVariables().entrySet()) {
@@ -1380,11 +1183,11 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
         return new ArrayList<>(merged.entrySet());
     }
 
-    private void syncGraphToServer() {
+    void syncGraphToServer() {
         ModMessages.sendToServer(new SaveGraphPacket(menu.getBlockPos(), localGraph));
     }
 
-    private void showToast(String msg) {
+    void showToast(String msg) {
         this.statusToast = msg;
         this.statusToastTicks = 60;
     }
@@ -1466,12 +1269,7 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
         if (textEditBox != null) {
             textEditBox.tick();
         }
-        if (varNameBox != null) {
-            varNameBox.tick();
-        }
-        if (varValueBox != null) {
-            varValueBox.tick();
-        }
+        groupManagerOverlay.tick();
         if (statusToastTicks > 0) {
             statusToastTicks--;
         }
@@ -1710,10 +1508,7 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
 
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double delta) {
-        if (varManagerOpen) {
-            int totalRows = collectCurrentGroupFlatRows().size();
-            int maxScroll = Math.max(0, totalRows - 6);
-            varListScroll = Math.max(0, Math.min(maxScroll, varListScroll + (delta > 0 ? -1 : 1)));
+        if (groupManagerOverlay.mouseScrolled(delta)) {
             return true;
         }
         if (isAnyModalOpen()) {
@@ -1742,103 +1537,12 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
 
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
-        // 0a. 封装范围确认弹窗优先拦截
-        if (pendingScopeTier >= 0) {
-            if (scopeConfirmYesBtn.mouseClicked(mouseX, mouseY, button)
-                    || scopeConfirmNoBtn.mouseClicked(mouseX, mouseY, button)) {
-                return true;
-            }
-            return true;
-        }
-
-        // 0b. 机械动力无线物品选择浮层
-        if (pickingItemNode != null) {
-            if (itemPickerClearBtn.mouseClicked(mouseX, mouseY, button)
-                    || itemPickerManualBtn.mouseClicked(mouseX, mouseY, button)
-                    || itemPickerCloseBtn.mouseClicked(mouseX, mouseY, button)) {
-                return true;
-            }
-            if (button == 0 && handleItemPickerSlotClick(mouseX, mouseY)) {
-                return true;
-            }
-            int ix = this.leftPos + (this.imageWidth - 236) / 2;
-            int iy = this.topPos + (this.imageHeight - 146) / 2;
-            if (mouseX < ix || mouseX > ix + 236 || mouseY < iy || mouseY > iy + 146) {
-                pickingItemNode = null;
-            }
-            return true;
-        }
-
-        // 0c. 统一分类分组管理浮层（变量 / 封装 / 网络）
-        if (varManagerOpen) {
-            if (groupTabVarBtn.mouseClicked(mouseX, mouseY, button)
-                    || groupTabModBtn.mouseClicked(mouseX, mouseY, button)
-                    || groupTabNetBtn.mouseClicked(mouseX, mouseY, button)
-                    || groupAddRootBtn.mouseClicked(mouseX, mouseY, button)
-                    || varCloseBtn.mouseClicked(mouseX, mouseY, button)) {
-                return true;
-            }
-            if (varNameBox.mouseClicked(mouseX, mouseY, button)) {
-                varNameBox.setFocused(true);
-                varValueBox.setFocused(false);
-                return true;
-            }
-            if (groupManagerTab == 0 && varValueBox.mouseClicked(mouseX, mouseY, button)) {
-                varValueBox.setFocused(true);
-                varNameBox.setFocused(false);
-                return true;
-            }
-            if (groupManagerTab == 0 && varCreateAssignBtn.mouseClicked(mouseX, mouseY, button)) {
-                return true;
-            }
-            if (button == 0 && handleVarManagerRowClick(mouseX, mouseY)) {
-                return true;
-            }
-            int vx = this.leftPos + (this.imageWidth - 316) / 2;
-            int vy = this.topPos + (this.imageHeight - 206) / 2;
-            if (mouseX < vx || mouseX > vx + 316 || mouseY < vy || mouseY > vy + 206) {
-                varManagerOpen = false;
-                refreshSettingsWidgets();
-            }
-            return true;
-        }
-
-        // 1. 设置浮层优先拦截全部点击
-        if (settingsOpen) {
-            if (settingMouseBtn.mouseClicked(mouseX, mouseY, button)
-                    || settingFuseBtn.mouseClicked(mouseX, mouseY, button)
-                    || settingWireColorBtn.mouseClicked(mouseX, mouseY, button)
-                    || settingCloseBtn.mouseClicked(mouseX, mouseY, button)) {
-                return true;
-            }
-            int sx = this.leftPos + (this.imageWidth - 250) / 2;
-            int sy = this.topPos + (this.imageHeight - 124) / 2;
-            if (mouseX < sx || mouseX > sx + 250 || mouseY < sy || mouseY > sy + 124) {
-                settingsOpen = false;
-                refreshSettingsWidgets();
-            }
-            return true;
-        }
-
-        // 2. 右键快捷菜单优先拦截点击
-        if (contextMenuOpen) {
-            int menuW = 92;
-            int menuH = contextMenuItems.size() * 16 + 4;
-            if (button == 0 && mouseX >= contextMenuX && mouseX <= contextMenuX + menuW
-                    && mouseY >= contextMenuY && mouseY <= contextMenuY + menuH) {
-                int idx = (int) ((mouseY - contextMenuY - 2) / 16);
-                if (idx >= 0 && idx < contextMenuItems.size()) {
-                    Runnable act = contextMenuItems.get(idx).action;
-                    closeContextMenu();
-                    act.run();
-                    return true;
-                }
-            }
-            closeContextMenu();
-            if (button == 0) {
-                return true;
-            }
-        }
+        // 浮层按优先级依次拦截点击
+        if (scopeConfirmOverlay.mouseClicked(mouseX, mouseY, button)) return true;
+        if (itemPickerOverlay.mouseClicked(this.minecraft, mouseX, mouseY, button)) return true;
+        if (groupManagerOverlay.mouseClicked(mouseX, mouseY, button)) return true;
+        if (settingsOverlay.mouseClicked(mouseX, mouseY, button)) return true;
+        if (contextMenuOverlay.mouseClicked(mouseX, mouseY, button)) return true;
 
         if (insidePaletteList(mouseX, mouseY)) {
             for (PaletteRow row : paletteRows) {
@@ -2148,8 +1852,7 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
                 if (editingModule == null) syncGraphToServer();
             }
             case CREATE_LINK_OUT -> {
-                pickingItemNode = node;
-                pickingItemSlotB = (localX >= NODE_W / 2.0);
+                itemPickerOverlay.open(node, localX >= NODE_W / 2.0);
                 closeContextMenu();
             }
             case CHANNEL_IN, CHANNEL_OUT, NET_DEVICE_READ, NET_DEVICE_ACTUATE, VAR_GET, VAR_SET, SUB_INPUT, SUB_OUTPUT, SUBGRAPH -> beginTextEdit(node);
@@ -2285,58 +1988,11 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
 
     @Override
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
-        if (pendingScopeTier >= 0) {
-            if (keyCode == 256) {
-                pendingScopeTier = -1;
-                pendingScopeAffectedCount = 0;
-                return true;
-            }
-            return true;
-        }
-        if (pickingItemNode != null) {
-            if (keyCode == 256) {
-                pickingItemNode = null;
-                return true;
-            }
-            return true;
-        }
-        if (varManagerOpen) {
-            if (keyCode == 256) {
-                varManagerOpen = false;
-                refreshSettingsWidgets();
-                return true;
-            }
-            if (keyCode == 257 || keyCode == 335) {
-                if (groupManagerTab == 0) {
-                    commitVariableCreateOrAssign();
-                } else {
-                    String gname = varNameBox.getValue().trim();
-                    GroupTreeData.GroupNode created = activeGroupTree().createGroup(null, gname.isEmpty() ? null : gname);
-                    if (created != null) {
-                        syncGraphToServer();
-                        rebuildPaletteButtons();
-                        showToast("已新建分组：" + created.name);
-                    }
-                }
-                return true;
-            }
-            if (varNameBox.isFocused()) {
-                return varNameBox.keyPressed(keyCode, scanCode, modifiers) || true;
-            }
-            if (varValueBox.isFocused()) {
-                return varValueBox.keyPressed(keyCode, scanCode, modifiers) || true;
-            }
-            return true;
-        }
-        if (keyCode == 256 && settingsOpen) {
-            settingsOpen = false;
-            refreshSettingsWidgets();
-            return true;
-        }
-        if (keyCode == 256 && contextMenuOpen) {
-            closeContextMenu();
-            return true;
-        }
+        if (scopeConfirmOverlay.keyPressed(keyCode)) return true;
+        if (itemPickerOverlay.keyPressed(keyCode)) return true;
+        if (groupManagerOverlay.keyPressed(keyCode, scanCode, modifiers)) return true;
+        if (settingsOverlay.keyPressed(keyCode)) return true;
+        if (contextMenuOverlay.keyPressed(keyCode)) return true;
         if (textEditBox != null && textEditBox.isVisible() && textEditBox.isFocused()) {
             if (keyCode == 257 || keyCode == 335) {
                 commitTextEdit();
@@ -2390,13 +2046,7 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
 
     @Override
     public boolean charTyped(char codePoint, int modifiers) {
-        if (varManagerOpen) {
-            if (varNameBox.isFocused()) {
-                return varNameBox.charTyped(codePoint, modifiers);
-            }
-            if (varValueBox.isFocused()) {
-                return varValueBox.charTyped(codePoint, modifiers);
-            }
+        if (groupManagerOverlay.charTyped(codePoint, modifiers)) {
             return true;
         }
         return super.charTyped(codePoint, modifiers);
@@ -2438,7 +2088,7 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
         int plBottom = paletteListBottom();
         gui.fill(plLeft, plTop, plRight, plBottom, 0xFF3A271D);
         gui.enableScissor(plLeft, plTop, plRight, plBottom);
-        boolean mouseInPalette = !isAnyModalOpen() && !contextMenuOpen && insidePaletteList(mouseX, mouseY);
+        boolean mouseInPalette = !isAnyModalOpen() && !contextMenuOverlay.isOpen() && insidePaletteList(mouseX, mouseY);
         int mx = mouseInPalette ? mouseX : -9999;
         int my = mouseInPalette ? mouseY : -9999;
         for (PaletteRow row : paletteRows) {
@@ -2794,7 +2444,7 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
         gui.fill(x - 1, Math.min(y1, y2), x + 1, Math.max(y1, y2) + 1, color);
     }
 
-    private static String formatValue(double v) {
+    static String formatValue(double v) {
         if (Math.abs(v - Math.rint(v)) < 1e-3) {
             return Long.toString(Math.round(v));
         }
@@ -2846,473 +2496,15 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
         }
     }
 
-    private void renderSettingsOverlay(GuiGraphics gui, int mouseX, int mouseY, float partialTick) {
-        gui.fill(this.leftPos, this.topPos, this.leftPos + imageWidth, this.topPos + imageHeight, 0x88000000);
-        int w = 250;
-        int h = 124;
-        int sx = this.leftPos + (this.imageWidth - w) / 2;
-        int sy = this.topPos + (this.imageHeight - h) / 2;
-
-        gui.fill(sx - 2, sy - 2, sx + w + 2, sy + h + 2, COL_WOOD_OUTER);
-        gui.fill(sx - 1, sy - 1, sx + w + 1, sy + h + 1, COL_WOOD_LIGHT);
-        gui.fill(sx, sy, sx + w, sy + h, COL_WOOD_PANEL);
-        gui.fill(sx, sy, sx + w, sy + 20, COL_PARCHMENT_MID);
-        gui.fill(sx, sy + 19, sx + w, sy + 20, COL_WOOD_OUTER);
-        gui.drawString(this.font, "控制终端编辑器设置", sx + 10, sy + 6, 0xFF3A2618, false);
-
-        gui.drawString(this.font, "鼠标操作方式:", sx + 12, sy + 33, 0xFFF2E6D0, false);
-        gui.drawString(this.font, "常数拖入融合:", sx + 12, sy + 57, 0xFFF2E6D0, false);
-        gui.drawString(this.font, "重叠连线分色:", sx + 12, sy + 81, 0xFFF2E6D0, false);
-
-        settingMouseBtn.render(gui, mouseX, mouseY, partialTick);
-        settingFuseBtn.render(gui, mouseX, mouseY, partialTick);
-        settingWireColorBtn.render(gui, mouseX, mouseY, partialTick);
-        settingCloseBtn.render(gui, mouseX, mouseY, partialTick);
-    }
-
-    private List<GroupTreeData.FlatRow> collectCurrentGroupFlatRows() {
-        if (groupManagerTab == 0) {
-            List<String> keys = new ArrayList<>();
-            for (Map.Entry<String, double[]> e : collectVariableEntries()) {
-                keys.add(e.getKey());
-            }
-            return localGraph.getVariableGroups().flatten(keys);
-        }
-        if (groupManagerTab == 1) {
-            List<String> keys = new ArrayList<>();
-            for (GraphNode m : localGraph.getModuleLibrary()) {
-                if (m.moduleId != null && !m.moduleId.isEmpty()) {
-                    keys.add(m.moduleId);
-                }
-            }
-            return localGraph.getModuleGroups().flatten(keys);
-        }
-        ControlTerminalBlockEntity be = menu.getBlockEntity();
-        List<String> keys = new ArrayList<>();
-        if (be != null) {
-            for (WirelessNetworkManager.NetworkDeviceInfo d : be.getNetworkDevices()) {
-                keys.add(d.deviceKey());
-            }
-        }
-        return localGraph.getNetworkGroups().flatten(keys);
-    }
-
-    private boolean handleVarManagerRowClick(double mouseX, double mouseY) {
-        int vx = this.leftPos + (this.imageWidth - 316) / 2;
-        int vy = this.topPos + (this.imageHeight - 206) / 2;
-        int listTop = vy + 78;
-        int rowH = 16;
-        List<GroupTreeData.FlatRow> rows = collectCurrentGroupFlatRows();
-        GroupTreeData tree = activeGroupTree();
-
-        for (int i = 0; i < 6; i++) {
-            int idx = varListScroll + i;
-            if (idx >= rows.size()) break;
-            int ry = listTop + i * rowH;
-            if (mouseY >= ry && mouseY < ry + rowH - 1) {
-                GroupTreeData.FlatRow row = rows.get(idx);
-                if (row.isGroup() && row.group() != null) {
-                    GroupTreeData.GroupNode grp = row.group();
-                    // 组行按钮：[++ 194..220] [名 224..246] [散 250..272] [× 276..298]
-                    if (mouseX >= vx + 194 && mouseX <= vx + 220) {
-                        if (tree.getGroupDepth(grp.id) < GroupTreeData.MAX_DEPTH) {
-                            String subName = varNameBox.getValue().trim();
-                            GroupTreeData.GroupNode sub = tree.createGroup(grp.id, subName.isEmpty() ? null : subName);
-                            if (sub != null) {
-                                syncGraphToServer();
-                                rebuildPaletteButtons();
-                                showToast("已建子组：" + sub.name);
-                            }
-                        } else {
-                            showToast("已达最大 5 层嵌套深度");
-                        }
-                        return true;
-                    }
-                    if (mouseX >= vx + 224 && mouseX <= vx + 246) {
-                        String newName = varNameBox.getValue().trim();
-                        if (!newName.isEmpty() && tree.renameGroup(grp.id, newName)) {
-                            syncGraphToServer();
-                            rebuildPaletteButtons();
-                            showToast("组已改名为：" + newName);
-                        } else {
-                            varNameBox.setValue(grp.name);
-                            varNameBox.setFocused(true);
-                            showToast("请在输入框输入新组名后再点「名」");
-                        }
-                        return true;
-                    }
-                    if (mouseX >= vx + 250 && mouseX <= vx + 272) {
-                        tree.ungroup(grp.id);
-                        syncGraphToServer();
-                        rebuildPaletteButtons();
-                        showToast("已解散分组：" + grp.name);
-                        return true;
-                    }
-                    if (mouseX >= vx + 276 && mouseX <= vx + 298) {
-                        tree.deleteGroup(grp.id);
-                        syncGraphToServer();
-                        rebuildPaletteButtons();
-                        showToast("已删除分组：" + grp.name);
-                        return true;
-                    }
-                    // 点击组标题区域折叠/展开
-                    tree.toggleCollapse(grp.id);
-                    rebuildPaletteButtons();
-                    return true;
-                }
-
-                // 条目行点击
-                String key = row.itemKey();
-                if (key == null) return false;
-                // 通用「组」迁移按钮 [166..190]
-                if (mouseX >= vx + 166 && mouseX <= vx + 190) {
-                    String dest = tree.cycleItemGroup(key);
-                    if (dest == null) {
-                        showToast("请先点右上角「+ 新建组」创建分组");
-                    } else {
-                        syncGraphToServer();
-                        rebuildPaletteButtons();
-                        showToast("已移至：" + dest);
-                    }
-                    return true;
-                }
-
-                if (groupManagerTab == 0) {
-                    // 变量：[赋值 194..222] [读 226..248] [写 252..274] [删 278..300]
-                    double curVal = 0.0;
-                    for (Map.Entry<String, double[]> e : collectVariableEntries()) {
-                        if (e.getKey().equals(key)) { curVal = e.getValue()[1]; break; }
-                    }
-                    if (mouseX >= vx + 194 && mouseX <= vx + 222) {
-                        varNameBox.setValue(key);
-                        varValueBox.setValue(formatValue(curVal));
-                        varValueBox.setFocused(true);
-                        varNameBox.setFocused(false);
-                        return true;
-                    }
-                    if (mouseX >= vx + 226 && mouseX <= vx + 248) {
-                        spawnVarNodeFromManager(NodeType.VAR_GET, key);
-                        return true;
-                    }
-                    if (mouseX >= vx + 252 && mouseX <= vx + 274) {
-                        spawnVarNodeFromManager(NodeType.VAR_SET, key);
-                        return true;
-                    }
-                    if (mouseX >= vx + 278 && mouseX <= vx + 300) {
-                        localGraph.removeVariable(key);
-                        syncGraphToServer();
-                        showToast("已删除变量 $" + key);
-                        return true;
-                    }
-                } else if (groupManagerTab == 1) {
-                    // 封装：[放置 194..226] [编辑 230..262] [删 266..298]
-                    GraphNode mod = localGraph.findModule(key);
-                    if (mod == null) return false;
-                    if (mouseX >= vx + 194 && mouseX <= vx + 226) {
-                        varManagerOpen = false;
-                        refreshSettingsWidgets();
-                        placeLibraryModuleOnCanvas(mod);
-                        return true;
-                    }
-                    if (mouseX >= vx + 230 && mouseX <= vx + 262) {
-                        varManagerOpen = false;
-                        refreshSettingsWidgets();
-                        openModuleEditor(mod.copy(), null);
-                        return true;
-                    }
-                    if (mouseX >= vx + 266 && mouseX <= vx + 298) {
-                        localGraph.removeModuleFromLibrary(key);
-                        syncGraphToServer();
-                        rebuildPaletteButtons();
-                        showToast("已删除封装模块");
-                        return true;
-                    }
-                } else {
-                    // 网络设备：[读 194..242] [控 248..298]
-                    ControlTerminalBlockEntity be = menu.getBlockEntity();
-                    if (be == null) return false;
-                    WirelessNetworkManager.NetworkDeviceInfo dev = null;
-                    for (WirelessNetworkManager.NetworkDeviceInfo d : be.getNetworkDevices()) {
-                        if (d.deviceKey().equals(key)) { dev = d; break; }
-                    }
-                    if (dev == null) return false;
-                    if (mouseX >= vx + 194 && mouseX <= vx + 242) {
-                        spawnNetworkDeviceNode(NodeType.NET_DEVICE_READ, dev);
-                        return true;
-                    }
-                    if (mouseX >= vx + 248 && mouseX <= vx + 298) {
-                        spawnNetworkDeviceNode(NodeType.NET_DEVICE_ACTUATE, dev);
-                        return true;
-                    }
-                }
-            }
-        }
-        return false;
-    }
-
-    private void renderVarManagerOverlay(GuiGraphics gui, int mouseX, int mouseY, float partialTick) {
-        gui.fill(this.leftPos, this.topPos, this.leftPos + imageWidth, this.topPos + imageHeight, 0x88000000);
-        int w = 316;
-        int h = 206;
-        int vx = this.leftPos + (this.imageWidth - w) / 2;
-        int vy = this.topPos + (this.imageHeight - h) / 2;
-
-        gui.fill(vx - 2, vy - 2, vx + w + 2, vy + h + 2, COL_WOOD_OUTER);
-        gui.fill(vx - 1, vy - 1, vx + w + 1, vy + h + 1, COL_WOOD_LIGHT);
-        gui.fill(vx, vy, vx + w, vy + h, COL_WOOD_PANEL);
-        gui.fill(vx, vy, vx + w, vy + 20, COL_PARCHMENT_MID);
-        gui.fill(vx, vy + 19, vx + w, vy + 20, COL_WOOD_OUTER);
-        String headerTitle = switch (groupManagerTab) {
-            case 1 -> "分类分组管理 — 封装模块库（支持 5 层嵌套分组）";
-            case 2 -> "分类分组管理 — 无线网络设备（读取信息 / 远程操作）";
-            default -> "分类分组管理 — 变量管理（创建 / 赋值 / 5 层分组）";
-        };
-        gui.drawString(this.font, headerTitle, vx + 10, vy + 6, 0xFF3A2618, false);
-
-        groupTabVarBtn.render(gui, mouseX, mouseY, partialTick);
-        groupTabModBtn.render(gui, mouseX, mouseY, partialTick);
-        groupTabNetBtn.render(gui, mouseX, mouseY, partialTick);
-        groupAddRootBtn.render(gui, mouseX, mouseY, partialTick);
-
-        varNameBox.render(gui, mouseX, mouseY, partialTick);
-        if (groupManagerTab == 0) {
-            varValueBox.render(gui, mouseX, mouseY, partialTick);
-            varCreateAssignBtn.render(gui, mouseX, mouseY, partialTick);
-        } else {
-            gui.drawString(this.font, "← 输入组名后点「+ 新建组」或组行「++」「名」", vx + 130, vy + 49, 0xFFD9CCB2, false);
-        }
-
-        gui.drawString(this.font, "树形分组列表（滚轮翻页，点「组」切换归属）:", vx + 10, vy + 66, 0xFFF2D272, false);
-        int listTop = vy + 78;
-        gui.fill(vx + 8, listTop - 2, vx + w - 8, listTop + 98, COL_WOOD_WELL);
-
-        List<GroupTreeData.FlatRow> rows = collectCurrentGroupFlatRows();
-        GroupTreeData tree = activeGroupTree();
-        if (rows.isEmpty()) {
-            String emptyHint = switch (groupManagerTab) {
-                case 1 -> "暂无封装模块，可先新建分组或封装电路模块";
-                case 2 -> "暂无已绑定的无线设备（用网络连接器右键控制终端后再贴附设备）";
-                default -> "暂无变量，请在上方输入名称与数值后点击「创建 / 赋值变量」";
-            };
-            gui.drawString(this.font, emptyHint, vx + 14, listTop + 40, 0xFFAFA89C, false);
-        } else {
-            int maxScroll = Math.max(0, rows.size() - 6);
-            if (varListScroll > maxScroll) varListScroll = maxScroll;
-
-            Map<String, Double> varValMap = new HashMap<>();
-            if (groupManagerTab == 0) {
-                for (Map.Entry<String, double[]> e : collectVariableEntries()) {
-                    varValMap.put(e.getKey(), e.getValue()[1]);
-                }
-            }
-            Map<String, WirelessNetworkManager.NetworkDeviceInfo> devMap = new HashMap<>();
-            if (groupManagerTab == 2 && menu.getBlockEntity() != null) {
-                for (WirelessNetworkManager.NetworkDeviceInfo d : menu.getBlockEntity().getNetworkDevices()) {
-                    devMap.put(d.deviceKey(), d);
-                }
-            }
-
-            for (int i = 0; i < 6; i++) {
-                int idx = varListScroll + i;
-                if (idx >= rows.size()) break;
-                int ry = listTop + i * 16;
-                GroupTreeData.FlatRow row = rows.get(idx);
-                int indent = Math.min(4, row.depth()) * 8;
-
-                if (row.isGroup() && row.group() != null) {
-                    GroupTreeData.GroupNode grp = row.group();
-                    gui.fill(vx + 10, ry, vx + w - 10, ry + 15, 0xFF4B3728);
-                    gui.fill(vx + 10, ry, vx + 12, ry + 15, COL_BRASS_ACCENT);
-                    String gLabel = (grp.collapsed ? "▶ " : "▼ ") + grp.name + " (" + row.groupItemCount() + ")";
-                    if (gLabel.length() > 18) gLabel = gLabel.substring(0, 18) + "..";
-                    gui.drawString(this.font, gLabel, vx + 14 + indent, ry + 4, COL_SELECT_GOLD, false);
-
-                    boolean canSub = tree.getGroupDepth(grp.id) < GroupTreeData.MAX_DEPTH;
-                    drawMiniPill(gui, vx + 194, ry + 1, 26, 13, "++", mouseX, mouseY, canSub ? 0xFF3E5E48 : 0xFF383838);
-                    drawMiniPill(gui, vx + 224, ry + 1, 22, 13, "名", mouseX, mouseY, 0xFF5A4A30);
-                    drawMiniPill(gui, vx + 250, ry + 1, 22, 13, "散", mouseX, mouseY, 0xFF4E4A66);
-                    drawMiniPill(gui, vx + 276, ry + 1, 22, 13, "×", mouseX, mouseY, 0xFF6B3532);
-                } else if (row.itemKey() != null) {
-                    String key = row.itemKey();
-                    gui.fill(vx + 10, ry, vx + w - 10, ry + 15, (i % 2 == 0) ? 0xFF3A291F : 0xFF33241B);
-                    drawMiniPill(gui, vx + 166, ry + 1, 24, 13, "组", mouseX, mouseY, 0xFF4C4338);
-
-                    if (groupManagerTab == 0) {
-                        double val = varValMap.getOrDefault(key, 0.0);
-                        String label = "$" + key + " = " + formatValue(val);
-                        if (label.length() > 16) label = label.substring(0, 16) + "..";
-                        gui.drawString(this.font, label, vx + 14 + indent, ry + 4, 0xFFF2E6D0, false);
-
-                        drawMiniPill(gui, vx + 194, ry + 1, 28, 13, "赋值", mouseX, mouseY, 0xFF5A4530);
-                        drawMiniPill(gui, vx + 226, ry + 1, 22, 13, "读", mouseX, mouseY, 0xFF3B5A47);
-                        drawMiniPill(gui, vx + 252, ry + 1, 22, 13, "写", mouseX, mouseY, 0xFF475066);
-                        drawMiniPill(gui, vx + 278, ry + 1, 22, 13, "删", mouseX, mouseY, 0xFF6B3532);
-                    } else if (groupManagerTab == 1) {
-                        GraphNode mod = localGraph.findModule(key);
-                        String title = (mod != null && mod.textParam != null && !mod.textParam.isBlank()) ? mod.textParam : "封装模块";
-                        if (title.length() > 16) title = title.substring(0, 16) + "..";
-                        gui.drawString(this.font, title, vx + 14 + indent, ry + 4, 0xFFE6CFA0, false);
-
-                        drawMiniPill(gui, vx + 194, ry + 1, 32, 13, "放置", mouseX, mouseY, 0xFF3B5A47);
-                        drawMiniPill(gui, vx + 230, ry + 1, 32, 13, "编辑", mouseX, mouseY, 0xFF5A4530);
-                        drawMiniPill(gui, vx + 266, ry + 1, 32, 13, "删", mouseX, mouseY, 0xFF6B3532);
-                    } else {
-                        WirelessNetworkManager.NetworkDeviceInfo dev = devMap.get(key);
-                        if (dev != null) {
-                            String freqTag = (dev.frequency() != null && !dev.frequency().isEmpty()) ? ("[" + dev.frequency() + "]") : "";
-                            String lbl = (dev.online() ? "● " : "○ ") + dev.label() + freqTag + "=" + formatValue(dev.liveValue());
-                            if (lbl.length() > 17) lbl = lbl.substring(0, 17) + "..";
-                            gui.drawString(this.font, lbl, vx + 14 + indent, ry + 4, dev.online() ? 0xFF9BE8B4 : 0xFFE89B90, false);
-
-                            drawMiniPill(gui, vx + 194, ry + 1, 48, 13, "读信息", mouseX, mouseY, 0xFF3B5A47);
-                            drawMiniPill(gui, vx + 248, ry + 1, 50, 13, "操作设备", mouseX, mouseY, 0xFF5A4530);
-                        }
-                    }
-                }
-            }
-        }
-        varCloseBtn.render(gui, mouseX, mouseY, partialTick);
-    }
-
-    private void drawMiniPill(GuiGraphics gui, int x, int y, int w, int h, String text, int mx, int my, int baseCol) {
-        boolean hov = mx >= x && mx <= x + w && my >= y && my <= y + h;
-        gui.fill(x, y, x + w, y + h, hov ? COL_BRASS_ACCENT : baseCol);
-        int tw = this.font.width(text);
-        gui.drawString(this.font, text, x + (w - tw) / 2, y + 3, hov ? 0xFF2B1C14 : 0xFFF2E6D0, false);
-    }
-
-    private void renderScopeConfirmOverlay(GuiGraphics gui, int mouseX, int mouseY, float partialTick) {
-        gui.fill(this.leftPos, this.topPos, this.leftPos + imageWidth, this.topPos + imageHeight, 0x99000000);
-        int w = 236;
-        int h = 92;
-        int cx = this.leftPos + (this.imageWidth - w) / 2;
-        int cy = this.topPos + (this.imageHeight - h) / 2;
-
-        gui.fill(cx - 2, cy - 2, cx + w + 2, cy + h + 2, COL_WOOD_OUTER);
-        gui.fill(cx - 1, cy - 1, cx + w + 1, cy + h + 1, COL_BRASS_ACCENT);
-        gui.fill(cx, cy, cx + w, cy + h, COL_WOOD_PANEL);
-        gui.fill(cx, cy, cx + w, cy + 20, COL_PARCHMENT_MID);
-        gui.fill(cx, cy + 19, cx + w, cy + 20, COL_WOOD_OUTER);
-        gui.drawString(this.font, "调整封装范围确认", cx + 10, cy + 6, 0xFF3A2618, false);
-
-        String line1 = "切换为 [" + GraphNode.scopeTierLabel(pendingScopeTier) + "] 范围将移动 " + pendingScopeAffectedCount + " 个节点位置";
-        gui.drawString(this.font, line1, cx + 12, cy + 30, 0xFFF2E6D0, false);
-        gui.drawString(this.font, "超出边界的节点会被自动拉回框内，是否继续？", cx + 12, cy + 44, 0xFFD9CCB2, false);
-
-        scopeConfirmYesBtn.render(gui, mouseX, mouseY, partialTick);
-        scopeConfirmNoBtn.render(gui, mouseX, mouseY, partialTick);
-    }
-
-    private boolean handleItemPickerSlotClick(double mouseX, double mouseY) {
-        if (pickingItemNode == null || this.minecraft == null || this.minecraft.player == null) {
-            return false;
-        }
-        int ix = this.leftPos + (this.imageWidth - 236) / 2;
-        int iy = this.topPos + (this.imageHeight - 146) / 2;
-        int gridX = ix + 14;
-        int gridY = iy + 36;
-        Inventory inv = this.minecraft.player.getInventory();
-        for (int slot = 0; slot < 36; slot++) {
-            int col = slot % 9;
-            int row = slot / 9;
-            int sx = gridX + col * 23;
-            int sy = gridY + row * 20;
-            if (mouseX >= sx && mouseX <= sx + 18 && mouseY >= sy && mouseY <= sy + 18) {
-                ItemStack stack = inv.getItem(slot);
-                if (!stack.isEmpty()) {
-                    ResourceLocation key = ForgeRegistries.ITEMS.getKey(stack.getItem());
-                    if (key != null) {
-                        if (pickingItemSlotB) {
-                            pickingItemNode.itemParamB = key.toString();
-                        } else {
-                            pickingItemNode.itemParamA = key.toString();
-                        }
-                    }
-                    if (editingModule == null) syncGraphToServer();
-                    pickingItemNode = null;
-                    return true;
-                }
-            }
-        }
-        return false;
-    }
-
-    private void renderItemPickerOverlay(GuiGraphics gui, int mouseX, int mouseY, float partialTick) {
-        gui.fill(this.leftPos, this.topPos, this.leftPos + imageWidth, this.topPos + imageHeight, 0x88000000);
-        int w = 236;
-        int h = 146;
-        int ix = this.leftPos + (this.imageWidth - w) / 2;
-        int iy = this.topPos + (this.imageHeight - h) / 2;
-
-        gui.fill(ix - 2, iy - 2, ix + w + 2, iy + h + 2, COL_WOOD_OUTER);
-        gui.fill(ix - 1, iy - 1, ix + w + 1, iy + h + 1, COL_WOOD_LIGHT);
-        gui.fill(ix, iy, ix + w, iy + h, COL_WOOD_PANEL);
-        gui.fill(ix, iy, ix + w, iy + 20, COL_PARCHMENT_MID);
-        gui.fill(ix, iy + 19, ix + w, iy + 20, COL_WOOD_OUTER);
-        String title = pickingItemSlotB ? "选择机械无线频率物品 #2" : "选择机械无线频率物品 #1";
-        gui.drawString(this.font, title, ix + 10, iy + 6, 0xFF3A2618, false);
-        gui.drawString(this.font, "点击背包中的物品设为频率（兼容机械动力无线红石）", ix + 10, iy + 24, 0xFFD9CCB2, false);
-
-        int gridX = ix + 14;
-        int gridY = iy + 36;
-        if (this.minecraft != null && this.minecraft.player != null) {
-            Inventory inv = this.minecraft.player.getInventory();
-            for (int slot = 0; slot < 36; slot++) {
-                int col = slot % 9;
-                int row = slot / 9;
-                int sx = gridX + col * 23;
-                int sy = gridY + row * 20;
-                boolean hov = mouseX >= sx && mouseX <= sx + 18 && mouseY >= sy && mouseY <= sy + 18;
-                gui.fill(sx, sy, sx + 18, sy + 18, hov ? COL_BRASS_ACCENT : COL_WOOD_WELL);
-                gui.fill(sx + 1, sy + 1, sx + 17, sy + 17, 0xFF2F241D);
-                ItemStack stack = inv.getItem(slot);
-                if (!stack.isEmpty()) {
-                    gui.renderItem(stack, sx + 1, sy + 1);
-                }
-            }
-        }
-
-        itemPickerClearBtn.render(gui, mouseX, mouseY, partialTick);
-        itemPickerManualBtn.render(gui, mouseX, mouseY, partialTick);
-        itemPickerCloseBtn.render(gui, mouseX, mouseY, partialTick);
-    }
-
-    private void renderContextMenuOverlay(GuiGraphics gui, int mouseX, int mouseY) {
-        int menuW = 92;
-        int menuH = contextMenuItems.size() * 16 + 4;
-        gui.fill(contextMenuX - 1, contextMenuY - 1, contextMenuX + menuW + 1, contextMenuY + menuH + 1, COL_WOOD_OUTER);
-        gui.fill(contextMenuX, contextMenuY, contextMenuX + menuW, contextMenuY + menuH, COL_WOOD_WELL);
-        for (int i = 0; i < contextMenuItems.size(); i++) {
-            int iy = contextMenuY + 2 + i * 16;
-            boolean hov = mouseX >= contextMenuX && mouseX <= contextMenuX + menuW
-                    && mouseY >= iy && mouseY < iy + 16;
-            if (hov) {
-                gui.fill(contextMenuX + 1, iy, contextMenuX + menuW - 1, iy + 15, COL_BRASS_ACCENT);
-            }
-            gui.drawString(this.font, contextMenuItems.get(i).label,
-                    contextMenuX + 6, iy + 4, hov ? 0xFF2B1C14 : 0xFFF2E6D0, false);
-        }
-    }
-
     @Override
     public void render(GuiGraphics gui, int mouseX, int mouseY, float partialTick) {
         this.renderBackground(gui);
         super.render(gui, mouseX, mouseY, partialTick);
-        if (contextMenuOpen) {
-            renderContextMenuOverlay(gui, mouseX, mouseY);
-        }
-        if (settingsOpen) {
-            renderSettingsOverlay(gui, mouseX, mouseY, partialTick);
-        }
-        if (varManagerOpen) {
-            renderVarManagerOverlay(gui, mouseX, mouseY, partialTick);
-        }
-        if (pickingItemNode != null) {
-            renderItemPickerOverlay(gui, mouseX, mouseY, partialTick);
-        }
-        if (pendingScopeTier >= 0) {
-            renderScopeConfirmOverlay(gui, mouseX, mouseY, partialTick);
-        }
+        contextMenuOverlay.render(gui, this.font, mouseX, mouseY);
+        settingsOverlay.render(gui, this.font, mouseX, mouseY, partialTick);
+        groupManagerOverlay.render(gui, this.font, mouseX, mouseY, partialTick);
+        itemPickerOverlay.render(gui, this.font, this.minecraft, mouseX, mouseY, partialTick);
+        scopeConfirmOverlay.render(gui, this.font, mouseX, mouseY, partialTick);
         this.renderTooltip(gui, mouseX, mouseY);
     }
 }
