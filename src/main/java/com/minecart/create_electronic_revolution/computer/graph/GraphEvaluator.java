@@ -1,0 +1,771 @@
+package com.minecart.create_electronic_revolution.computer.graph;
+
+import com.minecart.create_electronic_revolution.Config;
+import net.minecraft.nbt.CompoundTag;
+import java.util.Arrays;
+import net.minecraft.world.level.Level;
+
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Deque;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+
+/**
+ * 服务端权威节点图求值器：
+ * <ul>
+ *   <li>缓存邻接表 {@code wiresBySource} 与增量脏节点传播；</li>
+ *   <li>封装模块（SUBGRAPH）内部修改时同步增量重编译子求值器，彻底修复封装内部连线修改后输出为 0 的问题；</li>
+ *   <li>支持持久化变量表同步与机械动力无线红石（CREATE_LINK_OUT）双物品频率发射。</li>
+ * </ul>
+ */
+public class GraphEvaluator {
+
+    public record CreateLinkSignal(String itemA, String itemB, int strength) {}
+
+    private static final double EPS = 1e-6;
+
+    private List<GraphNode> compiledOrder = Collections.emptyList();
+    private final Map<Integer, List<GraphWire>> wiresBySource = new HashMap<>();
+    private final Map<Integer, double[]> nodeInputs = new HashMap<>();
+    private final Map<Integer, Double> lastOutputs = new HashMap<>();
+    private final Map<Integer, double[]> lastMultiOutputs = new HashMap<>();
+    private final Map<Integer, Integer> lastRedstoneByNode = new HashMap<>();
+    private final Map<Integer, CreateLinkSignal> activeCreateLinks = new HashMap<>();
+    private final Map<Integer, GraphEvaluator> subEvaluators = new HashMap<>();
+    private final Set<Integer> pendingDirtyNodes = new HashSet<>();
+
+    private boolean initialized = false;
+    private int lastIncomingRedstone = Integer.MIN_VALUE;
+    private boolean lastTimingUnlocked = false;
+    private final Map<Integer, Double> lastChannelReads = new HashMap<>();
+    private final Map<String, Double> variables = new HashMap<>();
+    private final Map<Integer, Double> lastVarReads = new HashMap<>();
+    private final Map<Long, Double> lastInjectedInputs = new HashMap<>();
+    private Map<Long, Double> currentInjectedInputs = Collections.emptyMap();
+
+    // 时序与状态节点运行态
+    private final Map<Integer, Deque<Double>> delayBuffers = new HashMap<>();
+    private final Map<Integer, Boolean> latchStates = new HashMap<>();
+    private final Map<Integer, Boolean> hystStates = new HashMap<>();
+    private final Map<Integer, Integer> pulseCounters = new HashMap<>();
+    private final Map<Integer, Boolean> pulsePrevInputs = new HashMap<>();
+    private final Map<Integer, Integer> counters = new HashMap<>();
+    private final Map<Integer, Boolean> counterPrevInputs = new HashMap<>();
+    private final Map<Integer, Integer> clockTimers = new HashMap<>();
+    private final Map<Integer, Double> smoothStates = new HashMap<>();
+
+    private int lastRedstoneOutput = 0;
+
+    public void recompile(NodeGraph graph) {
+        rebuildCompiledStructure(graph);
+        resetRuntime();
+        if (graph != null) {
+            variables.putAll(graph.getDeclaredVariables());
+        }
+    }
+
+    public void updateGraphIncremental(NodeGraph oldGraph, NodeGraph newGraph) {
+        rebuildCompiledStructure(newGraph);
+        if (!initialized || oldGraph == null) {
+            if (newGraph != null) {
+                variables.putAll(newGraph.getDeclaredVariables());
+            }
+            markAllDirty();
+            return;
+        }
+
+        // 同步变量管理界面中创建/修改/删除的声明变量
+        Map<String, Double> oldVars = oldGraph.getDeclaredVariables();
+        Map<String, Double> newVars = newGraph.getDeclaredVariables();
+        for (Map.Entry<String, Double> entry : newVars.entrySet()) {
+            Double prev = oldVars.get(entry.getKey());
+            if (prev == null || Math.abs(prev - entry.getValue()) > EPS) {
+                variables.put(entry.getKey(), entry.getValue());
+            }
+        }
+        for (String removedKey : oldVars.keySet()) {
+            if (!newVars.containsKey(removedKey)) {
+                variables.remove(removedKey);
+            }
+        }
+
+        Set<Integer> liveIds = new HashSet<>();
+        for (GraphNode n : compiledOrder) {
+            liveIds.add(n.id);
+        }
+        pruneDeletedNodes(liveIds);
+
+        // 1. 检测新增或参数/类型/子图内部发生变化的节点
+        for (GraphNode next : compiledOrder) {
+            GraphNode prev = oldGraph.getNode(next.id);
+            if (prev == null || isNodeLogicChanged(prev, next)) {
+                pendingDirtyNodes.add(next.id);
+                if (prev != null && prev.type != next.type) {
+                    clearSingleNodeState(next.id);
+                } else if (next.type == NodeType.SUBGRAPH) {
+                    GraphEvaluator child = subEvaluators.get(next.id);
+                    if (child != null && next.subGraph != null) {
+                        child.updateGraphIncremental(prev != null ? prev.subGraph : null, next.subGraph);
+                    } else {
+                        subEvaluators.remove(next.id);
+                    }
+                }
+            }
+        }
+
+        // 2. 检测连线拓扑变化，只将受影响的目标节点标脏
+        Set<Long> oldWireKeys = collectWireKeys(oldGraph.getWires());
+        Set<Long> newWireKeys = collectWireKeys(newGraph.getWires());
+        for (GraphWire w : oldGraph.getWires()) {
+            if (!newWireKeys.contains(wireKey(w)) && liveIds.contains(w.toNodeId)) {
+                pendingDirtyNodes.add(w.toNodeId);
+            }
+        }
+        for (GraphWire w : newGraph.getWires()) {
+            if (!oldWireKeys.contains(wireKey(w)) && liveIds.contains(w.toNodeId)) {
+                pendingDirtyNodes.add(w.toNodeId);
+                if (liveIds.contains(w.fromNodeId)) {
+                    pendingDirtyNodes.add(w.fromNodeId);
+                }
+            }
+        }
+    }
+
+    private void rebuildCompiledStructure(NodeGraph graph) {
+        List<GraphNode> order = graph != null ? graph.compileTopologicalOrder() : null;
+        this.compiledOrder = order == null ? Collections.emptyList() : order;
+        this.wiresBySource.clear();
+        if (graph != null) {
+            for (GraphWire wire : graph.getWires()) {
+                this.wiresBySource.computeIfAbsent(wire.fromNodeId, k -> new ArrayList<>()).add(wire);
+            }
+        }
+    }
+
+    private static boolean isNodeLogicChanged(GraphNode a, GraphNode b) {
+        if (a.type != b.type) {
+            return true;
+        }
+        if (Math.abs(a.paramA - b.paramA) > EPS || Math.abs(a.paramB - b.paramB) > EPS) {
+            return true;
+        }
+        if (a.inlineConstA != b.inlineConstA || Math.abs(a.inlineValA - b.inlineValA) > EPS
+                || a.inlineConstB != b.inlineConstB || Math.abs(a.inlineValB - b.inlineValB) > EPS) {
+            return true;
+        }
+        if (!Objects.equals(a.textParam, b.textParam)
+                || !Objects.equals(a.itemParamA, b.itemParamA)
+                || !Objects.equals(a.itemParamB, b.itemParamB)) {
+            return true;
+        }
+        if (a.type == NodeType.SUBGRAPH) {
+            if (a.subInputBindings.size() != b.subInputBindings.size()
+                    || a.subOutputBindings.size() != b.subOutputBindings.size()) {
+                return true;
+            }
+            if ((a.subGraph == null) != (b.subGraph == null)) {
+                return true;
+            }
+            if (a.subGraph != null && !isGraphLogicallyEqual(a.subGraph, b.subGraph)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean isGraphLogicallyEqual(NodeGraph g1, NodeGraph g2) {
+        if (g1 == g2) return true;
+        if (g1 == null || g2 == null) return false;
+        List<GraphNode> n1 = g1.getNodes();
+        List<GraphNode> n2 = g2.getNodes();
+        if (n1.size() != n2.size()) return false;
+        List<GraphWire> w1 = g1.getWires();
+        List<GraphWire> w2 = g2.getWires();
+        if (w1.size() != w2.size()) return false;
+        for (int i = 0; i < n1.size(); i++) {
+            GraphNode a = n1.get(i);
+            GraphNode b = n2.get(i);
+            if (a.id != b.id || isNodeLogicChanged(a, b)) return false;
+        }
+        for (int i = 0; i < w1.size(); i++) {
+            GraphWire a = w1.get(i);
+            GraphWire b = w2.get(i);
+            if (a.fromNodeId != b.fromNodeId || a.fromPin != b.fromPin
+                    || a.toNodeId != b.toNodeId || a.toPin != b.toPin) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static Set<Long> collectWireKeys(List<GraphWire> wires) {
+        Set<Long> set = new HashSet<>();
+        for (GraphWire w : wires) {
+            set.add(wireKey(w));
+        }
+        return set;
+    }
+
+    private static long wireKey(GraphWire w) {
+        return (((long) w.fromNodeId & 0xFFFFL) << 48)
+                | (((long) w.fromPin & 0xFFL) << 40)
+                | (((long) w.toNodeId & 0xFFFFL) << 16)
+                | ((long) w.toPin & 0xFFL);
+    }
+
+    private void pruneDeletedNodes(Set<Integer> liveIds) {
+        nodeInputs.keySet().retainAll(liveIds);
+        lastOutputs.keySet().retainAll(liveIds);
+        lastMultiOutputs.keySet().retainAll(liveIds);
+        lastRedstoneByNode.keySet().retainAll(liveIds);
+        activeCreateLinks.keySet().retainAll(liveIds);
+        subEvaluators.keySet().retainAll(liveIds);
+        lastChannelReads.keySet().retainAll(liveIds);
+        lastVarReads.keySet().retainAll(liveIds);
+        delayBuffers.keySet().retainAll(liveIds);
+        latchStates.keySet().retainAll(liveIds);
+        hystStates.keySet().retainAll(liveIds);
+        pulseCounters.keySet().retainAll(liveIds);
+        pulsePrevInputs.keySet().retainAll(liveIds);
+        counters.keySet().retainAll(liveIds);
+        counterPrevInputs.keySet().retainAll(liveIds);
+        clockTimers.keySet().retainAll(liveIds);
+        smoothStates.keySet().retainAll(liveIds);
+        pendingDirtyNodes.retainAll(liveIds);
+    }
+
+    private void clearSingleNodeState(int id) {
+        delayBuffers.remove(id);
+        latchStates.remove(id);
+        hystStates.remove(id);
+        pulseCounters.remove(id);
+        pulsePrevInputs.remove(id);
+        counters.remove(id);
+        counterPrevInputs.remove(id);
+        clockTimers.remove(id);
+        smoothStates.remove(id);
+        subEvaluators.remove(id);
+        activeCreateLinks.remove(id);
+    }
+
+    private void markAllDirty() {
+        for (GraphNode node : compiledOrder) {
+            pendingDirtyNodes.add(node.id);
+        }
+    }
+
+    public void resetRuntime() {
+        nodeInputs.clear();
+        lastOutputs.clear();
+        lastMultiOutputs.clear();
+        lastRedstoneByNode.clear();
+        activeCreateLinks.clear();
+        subEvaluators.clear();
+        pendingDirtyNodes.clear();
+        lastChannelReads.clear();
+        lastVarReads.clear();
+        variables.clear();
+        lastInjectedInputs.clear();
+        delayBuffers.clear();
+        latchStates.clear();
+        hystStates.clear();
+        pulseCounters.clear();
+        pulsePrevInputs.clear();
+        counters.clear();
+        counterPrevInputs.clear();
+        clockTimers.clear();
+        smoothStates.clear();
+        lastRedstoneOutput = 0;
+        initialized = false;
+        lastIncomingRedstone = Integer.MIN_VALUE;
+    }
+
+    public int getLastRedstoneOutput() {
+        return lastRedstoneOutput;
+    }
+
+    public Map<Integer, Double> getLastOutputs() {
+        return lastOutputs;
+    }
+
+    public Map<Integer, double[]> getLastMultiOutputs() {
+        return lastMultiOutputs;
+    }
+
+    public Map<String, Double> getVariables() {
+        return variables;
+    }
+
+    public Map<Integer, CreateLinkSignal> getActiveCreateLinks() {
+        return activeCreateLinks;
+    }
+
+    public void evaluate(Level level, NodeGraph graph, int incomingRedstone, boolean timingUnlocked) {
+        evaluateWithInjectedInputs(level, graph, incomingRedstone, timingUnlocked, Collections.emptyMap());
+    }
+
+    private void evaluateWithInjectedInputs(Level level, NodeGraph graph, int incomingRedstone,
+                                            boolean timingUnlocked, Map<Long, Double> injectedInputs) {
+        if (compiledOrder.isEmpty() && !graph.isEmpty()) {
+            recompile(graph);
+        }
+        if (compiledOrder.isEmpty()) {
+            lastRedstoneOutput = 0;
+            activeCreateLinks.clear();
+            return;
+        }
+
+        boolean fullPass = !initialized || (timingUnlocked != lastTimingUnlocked);
+        boolean redstoneChanged = (incomingRedstone != lastIncomingRedstone);
+
+        this.currentInjectedInputs = injectedInputs;
+        Set<Integer> dirty = new HashSet<>(pendingDirtyNodes);
+        pendingDirtyNodes.clear();
+
+        // 1. 准备输入缓冲，识别外部输入变化与必须按周期步进的时序节点
+        for (GraphNode node : compiledOrder) {
+            int inCount = node.getInputCount();
+            double[] arr = nodeInputs.get(node.id);
+            if (arr == null || arr.length != inCount) {
+                arr = new double[inCount];
+                nodeInputs.put(node.id, arr);
+                dirty.add(node.id);
+            }
+            if (fullPass) {
+                dirty.add(node.id);
+            }
+            if (node.type == NodeType.SUB_INPUT) {
+                long key = (((long) node.id) << 32);
+                double nextInj = injectedInputs.getOrDefault(key, 0.0);
+                double prevInj = lastInjectedInputs.getOrDefault(key, 0.0);
+                Double prevOut = lastOutputs.get(node.id);
+                if (prevOut == null || Math.abs(prevOut - nextInj) > EPS || Math.abs(nextInj - prevInj) > EPS || fullPass) {
+                    dirty.add(node.id);
+                }
+            }
+            if (!injectedInputs.isEmpty() || !lastInjectedInputs.isEmpty()) {
+                for (int i = 0; i < inCount; i++) {
+                    long key = (((long) node.id) << 32) | (i & 0xFFFFFFFFL);
+                    double nextInj = injectedInputs.getOrDefault(key, 0.0);
+                    double prevInj = lastInjectedInputs.getOrDefault(key, 0.0);
+                    if (Math.abs(nextInj - prevInj) > EPS || fullPass) {
+                        arr[i] = nextInj;
+                        dirty.add(node.id);
+                    }
+                }
+            }
+            switch (node.type) {
+                case CONSTANT -> {
+                    Double prevOut = lastOutputs.get(node.id);
+                    if (prevOut == null || Math.abs(prevOut - node.paramA) > EPS) {
+                        dirty.add(node.id);
+                    }
+                }
+                case VAR_GET -> {
+                    String vk = normalizeVarName(node.textParam);
+                    double cur = variables.getOrDefault(vk, 0.0);
+                    Double prev = lastVarReads.get(node.id);
+                    if (prev == null || Math.abs(cur - prev) > EPS) {
+                        lastVarReads.put(node.id, cur);
+                        dirty.add(node.id);
+                    }
+                }
+                case REDSTONE_IN -> {
+                    if (redstoneChanged) {
+                        dirty.add(node.id);
+                    }
+                }
+                case CHANNEL_IN, NET_DEVICE_READ -> {
+                    double cur = SimpleChannelBus.read(level, node.textParam);
+                    Double prev = lastChannelReads.get(node.id);
+                    if (prev == null || Math.abs(cur - prev) > EPS) {
+                        lastChannelReads.put(node.id, cur);
+                        dirty.add(node.id);
+                    }
+                }
+                case DELAY, PULSE, CLOCK, SMOOTH, SUBGRAPH -> dirty.add(node.id);
+                default -> {
+                }
+            }
+        }
+
+        if (!dirty.isEmpty() && !fullPass) {
+            for (GraphNode node : compiledOrder) {
+                if (dirty.contains(node.id)) {
+                    double[] targetIn = nodeInputs.get(node.id);
+                    if (targetIn != null) {
+                        for (int i = 0; i < targetIn.length; i++) {
+                            long key = (((long) node.id) << 32) | (i & 0xFFFFFFFFL);
+                            targetIn[i] = injectedInputs.getOrDefault(key, 0.0);
+                        }
+                    }
+                }
+            }
+            for (GraphNode node : compiledOrder) {
+                List<GraphWire> outgoing = wiresBySource.get(node.id);
+                if (outgoing == null) {
+                    continue;
+                }
+                double[] cachedOut = lastMultiOutputs.get(node.id);
+                if (cachedOut == null) {
+                    continue;
+                }
+                for (GraphWire wire : outgoing) {
+                    if (dirty.contains(wire.toNodeId)) {
+                        double[] targetIn = nodeInputs.get(wire.toNodeId);
+                        if (targetIn != null && wire.toPin >= 0 && wire.toPin < targetIn.length) {
+                            targetIn[wire.toPin] = (wire.fromPin >= 0 && wire.fromPin < cachedOut.length)
+                                    ? cachedOut[wire.fromPin] : 0.0;
+                        }
+                    }
+                }
+            }
+        }
+
+        // 2. 拓扑序增量求值
+        for (GraphNode node : compiledOrder) {
+            if (!dirty.contains(node.id)) {
+                continue;
+            }
+            double[] in = nodeInputs.get(node.id);
+            double[] prevMulti = lastMultiOutputs.get(node.id);
+            double[] multiOut;
+
+            if (node.type == NodeType.SUBGRAPH && node.subGraph != null) {
+                GraphEvaluator child = subEvaluators.computeIfAbsent(node.id, k -> {
+                    GraphEvaluator ev = new GraphEvaluator();
+                    ev.recompile(node.subGraph);
+                    return ev;
+                });
+                // 共享变量表引用视图：先同步父图变量，执行后再写回
+                child.variables.putAll(this.variables);
+
+                Map<Long, Double> childInject = new HashMap<>();
+                for (int i = 0; i < node.subInputBindings.size() && i < in.length; i++) {
+                    int[] bind = node.subInputBindings.get(i);
+                    long key = (((long) bind[0]) << 32) | (bind[1] & 0xFFFFFFFFL);
+                    childInject.put(key, in[i]);
+                }
+                child.evaluateWithInjectedInputs(level, node.subGraph, incomingRedstone, timingUnlocked, childInject);
+                this.variables.putAll(child.variables);
+                lastRedstoneByNode.put(node.id, child.getLastRedstoneOutput());
+
+                int outCount = Math.max(1, node.subOutputBindings.size());
+                multiOut = new double[outCount];
+                for (int i = 0; i < node.subOutputBindings.size(); i++) {
+                    int[] bind = node.subOutputBindings.get(i);
+                    double[] innerVals = child.lastMultiOutputs.get(bind[0]);
+                    double v = (innerVals != null && bind[1] >= 0 && bind[1] < innerVals.length)
+                            ? innerVals[bind[1]]
+                            : child.lastOutputs.getOrDefault(bind[0], 0.0);
+                    multiOut[i] = Double.isFinite(v) ? v : 0.0;
+                }
+            } else if (node.type == NodeType.OUTPUT_DISPLAY) {
+                double val = (in.length > 0 && Double.isFinite(in[0])) ? in[0] : 0.0;
+                int ch = Math.max(1, node.getOutputCount());
+                multiOut = new double[ch];
+                Arrays.fill(multiOut, val);
+            } else {
+                double out;
+                if (node.type.requiresTiming() && !timingUnlocked) {
+                    out = 0.0;
+                } else {
+                    if (node.inlineConstA && in.length > 0) {
+                        in[0] = node.inlineValA;
+                    }
+                    if (node.inlineConstB && in.length > 1) {
+                        in[1] = node.inlineValB;
+                    }
+                    out = computeNode(level, node, in, incomingRedstone);
+                }
+                if (!Double.isFinite(out)) {
+                    out = 0.0;
+                }
+                multiOut = new double[]{out};
+            }
+
+            lastMultiOutputs.put(node.id, multiOut);
+            lastOutputs.put(node.id, multiOut.length > 0 ? multiOut[0] : 0.0);
+
+            if (node.type == NodeType.REDSTONE_OUT) {
+                int clamped = (int) Math.round(Math.max(0.0, Math.min(15.0, in[0])));
+                lastRedstoneByNode.put(node.id, clamped);
+            } else if (node.type == NodeType.CHANNEL_OUT || node.type == NodeType.NET_DEVICE_ACTUATE) {
+                SimpleChannelBus.write(level, node.textParam, in[0]);
+            } else if (node.type == NodeType.CREATE_LINK_OUT) {
+                int strength = 0;
+                if (isTruthy(in[0])) {
+                    strength = in[0] > 1.0 ? Math.min(15, (int) Math.round(in[0])) : 15;
+                }
+                activeCreateLinks.put(node.id, new CreateLinkSignal(
+                        node.itemParamA == null ? "" : node.itemParamA,
+                        node.itemParamB == null ? "" : node.itemParamB,
+                        strength));
+            }
+
+            List<GraphWire> outgoing = wiresBySource.get(node.id);
+            if (outgoing != null) {
+                for (GraphWire wire : outgoing) {
+                    double[] targetIn = nodeInputs.get(wire.toNodeId);
+                    if (targetIn != null && wire.toPin >= 0 && wire.toPin < targetIn.length) {
+                        double val = (wire.fromPin >= 0 && wire.fromPin < multiOut.length)
+                                ? multiOut[wire.fromPin] : 0.0;
+                        boolean targetUncomputed = !lastOutputs.containsKey(wire.toNodeId);
+                        boolean changed = fullPass || prevMulti == null || targetUncomputed || Math.abs(targetIn[wire.toPin] - val) > EPS;
+                        targetIn[wire.toPin] = val;
+                        if (changed) {
+                            dirty.add(wire.toNodeId);
+                        }
+                    }
+                }
+            }
+        }
+
+        int redstoneOut = 0;
+        for (int sig : lastRedstoneByNode.values()) {
+            if (sig > redstoneOut) {
+                redstoneOut = sig;
+            }
+        }
+        this.lastRedstoneOutput = redstoneOut;
+        this.lastIncomingRedstone = incomingRedstone;
+        this.lastTimingUnlocked = timingUnlocked;
+        this.lastInjectedInputs.clear();
+        this.lastInjectedInputs.putAll(injectedInputs);
+        this.initialized = true;
+    }
+
+    private double computeNode(Level level, GraphNode node, double[] in, int incomingRedstone) {
+        return switch (node.type) {
+            case CONSTANT -> node.paramA;
+            case VAR_GET -> variables.getOrDefault(normalizeVarName(node.textParam), 0.0);
+            case VAR_SET -> {
+                variables.put(normalizeVarName(node.textParam), in[0]);
+                yield in[0];
+            }
+            case REDSTONE_IN -> incomingRedstone;
+            case REDSTONE_OUT -> in[0];
+            case CHANNEL_IN, NET_DEVICE_READ -> lastChannelReads.getOrDefault(node.id, SimpleChannelBus.read(level, node.textParam));
+            case CHANNEL_OUT, NET_DEVICE_ACTUATE -> in[0];
+            case CREATE_LINK_OUT -> isTruthy(in[0]) ? (in[0] > 1.0 ? Math.min(15.0, Math.round(in[0])) : 15.0) : 0.0;
+            case ADD -> in[0] + in[1];
+            case SUB -> in[0] - in[1];
+            case MUL -> in[0] * in[1];
+            case DIV -> Math.abs(in[1]) < 1e-6 ? 0.0 : in[0] / in[1];
+            case ABS -> Math.abs(in[0]);
+            case MIN -> Math.min(in[0], in[1]);
+            case MAX -> Math.max(in[0], in[1]);
+            case CLAMP -> {
+                double lo = Math.min(node.paramA, node.paramB);
+                double hi = Math.max(node.paramA, node.paramB);
+                yield Math.max(lo, Math.min(hi, in[0]));
+            }
+            case MAP -> {
+                int mode = Math.floorMod((int) Math.round(node.paramA), 3);
+                yield switch (mode) {
+                    case 0 -> (in[0] / 15.0) * 100.0;
+                    case 1 -> (in[0] / 100.0) * 15.0;
+                    default -> (isTruthy(in[0]) ? 15.0 : 0.0);
+                };
+            }
+            case COMPARE -> {
+                int mode = Math.floorMod((int) Math.round(node.paramA), 5);
+                boolean res = switch (mode) {
+                    case 0 -> in[0] > in[1];
+                    case 1 -> in[0] >= in[1];
+                    case 2 -> in[0] < in[1];
+                    case 3 -> in[0] <= in[1];
+                    default -> Math.abs(in[0] - in[1]) < 1e-4;
+                };
+                yield res ? 1.0 : 0.0;
+            }
+            case AND -> (isLogicTruthy(in[0]) && isLogicTruthy(in[1])) ? 1.0 : 0.0;
+            case OR -> (isLogicTruthy(in[0]) || isLogicTruthy(in[1])) ? 1.0 : 0.0;
+            case XOR -> (isLogicTruthy(in[0]) ^ isLogicTruthy(in[1])) ? 1.0 : 0.0;
+            case NOT -> isLogicTruthy(in[0]) ? 0.0 : 1.0;
+            case SWITCH -> isLogicTruthy(in[0]) ? in[1] : in[2];
+            case HYSTERESIS -> {
+                double lo = Math.min(node.paramA, node.paramB);
+                double hi = Math.max(node.paramA, node.paramB);
+                boolean cur = hystStates.getOrDefault(node.id, false);
+                if (in[0] >= hi) {
+                    cur = true;
+                } else if (in[0] <= lo) {
+                    cur = false;
+                }
+                hystStates.put(node.id, cur);
+                yield cur ? 1.0 : 0.0;
+            }
+            case DELAY -> {
+                int steps = Math.max(1, Math.min(200, (int) Math.round(node.paramA)));
+                Deque<Double> buf = delayBuffers.computeIfAbsent(node.id, k -> new ArrayDeque<>());
+                buf.addLast(in[0]);
+                if (buf.size() > steps) {
+                    yield buf.removeFirst();
+                }
+                yield 0.0;
+            }
+            case LATCH -> {
+                boolean set = isTruthy(in[0]);
+                boolean reset = isTruthy(in[1]);
+                boolean current = latchStates.getOrDefault(node.id, false);
+                if (reset) {
+                    current = false;
+                } else if (set) {
+                    current = true;
+                }
+                latchStates.put(node.id, current);
+                yield current ? 1.0 : 0.0;
+            }
+            case PULSE -> {
+                boolean trigger = isTruthy(in[0]);
+                boolean prev = pulsePrevInputs.getOrDefault(node.id, false);
+                pulsePrevInputs.put(node.id, trigger);
+                int remaining = pulseCounters.getOrDefault(node.id, 0);
+                if (trigger && !prev) {
+                    remaining = Math.max(1, Math.min(200, (int) Math.round(node.paramA)));
+                }
+                if (remaining > 0) {
+                    pulseCounters.put(node.id, remaining - 1);
+                    yield 1.0;
+                }
+                yield 0.0;
+            }
+            case COUNTER -> {
+                boolean inc = isTruthy(in[0]);
+                boolean reset = isTruthy(in[1]);
+                boolean prev = counterPrevInputs.getOrDefault(node.id, false);
+                counterPrevInputs.put(node.id, inc);
+                int count = counters.getOrDefault(node.id, 0);
+                if (reset) {
+                    count = 0;
+                } else if (inc && !prev) {
+                    count++;
+                }
+                counters.put(node.id, count);
+                yield count;
+            }
+            case CLOCK -> {
+                if (!isTruthy(in[0])) {
+                    yield 0.0;
+                }
+                int period = Math.max(2, Math.min(200, (int) Math.round(node.paramA)));
+                int t = clockTimers.getOrDefault(node.id, 0) + 1;
+                if (t >= period) {
+                    t = 0;
+                }
+                clockTimers.put(node.id, t);
+                yield t < (period / 2) ? 1.0 : 0.0;
+            }
+            case SMOOTH -> {
+                double alpha = Math.max(0.05, Math.min(1.0, node.paramA));
+                double prev = smoothStates.getOrDefault(node.id, in[0]);
+                double next = prev + alpha * (in[0] - prev);
+                smoothStates.put(node.id, next);
+                yield next;
+            }
+            case PROBE, OUTPUT_DISPLAY -> in.length > 0 ? in[0] : 0.0;
+            case SUB_INPUT -> currentInjectedInputs.getOrDefault((((long) node.id) << 32), 0.0);
+            case SUB_OUTPUT -> in[0];
+            case SUBGRAPH -> 0.0;
+        };
+    }
+
+    private static String normalizeVarName(String name) {
+        return (name == null || name.isBlank()) ? "变量1" : name.trim();
+    }
+
+    private static boolean isTruthy(double v) {
+        return Math.abs(v) > 1e-4;
+    }
+
+    private static boolean isLogicTruthy(double v) {
+        int mode = Config.SPEC.isLoaded() ? Config.EDITOR_LOGIC_MATH_MODE.get() : 0;
+        if (mode == 2) {
+            return Math.abs(v - 1.0) < 1e-4;
+        }
+        return Math.abs(v) > 1e-4;
+    }
+
+    public CompoundTag serializeLiveMultiOutputs() {
+        CompoundTag tag = new CompoundTag();
+        for (Map.Entry<Integer, double[]> entry : lastMultiOutputs.entrySet()) {
+            double[] arr = entry.getValue();
+            if (arr != null && arr.length > 1) {
+                CompoundTag sub = new CompoundTag();
+                sub.putInt("Len", arr.length);
+                for (int i = 0; i < arr.length; i++) {
+                    sub.putDouble("V" + i, arr[i]);
+                }
+                tag.put(Integer.toString(entry.getKey()), sub);
+            }
+        }
+        return tag;
+    }
+
+    public static Map<Integer, double[]> deserializeLiveMultiOutputs(CompoundTag tag) {
+        Map<Integer, double[]> map = new HashMap<>();
+        if (tag == null) return map;
+        for (String key : tag.getAllKeys()) {
+            try {
+                int id = Integer.parseInt(key);
+                CompoundTag sub = tag.getCompound(key);
+                int len = Math.max(0, Math.min(32, sub.getInt("Len")));
+                double[] arr = new double[len];
+                for (int i = 0; i < len; i++) {
+                    arr[i] = sub.getDouble("V" + i);
+                }
+                map.put(id, arr);
+            } catch (NumberFormatException ignored) {
+            }
+        }
+        return map;
+    }
+
+    public CompoundTag serializeLiveValues() {
+        CompoundTag tag = new CompoundTag();
+        for (Map.Entry<Integer, Double> entry : lastOutputs.entrySet()) {
+            tag.putDouble(Integer.toString(entry.getKey()), entry.getValue());
+        }
+        return tag;
+    }
+
+    public static Map<Integer, Double> deserializeLiveValues(CompoundTag tag) {
+        Map<Integer, Double> map = new HashMap<>();
+        if (tag == null) {
+            return map;
+        }
+        for (String key : tag.getAllKeys()) {
+            try {
+                map.put(Integer.parseInt(key), tag.getDouble(key));
+            } catch (NumberFormatException ignored) {
+            }
+        }
+        return map;
+    }
+
+    public CompoundTag serializeLiveVariables() {
+        CompoundTag tag = new CompoundTag();
+        for (Map.Entry<String, Double> entry : variables.entrySet()) {
+            tag.putDouble(entry.getKey(), entry.getValue());
+        }
+        return tag;
+    }
+
+    public static Map<String, Double> deserializeLiveVariables(CompoundTag tag) {
+        Map<String, Double> map = new HashMap<>();
+        if (tag == null) {
+            return map;
+        }
+        for (String key : tag.getAllKeys()) {
+            map.put(key, tag.getDouble(key));
+        }
+        return map;
+    }
+}

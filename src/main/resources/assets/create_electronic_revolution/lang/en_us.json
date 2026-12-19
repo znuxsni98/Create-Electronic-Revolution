@@ -140,5 +140,15 @@
   "gui.create_electronic_revolution.connector.mode_actuate_speed_rpm": "Mode: Control Speed Controller (RPM)",
   "gui.create_electronic_revolution.connector.mode_fluid_amount": "Mode: Read Fluid Amount (mB)",
   "gui.create_electronic_revolution.connector.mode_boiler_level": "Mode: Read Steam Boiler Level",
-  "gui.create_electronic_revolution.connector.mode_actuate_display": "Mode: Write Display Board / Nixie Tube / Sign"
+  "gui.create_electronic_revolution.connector.mode_actuate_display": "Mode: Write Display Board / Nixie Tube / Sign",
+  "block.create_electronic_revolution.radio_hub": "Radio Network Hub",
+  "gui.create_electronic_revolution.radio_hub.unbound": "Unlinked (place next to a mainframe rack)",
+  "gui.create_electronic_revolution.radio_hub.status_online": "Broadcasting (%s devices discovered)",
+  "gui.create_electronic_revolution.radio_hub.status_offline": "Mainframe Standby (%s devices in range)",
+  "gui.create_electronic_revolution.radio_hub.range": "Scan & Broadcast Range: %s blocks",
+  "message.create_electronic_revolution.radio_hub.unbound": "Radio Network Hub unlinked: place adjacent to any computer rack or bind with a Network Connector.",
+  "message.create_electronic_revolution.radio_hub.online": "Radio Network Hub Online | Range: %s | Discovered Devices: %s",
+  "message.create_electronic_revolution.radio_hub.offline": "Radio Network Hub Standby | Range: %s | Devices in Range: %s",
+  "message.create_electronic_revolution.radio_hub.bind_ok": "Wireless device joined the computer network!",
+  "message.create_electronic_revolution.radio_hub.bind_fail": "Failed to bind device: unloaded or unsupported."
 }

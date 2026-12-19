@@ -1,6 +1,6 @@
 package com.minecart.create_electronic_revolution.network.packet;
 
-import com.minecart.create_electronic_revolution.content.wireless.NetworkConnectorBlockEntity;
+import com.minecart.create_electronic_revolution.init.blockentity.wireless.NetworkConnectorBlockEntity;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.server.level.ServerPlayer;

@@ -155,5 +155,15 @@
   "gui.create_electronic_revolution.connector.mode_actuate_speed_rpm": "模式: 远程调控转速控制器 (RPM)",
   "gui.create_electronic_revolution.connector.mode_fluid_amount": "模式: 采集流体总量 (mB)",
   "gui.create_electronic_revolution.connector.mode_boiler_level": "模式: 采集蒸汽锅炉等级",
-  "gui.create_electronic_revolution.connector.mode_actuate_display": "模式: 写入翻牌显示器 / 辉光管 / 告示牌"
+  "gui.create_electronic_revolution.connector.mode_actuate_display": "模式: 写入翻牌显示器 / 辉光管 / 告示牌",
+  "block.create_electronic_revolution.radio_hub": "电波中枢",
+  "gui.create_electronic_revolution.radio_hub.unbound": "未接入主机（紧贴机柜放置自动接入）",
+  "gui.create_electronic_revolution.radio_hub.status_online": "网络广播中（覆盖内发现 %s 台设备）",
+  "gui.create_electronic_revolution.radio_hub.status_offline": "主机待机（覆盖内发现 %s 台设备）",
+  "gui.create_electronic_revolution.radio_hub.range": "扫描与广播半径：%s 格",
+  "message.create_electronic_revolution.radio_hub.unbound": "电波中枢尚未接入主机：请紧贴任意计算机机柜放置，或用网络连接器远程绑定。",
+  "message.create_electronic_revolution.radio_hub.online": "电波中枢运行中 | 覆盖半径 %s 格 | 网络内已发现 %s 台设备",
+  "message.create_electronic_revolution.radio_hub.offline": "电波中枢待机（主机未运行） | 覆盖半径 %s 格 | 范围内 %s 台设备",
+  "message.create_electronic_revolution.radio_hub.bind_ok": "已将该无线设备一键接入当前计算机网络！",
+  "message.create_electronic_revolution.radio_hub.bind_fail": "接入失败：目标设备未加载或不支持绑定。"
 }

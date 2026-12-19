@@ -1,17 +1,19 @@
 package com.minecart.create_electronic_revolution.network.packet;
 
-import com.minecart.create_electronic_revolution.content.rack.ControlTerminalBlockEntity;
+import com.minecart.create_electronic_revolution.init.blockentity.rack.ControlTerminalBlockEntity;
+import com.minecart.create_electronic_revolution.wireless.WirelessNetworkManager;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.Level;
 import net.minecraftforge.network.NetworkEvent;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.function.Supplier;
 
 /**
- * 客户端 -> 服务端：控制终端操作（开机、关机、切换断电自启、重扫、存盘、读盘）。
+ * 客户端 -> 服务端：控制终端操作（开机、关机、切换断电自启、重扫、存盘、读盘、一键接入扫描到的网络设备）。
  */
 public class TerminalActionPacket {
 
@@ -21,25 +23,38 @@ public class TerminalActionPacket {
         TOGGLE_AUTO_BOOT,
         RESCAN,
         BURN_TO_DISK,
-        LOAD_FROM_DISK
+        LOAD_FROM_DISK,
+        BIND_DEVICE
     }
 
     private final BlockPos pos;
     private final Action action;
+    @Nullable
+    private final BlockPos targetPos;
 
     public TerminalActionPacket(BlockPos pos, Action action) {
+        this(pos, action, null);
+    }
+
+    public TerminalActionPacket(BlockPos pos, Action action, @Nullable BlockPos targetPos) {
         this.pos = pos;
         this.action = action;
+        this.targetPos = targetPos;
     }
 
     public TerminalActionPacket(FriendlyByteBuf buf) {
         this.pos = buf.readBlockPos();
         this.action = buf.readEnum(Action.class);
+        this.targetPos = buf.readBoolean() ? buf.readBlockPos() : null;
     }
 
     public void toBytes(FriendlyByteBuf buf) {
         buf.writeBlockPos(pos);
         buf.writeEnum(action);
+        buf.writeBoolean(targetPos != null);
+        if (targetPos != null) {
+            buf.writeBlockPos(targetPos);
+        }
     }
 
     public void handle(Supplier<NetworkEvent.Context> ctxSupplier) {
@@ -71,6 +86,17 @@ public class TerminalActionPacket {
                         player.displayClientMessage(Component.translatable(ok
                                 ? "message.create_electronic_revolution.disk_load.ok"
                                 : "message.create_electronic_revolution.disk_load.fail"), true);
+                    }
+                    case BIND_DEVICE -> {
+                        if (targetPos != null) {
+                            boolean ok = WirelessNetworkManager.bindScannedDevice(level, primary.getBlockPos(), targetPos);
+                            if (ok) {
+                                primary.forceRescanNow();
+                            }
+                            player.displayClientMessage(Component.translatable(ok
+                                    ? "message.create_electronic_revolution.radio_hub.bind_ok"
+                                    : "message.create_electronic_revolution.radio_hub.bind_fail"), true);
+                        }
                     }
                 }
             }

@@ -30,6 +30,7 @@ public class Config {
     public static final ForgeConfigSpec.IntValue WIRELESS_TERMINAL_RANGE;
     public static final ForgeConfigSpec.IntValue WIRELESS_RELAY_RANGE;
     public static final ForgeConfigSpec.IntValue WIRELESS_ADVANCED_RANGE;
+    public static final ForgeConfigSpec.IntValue RADIO_HUB_RANGE;
 
     // ==================== 计算机机柜参数 ====================
 
@@ -88,6 +89,9 @@ public class Config {
         WIRELESS_ADVANCED_RANGE = BUILDER
                 .comment("高级网络无线终端单跳最大有效通信半径（格）")
                 .defineInRange("wirelessAdvancedRange", 128, 16, 1024);
+        RADIO_HUB_RANGE = BUILDER
+                .comment("电波中枢（计算机网络收发基站）的无线覆盖与设备扫描半径（格）")
+                .defineInRange("radioHubRange", 96, 16, 512);
         BUILDER.pop();
 
         BUILDER.push("machines");

@@ -1,7 +1,7 @@
 package com.minecart.create_electronic_revolution.network.packet;
 
-import com.minecart.create_electronic_revolution.content.graph.NodeGraph;
-import com.minecart.create_electronic_revolution.content.rack.ControlTerminalBlockEntity;
+import com.minecart.create_electronic_revolution.computer.graph.NodeGraph;
+import com.minecart.create_electronic_revolution.init.blockentity.rack.ControlTerminalBlockEntity;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.FriendlyByteBuf;

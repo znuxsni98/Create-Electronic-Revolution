@@ -1,16 +1,17 @@
 package com.minecart.create_electronic_revolution.init.block;
 
 import com.minecart.create_electronic_revolution.CreateElectronicRevolution;
-import com.minecart.create_electronic_revolution.content.rack.AbstractRackBlock;
-import com.minecart.create_electronic_revolution.content.rack.ControlTerminalBlock;
-import com.minecart.create_electronic_revolution.content.rack.DiskWriterBlock;
-import com.minecart.create_electronic_revolution.content.rack.PowerSupplyBlock;
-import com.minecart.create_electronic_revolution.content.rack.ProcessorRackBlock;
-import com.minecart.create_electronic_revolution.content.rack.StorageRackBlock;
-import com.minecart.create_electronic_revolution.content.wireless.AdvancedWirelessTerminalBlock;
-import com.minecart.create_electronic_revolution.content.wireless.NetworkConnectorBlock;
-import com.minecart.create_electronic_revolution.content.wireless.WirelessRelayBlock;
-import com.minecart.create_electronic_revolution.content.wireless.WirelessTerminalBlock;
+import com.minecart.create_electronic_revolution.init.block.base.AbstractRackBlock;
+import com.minecart.create_electronic_revolution.init.block.rack.ControlTerminalBlock;
+import com.minecart.create_electronic_revolution.init.block.rack.DiskWriterBlock;
+import com.minecart.create_electronic_revolution.init.block.rack.PowerSupplyBlock;
+import com.minecart.create_electronic_revolution.init.block.rack.ProcessorRackBlock;
+import com.minecart.create_electronic_revolution.init.block.rack.StorageRackBlock;
+import com.minecart.create_electronic_revolution.init.block.wireless.AdvancedWirelessTerminalBlock;
+import com.minecart.create_electronic_revolution.init.block.wireless.NetworkConnectorBlock;
+import com.minecart.create_electronic_revolution.init.block.wireless.RadioHubBlock;
+import com.minecart.create_electronic_revolution.init.block.wireless.WirelessRelayBlock;
+import com.minecart.create_electronic_revolution.init.block.wireless.WirelessTerminalBlock;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.level.block.Block;
@@ -52,6 +53,10 @@ public class ModBlocks {
             "disk_writer",
             () -> new DiskWriterBlock(rackProperties(5)));
 
+    public static final RegistryObject<Block> RADIO_HUB = registryBlock(
+            "radio_hub",
+            () -> new RadioHubBlock(wirelessProperties(9)));
+
     public static final RegistryObject<Block> WIRELESS_RELAY = registryBlock(
             "wireless_relay",
             () -> new WirelessRelayBlock(wirelessProperties(6)));
@@ -87,6 +92,9 @@ public class ModBlocks {
                 .requiresCorrectToolForDrops()
                 .noOcclusion()
                 .lightLevel(state -> {
+                    if (state.hasProperty(RadioHubBlock.ACTIVE) && state.getValue(RadioHubBlock.ACTIVE)) {
+                        return activeLightLevel;
+                    }
                     if (state.hasProperty(WirelessRelayBlock.ACTIVE) && state.getValue(WirelessRelayBlock.ACTIVE)) {
                         return activeLightLevel;
                     }

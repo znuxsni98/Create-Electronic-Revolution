@@ -1,11 +1,11 @@
 package com.minecart.create_electronic_revolution.init.item;
 
 import com.minecart.create_electronic_revolution.CreateElectronicRevolution;
-import com.minecart.create_electronic_revolution.content.item.AmethystTransistorItem;
-import com.minecart.create_electronic_revolution.content.item.OldHardDriveItem;
-import com.minecart.create_electronic_revolution.content.item.ProgramDiskItem;
-import com.minecart.create_electronic_revolution.content.item.StorageDriveItem;
-import com.minecart.create_electronic_revolution.content.wireless.NetworkConnectorItem;
+import com.minecart.create_electronic_revolution.init.item.custom.AmethystTransistorItem;
+import com.minecart.create_electronic_revolution.init.item.custom.OldHardDriveItem;
+import com.minecart.create_electronic_revolution.init.item.custom.ProgramDiskItem;
+import com.minecart.create_electronic_revolution.init.item.custom.StorageDriveItem;
+import com.minecart.create_electronic_revolution.init.item.custom.NetworkConnectorItem;
 import com.minecart.create_electronic_revolution.init.block.ModBlocks;
 import net.minecraft.world.item.Item;
 import net.minecraftforge.eventbus.api.IEventBus;

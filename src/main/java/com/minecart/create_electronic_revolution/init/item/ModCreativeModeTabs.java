@@ -1,8 +1,8 @@
 package com.minecart.create_electronic_revolution.init.item;
 
 import com.minecart.create_electronic_revolution.CreateElectronicRevolution;
-import com.minecart.create_electronic_revolution.content.graph.PresetProgramManager;
-import com.minecart.create_electronic_revolution.content.item.OldHardDriveItem;
+import com.minecart.create_electronic_revolution.computer.graph.PresetProgramManager;
+import com.minecart.create_electronic_revolution.init.item.custom.OldHardDriveItem;
 import com.minecart.create_electronic_revolution.init.block.ModBlocks;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
@@ -30,6 +30,7 @@ public class ModCreativeModeTabs {
                         output.accept(ModBlocks.PROCESSOR_RACK.get());
                         output.accept(ModBlocks.STORAGE_RACK.get());
                         output.accept(ModBlocks.DISK_WRITER.get());
+                        output.accept(ModBlocks.RADIO_HUB.get());
                         output.accept(ModBlocks.WIRELESS_RELAY.get());
                         output.accept(ModBlocks.WIRELESS_TERMINAL.get());
                         output.accept(ModBlocks.ADVANCED_WIRELESS_TERMINAL.get());

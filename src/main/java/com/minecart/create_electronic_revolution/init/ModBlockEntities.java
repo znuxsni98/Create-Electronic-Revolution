@@ -1,15 +1,16 @@
 package com.minecart.create_electronic_revolution.init;
 
 import com.minecart.create_electronic_revolution.CreateElectronicRevolution;
-import com.minecart.create_electronic_revolution.content.rack.ControlTerminalBlockEntity;
-import com.minecart.create_electronic_revolution.content.rack.DiskWriterBlockEntity;
-import com.minecart.create_electronic_revolution.content.rack.PowerSupplyBlockEntity;
-import com.minecart.create_electronic_revolution.content.rack.ProcessorRackBlockEntity;
-import com.minecart.create_electronic_revolution.content.rack.StorageRackBlockEntity;
-import com.minecart.create_electronic_revolution.content.wireless.AdvancedWirelessTerminalBlockEntity;
-import com.minecart.create_electronic_revolution.content.wireless.NetworkConnectorBlockEntity;
-import com.minecart.create_electronic_revolution.content.wireless.WirelessRelayBlockEntity;
-import com.minecart.create_electronic_revolution.content.wireless.WirelessTerminalBlockEntity;
+import com.minecart.create_electronic_revolution.init.blockentity.rack.ControlTerminalBlockEntity;
+import com.minecart.create_electronic_revolution.init.blockentity.rack.DiskWriterBlockEntity;
+import com.minecart.create_electronic_revolution.init.blockentity.rack.PowerSupplyBlockEntity;
+import com.minecart.create_electronic_revolution.init.blockentity.rack.ProcessorRackBlockEntity;
+import com.minecart.create_electronic_revolution.init.blockentity.rack.StorageRackBlockEntity;
+import com.minecart.create_electronic_revolution.init.blockentity.wireless.AdvancedWirelessTerminalBlockEntity;
+import com.minecart.create_electronic_revolution.init.blockentity.wireless.NetworkConnectorBlockEntity;
+import com.minecart.create_electronic_revolution.init.blockentity.wireless.RadioHubBlockEntity;
+import com.minecart.create_electronic_revolution.init.blockentity.wireless.WirelessRelayBlockEntity;
+import com.minecart.create_electronic_revolution.init.blockentity.wireless.WirelessTerminalBlockEntity;
 import com.minecart.create_electronic_revolution.init.block.ModBlocks;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraftforge.eventbus.api.IEventBus;
@@ -44,6 +45,10 @@ public class ModBlockEntities {
     public static final RegistryObject<BlockEntityType<DiskWriterBlockEntity>> DISK_WRITER =
             BLOCK_ENTITIES.register("disk_writer", () -> BlockEntityType.Builder
                     .of(DiskWriterBlockEntity::new, ModBlocks.DISK_WRITER.get()).build(null));
+
+    public static final RegistryObject<BlockEntityType<RadioHubBlockEntity>> RADIO_HUB =
+            BLOCK_ENTITIES.register("radio_hub", () -> BlockEntityType.Builder
+                    .of(RadioHubBlockEntity::new, ModBlocks.RADIO_HUB.get()).build(null));
 
     public static final RegistryObject<BlockEntityType<WirelessRelayBlockEntity>> WIRELESS_RELAY =
             BLOCK_ENTITIES.register("wireless_relay", () -> BlockEntityType.Builder

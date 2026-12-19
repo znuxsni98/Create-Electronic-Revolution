@@ -1,7 +1,7 @@
 package com.minecart.create_electronic_revolution.init;
 
 import com.minecart.create_electronic_revolution.CreateElectronicRevolution;
-import com.minecart.create_electronic_revolution.content.rack.menu.ControlTerminalMenu;
+import com.minecart.create_electronic_revolution.gui.container.menu.ControlTerminalMenu;
 import net.minecraft.world.inventory.MenuType;
 import net.minecraftforge.common.extensions.IForgeMenuType;
 import net.minecraftforge.eventbus.api.IEventBus;
