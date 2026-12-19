@@ -25,7 +25,7 @@ import org.jetbrains.annotations.Nullable;
 public class WirelessRelayBlock extends BaseEntityBlock {
 
     public static final BooleanProperty ACTIVE = BooleanProperty.create("active");
-    private static final VoxelShape SHAPE = Block.box(2.0, 0.0, 2.0, 14.0, 16.0, 14.0);
+    private static final VoxelShape SHAPE = Block.box(3.0, 0.0, 3.0, 13.0, 16.0, 13.0);
 
     public WirelessRelayBlock(Properties properties) {
         super(properties);
