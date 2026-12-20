@@ -25,6 +25,7 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraftforge.registries.ForgeRegistries;
 import net.minecraft.network.chat.Component;
+import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.player.Inventory;
@@ -134,6 +135,23 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
     private double newLabelStartWX, newLabelStartWY;
     private double newLabelCurWX, newLabelCurWY;
     private int rightPressLabelBoxId = -1;
+    private int rightPressStickyNoteId = -1;
+    private boolean editingStickyNoteText = false;
+    private NodeGraph.StickyNote editingStickyNote = null;
+    private NodeGraph.StickyNote draggingStickyNote = null;
+    private int dragNoteStartX = 0;
+    private int dragNoteStartY = 0;
+    private int lastStickyClickId = -1;
+    private long lastStickyClickMs = 0L;
+    private static final int[] STICKY_NOTE_COLORS = {
+            0xFFF6E27F, 0xFFB8E4B8, 0xFFAAD7F5, 0xFFF4B8C5, 0xFFD6C2F0, 0xFFE8D5B5
+    };
+    // 类画图软件 8 控制点框选调整模式（同时支持标签框与便签）
+    // activeAdjustHandle: -1=无, 0=NW, 1=N, 2=NE, 3=E, 4=SE, 5=S, 6=SW, 7=W, 8=MOVE
+    private NodeGraph.LabelBox adjustingLabelBox = null;
+    private NodeGraph.StickyNote adjustingStickyNote = null;
+    private int activeAdjustHandle = -1;
+    private int adjustStartX, adjustStartY, adjustStartW, adjustStartH;
     private final TerminalNodeHelpOverlay nodeHelpOverlay = new TerminalNodeHelpOverlay();
     private String lastHoveredPaletteKey = null;
     private long paletteHoverStartMs = 0L;
@@ -1218,6 +1236,7 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
     private void openContextMenu(int sx, int sy, double wx, double wy, int nodeId) {
         List<TerminalContextMenuOverlay.MenuItem> entries = new ArrayList<>();
         NodeGraph target = activeGraph();
+        boolean collapseBoxMenu = !Config.SPEC.isLoaded() || Config.EDITOR_COLLAPSE_BOX_MENU.get();
 
         if (nodeId >= 0) {
             GraphNode node = target.getNode(nodeId);
@@ -1268,20 +1287,26 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
                 entries.add(new TerminalContextMenuOverlay.MenuItem("复制节点", () -> {
                     duplicateNodeSet(target, Set.of(node.id), 22, 22);
                 }));
-                entries.add(new TerminalContextMenuOverlay.MenuItem("定位居中节点", () -> focusOnNode(node)));
-                entries.add(new TerminalContextMenuOverlay.MenuItem("选中全部上游", () -> {
-                    recomputeUpstreamDownstream(target);
-                    selectedNodeIds.addAll(upstreamHighlightIds);
-                }));
-                entries.add(new TerminalContextMenuOverlay.MenuItem("选中全部下游", () -> {
-                    recomputeUpstreamDownstream(target);
-                    selectedNodeIds.addAll(downstreamHighlightIds);
-                }));
-                entries.add(new TerminalContextMenuOverlay.MenuItem("断开全部连线", () -> {
-                    pushUndoSnapshot();
-                    target.getWires().removeIf(w -> w.fromNodeId == node.id || w.toNodeId == node.id);
-                    if (editingModule == null) syncGraphToServer();
-                }));
+                if (Config.isContextMenuItemVisible("node_focus")) {
+                    entries.add(new TerminalContextMenuOverlay.MenuItem("定位居中节点", () -> focusOnNode(node)));
+                }
+                if (Config.isContextMenuItemVisible("node_select_rel")) {
+                    entries.add(new TerminalContextMenuOverlay.MenuItem("选中全部上游", () -> {
+                        recomputeUpstreamDownstream(target);
+                        selectedNodeIds.addAll(upstreamHighlightIds);
+                    }));
+                    entries.add(new TerminalContextMenuOverlay.MenuItem("选中全部下游", () -> {
+                        recomputeUpstreamDownstream(target);
+                        selectedNodeIds.addAll(downstreamHighlightIds);
+                    }));
+                }
+                if (Config.isContextMenuItemVisible("node_disconnect")) {
+                    entries.add(new TerminalContextMenuOverlay.MenuItem("断开全部连线", () -> {
+                        pushUndoSnapshot();
+                        target.getWires().removeIf(w -> w.fromNodeId == node.id || w.toNodeId == node.id);
+                        if (editingModule == null) syncGraphToServer();
+                    }));
+                }
                 entries.add(new TerminalContextMenuOverlay.MenuItem("删除节点", () -> {
                     pushUndoSnapshot();
                     target.removeNode(node.id);
@@ -1290,11 +1315,54 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
                 }));
             }
         } else {
+            NodeGraph.StickyNote hitNote = (rightPressStickyNoteId >= 0) ? findStickyNoteById(target, rightPressStickyNoteId) : findStickyNoteAt(target, wx, wy);
+            if (hitNote != null) {
+                final NodeGraph.StickyNote note = hitNote;
+                List<TerminalContextMenuOverlay.MenuItem> noteActions = new ArrayList<>();
+                noteActions.add(new TerminalContextMenuOverlay.MenuItem("调整大小 (拖拽)", () -> enterAdjustStickyNoteMode(note)));
+                noteActions.add(new TerminalContextMenuOverlay.MenuItem("编辑便签内容", () -> beginStickyNoteEdit(note)));
+                noteActions.add(new TerminalContextMenuOverlay.MenuItem("切换便签颜色", () -> {
+                    pushUndoSnapshot();
+                    int idx = 0;
+                    for (int i = 0; i < STICKY_NOTE_COLORS.length; i++) {
+                        if (STICKY_NOTE_COLORS[i] == note.color) { idx = (i + 1) % STICKY_NOTE_COLORS.length; break; }
+                    }
+                    note.color = STICKY_NOTE_COLORS[idx];
+                    if (editingModule == null) syncGraphToServer();
+                }));
+                noteActions.add(new TerminalContextMenuOverlay.MenuItem("放大便签", () -> {
+                    pushUndoSnapshot();
+                    note.w += 36;
+                    note.h += 24;
+                    if (editingModule == null) syncGraphToServer();
+                }));
+                noteActions.add(new TerminalContextMenuOverlay.MenuItem("缩小便签", () -> {
+                    pushUndoSnapshot();
+                    note.w = Math.max(80, note.w - 36);
+                    note.h = Math.max(50, note.h - 24);
+                    if (editingModule == null) syncGraphToServer();
+                }));
+                noteActions.add(new TerminalContextMenuOverlay.MenuItem("删除便签", () -> {
+                    pushUndoSnapshot();
+                    if (adjustingStickyNote == note) exitAdjustMode(false);
+                    target.removeStickyNote(note.id);
+                    if (editingModule == null) syncGraphToServer();
+                }));
+                if (collapseBoxMenu) {
+                    entries.add(TerminalContextMenuOverlay.MenuItem.submenu("便签操作", noteActions));
+                } else {
+                    entries.addAll(noteActions);
+                }
+            }
+
             NodeGraph.LabelBox hitLabel = (rightPressLabelBoxId >= 0) ? findLabelBoxById(target, rightPressLabelBoxId) : findLabelBoxAt(target, wx, wy);
             if (hitLabel != null) {
                 final NodeGraph.LabelBox box = hitLabel;
-                entries.add(new TerminalContextMenuOverlay.MenuItem("标签改名 (支持§)", () -> beginLabelBoxTitleEdit(box)));
-                entries.add(new TerminalContextMenuOverlay.MenuItem("切换标签颜色", () -> {
+                List<TerminalContextMenuOverlay.MenuItem> boxActions = new ArrayList<>();
+                boxActions.add(new TerminalContextMenuOverlay.MenuItem("调整大小 (拖拽)", () -> enterAdjustLabelBoxMode(box)));
+                boxActions.add(new TerminalContextMenuOverlay.MenuItem("标签改名 (支持§)", () -> beginLabelBoxTitleEdit(box)));
+                boxActions.add(new TerminalContextMenuOverlay.MenuItem("切换标签颜色", () -> {
+                    pushUndoSnapshot();
                     int idx = 0;
                     for (int i = 0; i < LABEL_BOX_COLORS.length; i++) {
                         if (LABEL_BOX_COLORS[i] == box.color) { idx = (i + 1) % LABEL_BOX_COLORS.length; break; }
@@ -1302,58 +1370,95 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
                     box.color = LABEL_BOX_COLORS[idx];
                     if (editingModule == null) syncGraphToServer();
                 }));
-                entries.add(new TerminalContextMenuOverlay.MenuItem("放大标签框", () -> {
+                boxActions.add(new TerminalContextMenuOverlay.MenuItem("放大标签框", () -> {
+                    pushUndoSnapshot();
                     box.w += 48;
                     box.h += 32;
                     if (editingModule == null) syncGraphToServer();
                 }));
-                entries.add(new TerminalContextMenuOverlay.MenuItem("缩小标签框", () -> {
+                boxActions.add(new TerminalContextMenuOverlay.MenuItem("缩小标签框", () -> {
+                    pushUndoSnapshot();
                     box.w = Math.max(80, box.w - 48);
                     box.h = Math.max(50, box.h - 32);
                     if (editingModule == null) syncGraphToServer();
                 }));
-                entries.add(new TerminalContextMenuOverlay.MenuItem("删除标签框", () -> {
+                boxActions.add(new TerminalContextMenuOverlay.MenuItem("删除标签框", () -> {
+                    pushUndoSnapshot();
+                    if (adjustingLabelBox == box) exitAdjustMode(false);
                     target.removeLabelBox(box.id);
                     if (editingModule == null) syncGraphToServer();
                 }));
+                if (collapseBoxMenu) {
+                    entries.add(TerminalContextMenuOverlay.MenuItem.submenu("标签框操作", boxActions));
+                } else {
+                    entries.addAll(boxActions);
+                }
             }
+
             int spawnX = (int) Math.round(wx) - NODE_W / 2;
             int spawnY = (int) Math.round(wy) - 20;
-            entries.add(new TerminalContextMenuOverlay.MenuItem("新建标签框 (拖拉范围)", () -> {
-                placingLabelBox = true;
-                draggingNewLabelBox = false;
-                showToast("在画布按住左键拖出标签框大小 (Esc 取消)");
-            }));
+            if (Config.isContextMenuItemVisible("sticky_note")) {
+                entries.add(new TerminalContextMenuOverlay.MenuItem("新建便签", () -> {
+                    pushUndoSnapshot();
+                    NodeGraph.StickyNote created = target.addStickyNote(
+                            (int) Math.round(wx) - 65, (int) Math.round(wy) - 38,
+                            130, 76, "", STICKY_NOTE_COLORS[0]);
+                    if (editingModule == null) syncGraphToServer();
+                    beginStickyNoteEdit(created);
+                }));
+            }
+            if (Config.isContextMenuItemVisible("label_box")) {
+                entries.add(new TerminalContextMenuOverlay.MenuItem("新建标签框 (拖拉)", () -> {
+                    placingLabelBox = true;
+                    draggingNewLabelBox = false;
+                    showToast("在画布按住左键拖出标签框大小 (Esc 取消)");
+                }));
+            }
             if (!selectedNodeIds.isEmpty()) {
                 entries.add(new TerminalContextMenuOverlay.MenuItem("复制已选 (" + selectedNodeIds.size() + ")", () -> {
                     duplicateNodeSet(target, new LinkedHashSet<>(selectedNodeIds), 24, 24);
                 }));
             }
-            entries.add(new TerminalContextMenuOverlay.MenuItem("添加常数", () -> addNodeAtWorld(NodeType.CONSTANT, spawnX, spawnY)));
-            entries.add(new TerminalContextMenuOverlay.MenuItem("变量管理面板", () -> openGroupManager(0)));
-            entries.add(new TerminalContextMenuOverlay.MenuItem("添加读取变量", () -> addNodeAtWorld(NodeType.VAR_GET, spawnX, spawnY)));
-            entries.add(new TerminalContextMenuOverlay.MenuItem("添加写入变量", () -> addNodeAtWorld(NodeType.VAR_SET, spawnX, spawnY)));
-            if (editingModule != null) {
-                entries.add(new TerminalContextMenuOverlay.MenuItem("添加封装输入", () -> addNodeAtWorld(NodeType.SUB_INPUT, spawnX, spawnY)));
-                entries.add(new TerminalContextMenuOverlay.MenuItem("添加封装输出", () -> addNodeAtWorld(NodeType.SUB_OUTPUT, spawnX, spawnY)));
-            } else {
-                entries.add(new TerminalContextMenuOverlay.MenuItem("新建封装模块", this::openNewModuleEditor));
+            if (Config.isContextMenuItemVisible("add_const")) {
+                entries.add(new TerminalContextMenuOverlay.MenuItem("添加常数", () -> addNodeAtWorld(NodeType.CONSTANT, spawnX, spawnY)));
             }
-            entries.add(new TerminalContextMenuOverlay.MenuItem(routingMode ? "切回编辑模式" : "切换布线模式", () -> {
-                routingMode = !routingMode;
-                updateModeButtonVisual();
-            }));
-
-            if (!undoDeque().isEmpty()) {
-                entries.add(new TerminalContextMenuOverlay.MenuItem("撤销 (Ctrl+Z)", this::performUndo));
+            if (Config.isContextMenuItemVisible("var_panel")) {
+                entries.add(new TerminalContextMenuOverlay.MenuItem("变量管理面板", () -> openGroupManager(0)));
             }
-            if (!redoDeque().isEmpty()) {
-                entries.add(new TerminalContextMenuOverlay.MenuItem("重做 (Ctrl+Y)", this::performRedo));
+            if (Config.isContextMenuItemVisible("var_get")) {
+                entries.add(new TerminalContextMenuOverlay.MenuItem("添加读取变量", () -> addNodeAtWorld(NodeType.VAR_GET, spawnX, spawnY)));
             }
-            entries.add(new TerminalContextMenuOverlay.MenuItem("打开界面设置", () -> {
-                settingsOverlay.open();
-                refreshSettingsWidgets();
-            }));
+            if (Config.isContextMenuItemVisible("var_set")) {
+                entries.add(new TerminalContextMenuOverlay.MenuItem("添加写入变量", () -> addNodeAtWorld(NodeType.VAR_SET, spawnX, spawnY)));
+            }
+            if (Config.isContextMenuItemVisible("module_ops")) {
+                if (editingModule != null) {
+                    entries.add(new TerminalContextMenuOverlay.MenuItem("添加封装输入", () -> addNodeAtWorld(NodeType.SUB_INPUT, spawnX, spawnY)));
+                    entries.add(new TerminalContextMenuOverlay.MenuItem("添加封装输出", () -> addNodeAtWorld(NodeType.SUB_OUTPUT, spawnX, spawnY)));
+                } else {
+                    entries.add(new TerminalContextMenuOverlay.MenuItem("新建封装模块", this::openNewModuleEditor));
+                }
+            }
+            if (Config.isContextMenuItemVisible("routing_mode")) {
+                entries.add(new TerminalContextMenuOverlay.MenuItem(routingMode ? "切回编辑模式" : "切换布线模式", () -> {
+                    routingMode = !routingMode;
+                    updateModeButtonVisual();
+                }));
+            }
+            if (Config.isContextMenuItemVisible("undo_redo")) {
+                if (!undoDeque().isEmpty()) {
+                    entries.add(new TerminalContextMenuOverlay.MenuItem("撤销 (Ctrl+Z)", this::performUndo));
+                }
+                if (!redoDeque().isEmpty()) {
+                    entries.add(new TerminalContextMenuOverlay.MenuItem("重做 (Ctrl+Y)", this::performRedo));
+                }
+            }
+            if (Config.isContextMenuItemVisible("open_settings")) {
+                entries.add(new TerminalContextMenuOverlay.MenuItem("打开界面设置", () -> {
+                    settingsOverlay.open();
+                    refreshSettingsWidgets();
+                }));
+            }
         }
 
         contextMenuOverlay.open(sx, sy, this.leftPos + this.imageWidth, this.topPos + this.imageHeight, entries);
@@ -1890,8 +1995,11 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
         this.editingModuleTitle = false;
         this.editingItemIdText = false;
         this.editingNumericParam = false;
+        this.editingStickyNoteText = false;
+        this.editingStickyNote = null;
         this.editingLabelBoxTitle = true;
         this.editingLabelBox = box;
+        this.textEditBox.setMaxLength(128);
         this.textEditBox.setValue(box.title == null ? "" : box.title);
         this.textEditBox.setVisible(true);
         this.textEditBox.setFocused(true);
@@ -1900,15 +2008,65 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
         showToast("支持 § 颜色代码，例如 §e主控区");
     }
 
+    private void beginStickyNoteEdit(NodeGraph.StickyNote note) {
+        if (note == null) return;
+        this.editingTextNode = null;
+        this.editingModuleTitle = false;
+        this.editingItemIdText = false;
+        this.editingNumericParam = false;
+        this.editingLabelBoxTitle = false;
+        this.editingLabelBox = null;
+        this.editingStickyNoteText = true;
+        this.editingStickyNote = note;
+        this.textEditBox.setMaxLength(512);
+        String display = note.text == null ? "" : note.text.replace("\n", "\\n");
+        this.textEditBox.setValue(display);
+        this.textEditBox.setVisible(true);
+        this.textEditBox.setFocused(true);
+        this.setFocused(this.textEditBox);
+        this.textApplyBtn.visible = true;
+        showToast("输入便签内容 (用 \\n 换行，支持 § 颜色，Enter 确认)");
+    }
+
+    private void enterAdjustLabelBoxMode(NodeGraph.LabelBox box) {
+        this.adjustingStickyNote = null;
+        this.adjustingLabelBox = box;
+        this.activeAdjustHandle = -1;
+        showToast("【调整模式】拖拽 8 个控制点缩放拉长，拖内部移动，点空白或按 Esc/Enter 完成");
+    }
+
+    private void enterAdjustStickyNoteMode(NodeGraph.StickyNote note) {
+        this.adjustingLabelBox = null;
+        this.adjustingStickyNote = note;
+        this.activeAdjustHandle = -1;
+        showToast("【调整模式】拖拽 8 个控制点缩放拉长，拖内部移动，点空白或按 Esc/Enter 完成");
+    }
+
+    private void exitAdjustMode(boolean showHint) {
+        boolean wasActive = (adjustingLabelBox != null || adjustingStickyNote != null);
+        this.adjustingLabelBox = null;
+        this.adjustingStickyNote = null;
+        this.activeAdjustHandle = -1;
+        if (wasActive && showHint) {
+            showToast("已完成框体大小调整");
+        }
+    }
+
     private void commitTextEditIfOpen() {
-        if (editingTextNode != null || editingModuleTitle || editingLabelBoxTitle) {
+        if (editingTextNode != null || editingModuleTitle || editingLabelBoxTitle || editingStickyNoteText) {
             commitTextEdit();
         }
     }
 
     private void commitTextEdit() {
         String val = textEditBox.getValue().trim();
-        if (editingLabelBoxTitle && editingLabelBox != null) {
+        if (editingStickyNoteText && editingStickyNote != null) {
+            pushUndoSnapshot();
+            editingStickyNote.text = val.replace("\\n", "\n");
+            if (editingModule == null) {
+                syncGraphToServer();
+            }
+        } else if (editingLabelBoxTitle && editingLabelBox != null) {
             if (!val.isEmpty()) {
                 pushUndoSnapshot();
                 editingLabelBox.title = val;
@@ -1943,6 +2101,8 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
         editingNumericParam = false;
         editingLabelBoxTitle = false;
         editingLabelBox = null;
+        editingStickyNoteText = false;
+        editingStickyNote = null;
         textEditBox.setVisible(false);
         textEditBox.setFocused(false);
         textApplyBtn.visible = false;
@@ -2383,6 +2543,47 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
                 return true;
             }
         }
+        // 类画图软件 8 控制点调整模式：优先拦截画布内点击
+        if ((adjustingLabelBox != null || adjustingStickyNote != null) && insideCanvas(mouseX, mouseY)) {
+            if (button == 0) {
+                double awx = screenToWorldX(mouseX);
+                double awy = screenToWorldY(mouseY);
+                int bx = adjustingLabelBox != null ? adjustingLabelBox.x : adjustingStickyNote.x;
+                int by = adjustingLabelBox != null ? adjustingLabelBox.y : adjustingStickyNote.y;
+                int bw = adjustingLabelBox != null ? adjustingLabelBox.w : adjustingStickyNote.w;
+                int bh = adjustingLabelBox != null ? adjustingLabelBox.h : adjustingStickyNote.h;
+                int handle = hitTestAdjustHandle(bx, by, bw, bh, awx, awy);
+                if (handle >= 0) {
+                    activeAdjustHandle = handle;
+                    dragStartWorldX = awx;
+                    dragStartWorldY = awy;
+                    adjustStartX = bx;
+                    adjustStartY = by;
+                    adjustStartW = bw;
+                    adjustStartH = bh;
+                    pendingDragUndoSnapshot = activeGraph().toWorkingCanvasNbt();
+                    return true;
+                }
+                if (awx >= bx && awx <= bx + bw && awy >= by && awy <= by + bh) {
+                    activeAdjustHandle = 8; // 拖拽内部平移
+                    dragStartWorldX = awx;
+                    dragStartWorldY = awy;
+                    adjustStartX = bx;
+                    adjustStartY = by;
+                    adjustStartW = bw;
+                    adjustStartH = bh;
+                    pendingDragUndoSnapshot = activeGraph().toWorkingCanvasNbt();
+                    return true;
+                }
+                // 点击外部空白退出调整模式
+                exitAdjustMode(true);
+                return true;
+            } else if (button == 1) {
+                exitAdjustMode(true);
+                return true;
+            }
+        }
+
         // 新建标签框拖拉模式：按住左键画矩形
         if (placingLabelBox && insideCanvas(mouseX, mouseY)) {
             if (button == 0) {
@@ -2635,6 +2836,28 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
             return true;
         }
 
+        // 便签左键交互：双击编辑内容，单击拖拽移动
+        if (button == 0 && !Screen.hasControlDown()) {
+            NodeGraph.StickyNote hitNote = findStickyNoteAt(target, wx, wy);
+            if (hitNote != null) {
+                long now = System.currentTimeMillis();
+                if (lastStickyClickId == hitNote.id && (now - lastStickyClickMs) <= 360L) {
+                    lastStickyClickId = -1;
+                    beginStickyNoteEdit(hitNote);
+                    return true;
+                }
+                lastStickyClickId = hitNote.id;
+                lastStickyClickMs = now;
+                draggingStickyNote = hitNote;
+                dragStartWorldX = wx;
+                dragStartWorldY = wy;
+                dragNoteStartX = hitNote.x;
+                dragNoteStartY = hitNote.y;
+                pendingDragUndoSnapshot = target.toWorkingCanvasNbt();
+                return true;
+            }
+        }
+
         // 标签框右下角缩放手柄 / 标题栏左键拖拽
         if (button == 0 && !Screen.hasControlDown()) {
             NodeGraph.LabelBox hitLabel = findLabelBoxAt(target, wx, wy);
@@ -2667,6 +2890,8 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
             rightPressStartX = mouseX;
             rightPressStartY = mouseY;
             rightPressNodeId = -1;
+            NodeGraph.StickyNote hitNote = findStickyNoteAt(target, wx, wy);
+            rightPressStickyNoteId = hitNote != null ? hitNote.id : -1;
             NodeGraph.LabelBox hitLabel = findLabelBoxAt(target, wx, wy);
             rightPressLabelBoxId = hitLabel != null ? hitLabel.id : -1;
         }
@@ -2797,6 +3022,52 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
                 && Math.hypot(mouseX - rightPressStartX, mouseY - rightPressStartY) > 4.0) {
             rightPressPendingMenu = false;
         }
+        if (activeAdjustHandle >= 0 && button == 0 && (adjustingLabelBox != null || adjustingStickyNote != null)) {
+            int dx = (int) Math.round(screenToWorldX(mouseX) - dragStartWorldX);
+            int dy = (int) Math.round(screenToWorldY(mouseY) - dragStartWorldY);
+            int nx = adjustStartX, ny = adjustStartY, nw = adjustStartW, nh = adjustStartH;
+            int minW = 80, minH = 50;
+            if (activeAdjustHandle == 8) {
+                nx = adjustStartX + dx;
+                ny = adjustStartY + dy;
+            } else {
+                // 左右方向：0=NW, 6=SW, 7=W 移动左边；2=NE, 3=E, 4=SE 移动右边
+                if (activeAdjustHandle == 0 || activeAdjustHandle == 6 || activeAdjustHandle == 7) {
+                    int maxDx = adjustStartW - minW;
+                    int clampedDx = Math.min(dx, maxDx);
+                    nx = adjustStartX + clampedDx;
+                    nw = adjustStartW - clampedDx;
+                } else if (activeAdjustHandle == 2 || activeAdjustHandle == 3 || activeAdjustHandle == 4) {
+                    nw = Math.max(minW, adjustStartW + dx);
+                }
+                // 上下方向：0=NW, 1=N, 2=NE 移动顶边；4=SE, 5=S, 6=SW 移动底边
+                if (activeAdjustHandle == 0 || activeAdjustHandle == 1 || activeAdjustHandle == 2) {
+                    int maxDy = adjustStartH - minH;
+                    int clampedDy = Math.min(dy, maxDy);
+                    ny = adjustStartY + clampedDy;
+                    nh = adjustStartH - clampedDy;
+                } else if (activeAdjustHandle == 4 || activeAdjustHandle == 5 || activeAdjustHandle == 6) {
+                    nh = Math.max(minH, adjustStartH + dy);
+                }
+            }
+            if (adjustingLabelBox != null) {
+                adjustingLabelBox.x = nx;
+                adjustingLabelBox.y = ny;
+                adjustingLabelBox.w = nw;
+                adjustingLabelBox.h = nh;
+            } else if (adjustingStickyNote != null) {
+                adjustingStickyNote.x = nx;
+                adjustingStickyNote.y = ny;
+                adjustingStickyNote.w = nw;
+                adjustingStickyNote.h = nh;
+            }
+            return true;
+        }
+        if (draggingStickyNote != null && button == 0) {
+            draggingStickyNote.x = dragNoteStartX + (int) Math.round(screenToWorldX(mouseX) - dragStartWorldX);
+            draggingStickyNote.y = dragNoteStartY + (int) Math.round(screenToWorldY(mouseY) - dragStartWorldY);
+            return true;
+        }
         if (draggingNewLabelBox && button == 0) {
             newLabelCurWX = screenToWorldX(mouseX);
             newLabelCurWY = screenToWorldY(mouseY);
@@ -2866,6 +3137,32 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
     @Override
     public boolean mouseReleased(double mouseX, double mouseY, int button) {
         this.setDragging(false);
+        if (activeAdjustHandle >= 0 && button == 0) {
+            int cx = adjustingLabelBox != null ? adjustingLabelBox.x : (adjustingStickyNote != null ? adjustingStickyNote.x : adjustStartX);
+            int cy = adjustingLabelBox != null ? adjustingLabelBox.y : (adjustingStickyNote != null ? adjustingStickyNote.y : adjustStartY);
+            int cw = adjustingLabelBox != null ? adjustingLabelBox.w : (adjustingStickyNote != null ? adjustingStickyNote.w : adjustStartW);
+            int ch = adjustingLabelBox != null ? adjustingLabelBox.h : (adjustingStickyNote != null ? adjustingStickyNote.h : adjustStartH);
+            if ((cx != adjustStartX || cy != adjustStartY || cw != adjustStartW || ch != adjustStartH) && pendingDragUndoSnapshot != null) {
+                undoDeque().push(pendingDragUndoSnapshot);
+                while (undoDeque().size() > MAX_UNDO_STEPS) undoDeque().removeLast();
+                redoDeque().clear();
+            }
+            pendingDragUndoSnapshot = null;
+            activeAdjustHandle = -1;
+            if (editingModule == null) syncGraphToServer();
+            return true;
+        }
+        if (draggingStickyNote != null && button == 0) {
+            if ((draggingStickyNote.x != dragNoteStartX || draggingStickyNote.y != dragNoteStartY) && pendingDragUndoSnapshot != null) {
+                undoDeque().push(pendingDragUndoSnapshot);
+                while (undoDeque().size() > MAX_UNDO_STEPS) undoDeque().removeLast();
+                redoDeque().clear();
+            }
+            pendingDragUndoSnapshot = null;
+            draggingStickyNote = null;
+            if (editingModule == null) syncGraphToServer();
+            return true;
+        }
         if (draggingNewLabelBox && button == 0) {
             draggingNewLabelBox = false;
             placingLabelBox = false;
@@ -2982,6 +3279,10 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
         if (scopeConfirmOverlay.keyPressed(keyCode)) return true;
         if (nodeHelpOverlay.keyPressed(keyCode)) return true;
+        if ((adjustingLabelBox != null || adjustingStickyNote != null) && (keyCode == 256 || keyCode == 257 || keyCode == 335)) {
+            exitAdjustMode(true);
+            return true;
+        }
         if (placingLabelBox && keyCode == 256) {
             placingLabelBox = false;
             draggingNewLabelBox = false;
@@ -3022,6 +3323,11 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
                 editingTextNode = null;
                 editingModuleTitle = false;
                 editingItemIdText = false;
+                editingNumericParam = false;
+                editingLabelBoxTitle = false;
+                editingLabelBox = null;
+                editingStickyNoteText = false;
+                editingStickyNote = null;
                 textEditBox.setVisible(false);
                 textEditBox.setFocused(false);
                 textApplyBtn.visible = false;
@@ -3234,6 +3540,8 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
 
         // 绘制标签框（底层半透明分组背景 + 左上角支持 § 格式的标题）
         renderLabelBoxes(gui, target, viewMinX, viewMinY, viewMaxX, viewMaxY);
+        // 绘制便签纸（位于标签框之上、节点之下，支持多行自动换行与 § 颜色）
+        renderStickyNotes(gui, target, viewMinX, viewMinY, viewMaxX, viewMaxY);
 
         // 计算当前选中节点的上下游关联集合
         recomputeUpstreamDownstream(target);
@@ -3349,6 +3657,15 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
                 gui.flush();
                 gui.pose().popPose();
             }
+        }
+
+        // 绘制类画图软件 8 控制点调整框（置顶显示，避免被节点遮挡）
+        if (adjustingLabelBox != null || adjustingStickyNote != null) {
+            gui.pose().pushPose();
+            gui.pose().translate(0.0F, 0.0F, 190.0F);
+            renderAdjustOverlay(gui, wxMouse, wyMouse);
+            gui.flush();
+            gui.pose().popPose();
         }
 
         gui.pose().popPose();
@@ -3928,7 +4245,7 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
         int statusX = TOOL_STRIP_W + PALETTE_W + 6;
         if (statusToastTicks > 0 && !statusToast.isEmpty()) {
             gui.drawString(this.font, statusToast, statusX, imageHeight - 13, 0xFFF2D272, false);
-        } else if (editingTextNode == null && !editingModuleTitle && !editingLabelBoxTitle) {
+        } else if (editingTextNode == null && !editingModuleTitle && !editingLabelBoxTitle && !editingStickyNoteText) {
             String hint;
             if (wiringFromNodeId >= 0) {
                 hint = "点击左侧输入引脚完成连线（右键取消）";
@@ -4140,6 +4457,149 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
             if (b.id == id) return b;
         }
         return null;
+    }
+
+    private NodeGraph.StickyNote findStickyNoteAt(NodeGraph target, double wx, double wy) {
+        List<NodeGraph.StickyNote> notes = target.getStickyNotes();
+        for (int i = notes.size() - 1; i >= 0; i--) {
+            NodeGraph.StickyNote n = notes.get(i);
+            if (wx >= n.x && wx <= n.x + n.w && wy >= n.y && wy <= n.y + n.h) {
+                return n;
+            }
+        }
+        return null;
+    }
+
+    private NodeGraph.StickyNote findStickyNoteById(NodeGraph target, int id) {
+        for (NodeGraph.StickyNote n : target.getStickyNotes()) {
+            if (n.id == id) return n;
+        }
+        return null;
+    }
+
+    private void renderStickyNotes(GuiGraphics gui, NodeGraph target,
+                                   double viewMinX, double viewMinY, double viewMaxX, double viewMaxY) {
+        for (NodeGraph.StickyNote note : target.getStickyNotes()) {
+            if (note.x + note.w < viewMinX || note.x > viewMaxX || note.y + note.h < viewMinY || note.y > viewMaxY) {
+                continue;
+            }
+            int rgb = note.color & 0x00FFFFFF;
+            int r = (rgb >> 16) & 0xFF;
+            int g = (rgb >> 8) & 0xFF;
+            int b = rgb & 0xFF;
+            int bodyCol = 0xEE000000 | rgb;
+            int headerCol = 0xFF000000 | (((r * 82) / 100) << 16) | (((g * 82) / 100) << 8) | ((b * 82) / 100);
+            int borderCol = 0xFF000000 | (((r * 62) / 100) << 16) | (((g * 62) / 100) << 8) | ((b * 62) / 100);
+
+            // 投影
+            gui.fill(note.x + 2, note.y + 2, note.x + note.w + 2, note.y + note.h + 2, 0x44000000);
+            // 便签主体与顶部胶带条
+            gui.fill(note.x, note.y, note.x + note.w, note.y + note.h, bodyCol);
+            gui.fill(note.x, note.y, note.x + note.w, note.y + 12, headerCol);
+            // 边框
+            gui.fill(note.x, note.y, note.x + note.w, note.y + 1, borderCol);
+            gui.fill(note.x, note.y + note.h - 1, note.x + note.w, note.y + note.h, borderCol);
+            gui.fill(note.x, note.y, note.x + 1, note.y + note.h, borderCol);
+            gui.fill(note.x + note.w - 1, note.y, note.x + note.w, note.y + note.h, borderCol);
+            // 右下角折角装饰
+            gui.fill(note.x + note.w - 7, note.y + note.h - 7, note.x + note.w - 1, note.y + note.h - 1, headerCol);
+            gui.drawString(this.font, "便签", note.x + 4, note.y + 2, 0xFF3A2C1A, false);
+
+            // 多行自动换行文本
+            String rawText = (note.text == null || note.text.isEmpty()) ? "双击或右键编辑便签" : note.text;
+            int textColor = (note.text == null || note.text.isEmpty()) ? 0xFF6B5D4A : 0xFF231C14;
+            int maxLineW = Math.max(24, note.w - 10);
+            int curY = note.y + 15;
+            int maxY = note.y + note.h - 10;
+            String[] paragraphs = rawText.split("\n", -1);
+            outer:
+            for (String para : paragraphs) {
+                if (para.isEmpty()) {
+                    curY += 10;
+                    if (curY > maxY) break;
+                    continue;
+                }
+                for (FormattedCharSequence line : this.font.split(Component.literal(para), maxLineW)) {
+                    if (curY > maxY) break outer;
+                    gui.drawString(this.font, line, note.x + 5, curY, textColor, false);
+                    curY += 10;
+                }
+            }
+        }
+    }
+
+    private int[][] getAdjustHandleCenters(int bx, int by, int bw, int bh) {
+        int mx = bx + bw / 2;
+        int my = by + bh / 2;
+        int rx = bx + bw;
+        int bottomY = by + bh;
+        return new int[][]{
+                {bx, by},       // 0: NW
+                {mx, by},       // 1: N
+                {rx, by},       // 2: NE
+                {rx, my},       // 3: E
+                {rx, bottomY},  // 4: SE
+                {mx, bottomY},  // 5: S
+                {bx, bottomY},  // 6: SW
+                {bx, my}        // 7: W
+        };
+    }
+
+    private int hitTestAdjustHandle(int bx, int by, int bw, int bh, double wx, double wy) {
+        double hitRadius = Math.max(5.5, 6.5 / Math.max(0.35, zoom));
+        int[][] centers = getAdjustHandleCenters(bx, by, bw, bh);
+        for (int i = 0; i < centers.length; i++) {
+            if (Math.abs(wx - centers[i][0]) <= hitRadius && Math.abs(wy - centers[i][1]) <= hitRadius) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    private void renderAdjustOverlay(GuiGraphics gui, double wxMouse, double wyMouse) {
+        int bx, by, bw, bh;
+        if (adjustingLabelBox != null) {
+            bx = adjustingLabelBox.x;
+            by = adjustingLabelBox.y;
+            bw = adjustingLabelBox.w;
+            bh = adjustingLabelBox.h;
+        } else if (adjustingStickyNote != null) {
+            bx = adjustingStickyNote.x;
+            by = adjustingStickyNote.y;
+            bw = adjustingStickyNote.w;
+            bh = adjustingStickyNote.h;
+        } else {
+            return;
+        }
+
+        // 高亮虚线感外框
+        int frameCol = 0xFFF2D272;
+        gui.fill(bx - 1, by - 1, bx + bw + 1, by + 1, frameCol);
+        gui.fill(bx - 1, by + bh - 1, bx + bw + 1, by + bh + 1, frameCol);
+        gui.fill(bx - 1, by - 1, bx + 1, by + bh + 1, frameCol);
+        gui.fill(bx + bw - 1, by - 1, bx + bw + 1, by + bh + 1, frameCol);
+
+        // 8 个类画图软件控制点
+        int hovered = (activeAdjustHandle >= 0 && activeAdjustHandle < 8)
+                ? activeAdjustHandle
+                : hitTestAdjustHandle(bx, by, bw, bh, wxMouse, wyMouse);
+        int half = Math.max(3, (int) Math.round(3.5 / Math.max(0.45, zoom)));
+        int[][] centers = getAdjustHandleCenters(bx, by, bw, bh);
+        for (int i = 0; i < centers.length; i++) {
+            int cx = centers[i][0];
+            int cy = centers[i][1];
+            int fillCol = (i == hovered) ? 0xFFFFE57F : 0xFFFFFFFF;
+            gui.fill(cx - half - 1, cy - half - 1, cx + half + 1, cy + half + 1, 0xFF1E1812);
+            gui.fill(cx - half, cy - half, cx + half, cy + half, fillCol);
+        }
+
+        // 右下角实时尺寸提示徽章
+        String sizeLabel = bw + "×" + bh;
+        int badgeW = this.font.width(sizeLabel) + 6;
+        int badgeX = bx + bw - badgeW;
+        int badgeY = by + bh + half + 3;
+        gui.fill(badgeX - 1, badgeY - 1, badgeX + badgeW + 1, badgeY + 11, 0xCC1E1812);
+        gui.drawString(this.font, sizeLabel, badgeX + 3, badgeY + 1, 0xFFF2D272, false);
     }
 
     private void focusOnNode(GraphNode node) {

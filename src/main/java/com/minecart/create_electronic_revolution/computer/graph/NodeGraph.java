@@ -82,6 +82,68 @@ public class NodeGraph {
     public void removeLabelBox(int id) {
         labelBoxes.removeIf(b -> b.id == id);
     }
+
+    private final List<StickyNote> stickyNotes = new ArrayList<>();
+    private int nextStickyNoteId = 1;
+
+    public static class StickyNote {
+        public int id;
+        public int x, y, w, h;
+        public String text;
+        public int color; // ARGB 便签纸底色
+
+        public StickyNote(int id, int x, int y, int w, int h, String text, int color) {
+            this.id = id;
+            this.x = x;
+            this.y = y;
+            this.w = Math.max(80, w);
+            this.h = Math.max(50, h);
+            this.text = (text == null) ? "" : text;
+            this.color = color;
+        }
+
+        public StickyNote copy() {
+            return new StickyNote(id, x, y, w, h, text, color);
+        }
+
+        public CompoundTag toNbt() {
+            CompoundTag t = new CompoundTag();
+            t.putInt("Id", id);
+            t.putInt("X", x);
+            t.putInt("Y", y);
+            t.putInt("W", w);
+            t.putInt("H", h);
+            t.putString("Text", text == null ? "" : text);
+            t.putInt("Color", color);
+            return t;
+        }
+
+        public static StickyNote fromNbt(CompoundTag t) {
+            return new StickyNote(
+                    t.getInt("Id"),
+                    t.getInt("X"),
+                    t.getInt("Y"),
+                    t.getInt("W"),
+                    t.getInt("H"),
+                    t.getString("Text"),
+                    t.contains("Color") ? t.getInt("Color") : 0xFFF6E27F
+            );
+        }
+    }
+
+    public List<StickyNote> getStickyNotes() {
+        return stickyNotes;
+    }
+
+    public StickyNote addStickyNote(int x, int y, int w, int h, String text, int color) {
+        StickyNote note = new StickyNote(nextStickyNoteId++, x, y, w, h, text, color);
+        stickyNotes.add(note);
+        return note;
+    }
+
+    public void removeStickyNote(int id) {
+        stickyNotes.removeIf(n -> n.id == id);
+    }
     /** 已完成的封装模块库：在左侧「封装」选择栏展示，支持反复放置与右侧按钮修改。 */
     private final List<GraphNode> moduleLibrary = new ArrayList<>();
     /** 在独立变量管理界面中创建/赋值的持久化变量表（名称 -> 初始/设定值）。 */
@@ -159,6 +221,12 @@ public class NodeGraph {
         }
         tag.put("LabelBoxes", boxList);
         tag.putInt("NextLabelBoxId", nextLabelBoxId);
+        ListTag noteList = new ListTag();
+        for (StickyNote note : stickyNotes) {
+            noteList.add(note.toNbt());
+        }
+        tag.put("StickyNotes", noteList);
+        tag.putInt("NextStickyNoteId", nextStickyNoteId);
         return tag;
     }
 
@@ -190,6 +258,15 @@ public class NodeGraph {
             if (box.id > maxBoxId) maxBoxId = box.id;
         }
         nextLabelBoxId = Math.max(tag.getInt("NextLabelBoxId"), maxBoxId + 1);
+        stickyNotes.clear();
+        int maxNoteId = 0;
+        ListTag noteList = tag.getList("StickyNotes", Tag.TAG_COMPOUND);
+        for (int i = 0; i < noteList.size(); i++) {
+            StickyNote note = StickyNote.fromNbt(noteList.getCompound(i));
+            stickyNotes.add(note);
+            if (note.id > maxNoteId) maxNoteId = note.id;
+        }
+        nextStickyNoteId = Math.max(tag.getInt("NextStickyNoteId"), maxNoteId + 1);
     }
 
     public void removeModuleFromLibrary(String moduleId) {
@@ -518,6 +595,20 @@ public class NodeGraph {
         }
         tag.put("Wires", wireList);
 
+        ListTag boxList = new ListTag();
+        for (LabelBox box : labelBoxes) {
+            boxList.add(box.toNbt());
+        }
+        tag.put("LabelBoxes", boxList);
+        tag.putInt("NextLabelBoxId", nextLabelBoxId);
+
+        ListTag noteList = new ListTag();
+        for (StickyNote note : stickyNotes) {
+            noteList.add(note.toNbt());
+        }
+        tag.put("StickyNotes", noteList);
+        tag.putInt("NextStickyNoteId", nextStickyNoteId);
+
         ListTag libList = new ListTag();
         for (GraphNode mod : moduleLibrary) {
             libList.add(mod.toNbt());
@@ -573,6 +664,15 @@ public class NodeGraph {
             if (box.id > maxBoxId) maxBoxId = box.id;
         }
         graph.nextLabelBoxId = Math.max(tag.getInt("NextLabelBoxId"), maxBoxId + 1);
+
+        int maxNoteId = 0;
+        ListTag noteList = tag.getList("StickyNotes", Tag.TAG_COMPOUND);
+        for (int i = 0; i < noteList.size(); i++) {
+            StickyNote note = StickyNote.fromNbt(noteList.getCompound(i));
+            graph.stickyNotes.add(note);
+            if (note.id > maxNoteId) maxNoteId = note.id;
+        }
+        graph.nextStickyNoteId = Math.max(tag.getInt("NextStickyNoteId"), maxNoteId + 1);
 
         ListTag libList = tag.getList("ModuleLibrary", Tag.TAG_COMPOUND);
         for (int i = 0; i < libList.size(); i++) {

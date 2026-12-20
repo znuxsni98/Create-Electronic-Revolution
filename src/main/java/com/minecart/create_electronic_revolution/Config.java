@@ -5,6 +5,9 @@ import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.event.config.ModConfigEvent;
 
+import java.util.LinkedHashSet;
+import java.util.Set;
+
 /**
  * 模组通用配置类（Common Config）。
  */
@@ -23,6 +26,8 @@ public class Config {
     public static final ForgeConfigSpec.BooleanValue EDITOR_SIGNAL_PULSES;
     public static final ForgeConfigSpec.BooleanValue EDITOR_RELATION_HIGHLIGHT;
     public static final ForgeConfigSpec.IntValue EDITOR_RELATION_DEPTH;
+    public static final ForgeConfigSpec.BooleanValue EDITOR_COLLAPSE_BOX_MENU;
+    public static final ForgeConfigSpec.ConfigValue<String> EDITOR_CONTEXT_MENU_HIDDEN;
 
     // ==================== 机器参数 ====================
 
@@ -89,6 +94,12 @@ public class Config {
         EDITOR_RELATION_DEPTH = BUILDER
                 .comment("上下游关联高亮最大层数：0=不限（全部），1~12=显示指定层数")
                 .defineInRange("relationHighlightDepth", 0, 0, 12);
+        EDITOR_COLLAPSE_BOX_MENU = BUILDER
+                .comment("右键菜单中是否将标签框/便签的缩放改名等操作折叠为单个二级菜单项（默认开启）")
+                .define("collapseBoxContextMenu", true);
+        EDITOR_CONTEXT_MENU_HIDDEN = BUILDER
+                .comment("右键菜单中被玩家隐藏的功能项键名列表（英文逗号分隔）")
+                .define("contextMenuHiddenItems", "");
         BUILDER.pop();
 
         BUILDER.push("wireless");
@@ -128,7 +139,7 @@ public class Config {
                 .defineInRange("powerSupplyMaxReceive", 4000, 100, 1000000);
         RACK_BASE_ENERGY_PER_TICK = BUILDER
                 .comment("大型机运行时的基础能耗 (FE/tick)")
-                .defineInRange("rackBaseEnergyPerTick", 20, 0, 100000);
+                .defineInRange("rackBaseEnergyPerTick", 20, 0, 10000);
         ENERGY_PER_ELECTRON_TUBE = BUILDER
                 .comment("每个普通电子管增加的能耗 (FE/tick)")
                 .defineInRange("energyPerElectronTube", 4, 0, 10000);
@@ -175,6 +186,54 @@ public class Config {
     }
 
     public static final ForgeConfigSpec SPEC = BUILDER.build();
+
+    public static boolean isContextMenuItemVisible(String key) {
+        if (key == null || key.isEmpty() || !SPEC.isLoaded()) {
+            return true;
+        }
+        String raw = EDITOR_CONTEXT_MENU_HIDDEN.get();
+        if (raw == null || raw.isBlank()) {
+            return true;
+        }
+        for (String part : raw.split(",")) {
+            if (key.equals(part.trim())) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    public static void setContextMenuItemVisible(String key, boolean visible) {
+        if (key == null || key.isEmpty() || !SPEC.isLoaded()) {
+            return;
+        }
+        Set<String> hidden = new LinkedHashSet<>();
+        String raw = EDITOR_CONTEXT_MENU_HIDDEN.get();
+        if (raw != null && !raw.isBlank()) {
+            for (String part : raw.split(",")) {
+                String clean = part.trim();
+                if (!clean.isEmpty()) {
+                    hidden.add(clean);
+                }
+            }
+        }
+        if (visible) {
+            hidden.remove(key);
+        } else {
+            hidden.add(key);
+        }
+        EDITOR_CONTEXT_MENU_HIDDEN.set(String.join(",", hidden));
+        SPEC.save();
+    }
+
+    public static void resetContextMenuConfig() {
+        if (!SPEC.isLoaded()) {
+            return;
+        }
+        EDITOR_COLLAPSE_BOX_MENU.set(true);
+        EDITOR_CONTEXT_MENU_HIDDEN.set("");
+        SPEC.save();
+    }
 
     @SubscribeEvent
     static void onLoad(final ModConfigEvent event) {

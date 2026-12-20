@@ -6,22 +6,45 @@ import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
 
+import java.util.ArrayList;
+import java.util.List;
+
 /**
- * 控制终端编辑器设置弹窗（鼠标操作方式、常数拖入融合、重叠连线分色、逻辑接收数学、
- * 信号流动方块、上下游关联高亮及关联层数）。
+ * 控制终端编辑器设置弹窗（常规编辑器设置 + 自定义右键菜单配置）。
  */
 final class TerminalSettingsOverlay {
 
-    private static final int PANEL_W = 280;
-    private static final int PANEL_H = 224;
+    private static final int PANEL_W = 286;
+    private static final int PANEL_H = 250;
+
+    static final String[][] CONTEXT_MENU_OPTIONS = {
+            {"label_box", "新建标签框"},
+            {"sticky_note", "新建便签"},
+            {"add_const", "添加常数"},
+            {"var_panel", "变量管理面板"},
+            {"var_get", "添加读取变量"},
+            {"var_set", "添加写入变量"},
+            {"module_ops", "封装模块操作"},
+            {"routing_mode", "切换布线模式"},
+            {"undo_redo", "撤销 / 重做"},
+            {"open_settings", "打开界面设置"},
+            {"node_focus", "定位居中节点"},
+            {"node_select_rel", "选中上游/下游"},
+            {"node_disconnect", "断开全部连线"}
+    };
 
     private boolean open = false;
+    private int activeTab = 0; // 0 = 常规设置, 1 = 右键菜单
     private int leftPos;
     private int topPos;
     private int imageWidth;
     private int imageHeight;
     private Runnable onStateChanged = () -> {};
 
+    private CreateStyleButton tabGeneralBtn;
+    private CreateStyleButton tabContextMenuBtn;
+
+    // 常规设置按钮
     private CreateStyleButton mouseBtn;
     private CreateStyleButton fuseBtn;
     private CreateStyleButton wireColorBtn;
@@ -31,6 +54,12 @@ final class TerminalSettingsOverlay {
     private CreateStyleButton depthMinusBtn;
     private CreateStyleButton depthValueBtn;
     private CreateStyleButton depthPlusBtn;
+
+    // 右键菜单自定义按钮
+    private CreateStyleButton collapseBoxBtn;
+    private final List<CreateStyleButton> contextOptionBtns = new ArrayList<>();
+    private CreateStyleButton resetContextBtn;
+
     private CreateStyleButton closeBtn;
 
     void init(int leftPos, int topPos, int imageWidth, int imageHeight, Runnable onStateChanged) {
@@ -43,7 +72,18 @@ final class TerminalSettingsOverlay {
         int sx = leftPos + (imageWidth - PANEL_W) / 2;
         int sy = topPos + (imageHeight - PANEL_H) / 2;
 
-        this.mouseBtn = new CreateStyleButton(sx + 132, sy + 28, 136, 18, Component.empty(), b -> {
+        this.tabGeneralBtn = new CreateStyleButton(sx + 10, sy + 24, 130, 17, Component.literal("常规设置"), b -> {
+            this.activeTab = 0;
+            refreshWidgets();
+        }, CreateStyleButton.Style.WOOD);
+
+        this.tabContextMenuBtn = new CreateStyleButton(sx + 146, sy + 24, 130, 17, Component.literal("右键菜单自定义"), b -> {
+            this.activeTab = 1;
+            refreshWidgets();
+        }, CreateStyleButton.Style.WOOD);
+
+        int gy = sy + 48;
+        this.mouseBtn = new CreateStyleButton(sx + 136, gy, 138, 18, Component.empty(), b -> {
             if (Config.SPEC.isLoaded()) {
                 Config.EDITOR_LEFT_DRAG_PANS.set(!Config.EDITOR_LEFT_DRAG_PANS.get());
                 Config.SPEC.save();
@@ -52,7 +92,7 @@ final class TerminalSettingsOverlay {
             this.onStateChanged.run();
         }, CreateStyleButton.Style.WOOD);
 
-        this.fuseBtn = new CreateStyleButton(sx + 132, sy + 52, 136, 18, Component.empty(), b -> {
+        this.fuseBtn = new CreateStyleButton(sx + 136, gy + 24, 138, 18, Component.empty(), b -> {
             if (Config.SPEC.isLoaded()) {
                 Config.EDITOR_AUTO_FUSE_CONSTANT.set(!Config.EDITOR_AUTO_FUSE_CONSTANT.get());
                 Config.SPEC.save();
@@ -61,7 +101,7 @@ final class TerminalSettingsOverlay {
             this.onStateChanged.run();
         }, CreateStyleButton.Style.WOOD);
 
-        this.wireColorBtn = new CreateStyleButton(sx + 132, sy + 76, 136, 18, Component.empty(), b -> {
+        this.wireColorBtn = new CreateStyleButton(sx + 136, gy + 48, 138, 18, Component.empty(), b -> {
             if (Config.SPEC.isLoaded()) {
                 Config.EDITOR_OVERLAP_WIRE_COLOR.set(!Config.EDITOR_OVERLAP_WIRE_COLOR.get());
                 Config.SPEC.save();
@@ -70,7 +110,7 @@ final class TerminalSettingsOverlay {
             this.onStateChanged.run();
         }, CreateStyleButton.Style.WOOD);
 
-        this.logicMathBtn = new CreateStyleButton(sx + 132, sy + 100, 136, 18, Component.empty(), b -> {
+        this.logicMathBtn = new CreateStyleButton(sx + 136, gy + 72, 138, 18, Component.empty(), b -> {
             if (Config.SPEC.isLoaded()) {
                 int next = (Config.EDITOR_LOGIC_MATH_MODE.get() + 1) % 3;
                 Config.EDITOR_LOGIC_MATH_MODE.set(next);
@@ -80,7 +120,7 @@ final class TerminalSettingsOverlay {
             this.onStateChanged.run();
         }, CreateStyleButton.Style.WOOD);
 
-        this.signalPulseBtn = new CreateStyleButton(sx + 132, sy + 124, 136, 18, Component.empty(), b -> {
+        this.signalPulseBtn = new CreateStyleButton(sx + 136, gy + 96, 138, 18, Component.empty(), b -> {
             if (Config.SPEC.isLoaded()) {
                 Config.EDITOR_SIGNAL_PULSES.set(!Config.EDITOR_SIGNAL_PULSES.get());
                 Config.SPEC.save();
@@ -89,7 +129,7 @@ final class TerminalSettingsOverlay {
             this.onStateChanged.run();
         }, CreateStyleButton.Style.WOOD);
 
-        this.relationBtn = new CreateStyleButton(sx + 132, sy + 148, 136, 18, Component.empty(), b -> {
+        this.relationBtn = new CreateStyleButton(sx + 136, gy + 120, 138, 18, Component.empty(), b -> {
             if (Config.SPEC.isLoaded()) {
                 Config.EDITOR_RELATION_HIGHLIGHT.set(!Config.EDITOR_RELATION_HIGHLIGHT.get());
                 Config.SPEC.save();
@@ -98,7 +138,7 @@ final class TerminalSettingsOverlay {
             this.onStateChanged.run();
         }, CreateStyleButton.Style.WOOD);
 
-        this.depthMinusBtn = new CreateStyleButton(sx + 132, sy + 172, 24, 18, Component.literal("-"), b -> {
+        this.depthMinusBtn = new CreateStyleButton(sx + 136, gy + 144, 24, 18, Component.literal("-"), b -> {
             if (Config.SPEC.isLoaded()) {
                 int cur = Config.EDITOR_RELATION_DEPTH.get();
                 int next = (cur <= 0) ? 12 : (cur - 1);
@@ -109,7 +149,7 @@ final class TerminalSettingsOverlay {
             this.onStateChanged.run();
         }, CreateStyleButton.Style.WOOD);
 
-        this.depthValueBtn = new CreateStyleButton(sx + 158, sy + 172, 84, 18, Component.empty(), b -> {
+        this.depthValueBtn = new CreateStyleButton(sx + 162, gy + 144, 86, 18, Component.empty(), b -> {
             if (Config.SPEC.isLoaded()) {
                 int cur = Config.EDITOR_RELATION_DEPTH.get();
                 Config.EDITOR_RELATION_DEPTH.set(cur == 0 ? 2 : 0);
@@ -119,7 +159,7 @@ final class TerminalSettingsOverlay {
             this.onStateChanged.run();
         }, CreateStyleButton.Style.WOOD);
 
-        this.depthPlusBtn = new CreateStyleButton(sx + 244, sy + 172, 24, 18, Component.literal("+"), b -> {
+        this.depthPlusBtn = new CreateStyleButton(sx + 250, gy + 144, 24, 18, Component.literal("+"), b -> {
             if (Config.SPEC.isLoaded()) {
                 int cur = Config.EDITOR_RELATION_DEPTH.get();
                 int next = (cur >= 12) ? 0 : (cur + 1);
@@ -130,7 +170,41 @@ final class TerminalSettingsOverlay {
             this.onStateChanged.run();
         }, CreateStyleButton.Style.WOOD);
 
-        this.closeBtn = new CreateStyleButton(sx + (PANEL_W - 66) / 2, sy + 198, 66, 18, Component.literal("完成"), b -> {
+        // 右键菜单自定义页控件
+        this.collapseBoxBtn = new CreateStyleButton(sx + 136, sy + 48, 138, 18, Component.empty(), b -> {
+            if (Config.SPEC.isLoaded()) {
+                Config.EDITOR_COLLAPSE_BOX_MENU.set(!Config.EDITOR_COLLAPSE_BOX_MENU.get());
+                Config.SPEC.save();
+            }
+            refreshWidgets();
+            this.onStateChanged.run();
+        }, CreateStyleButton.Style.WOOD);
+
+        this.contextOptionBtns.clear();
+        int gridTop = sy + 74;
+        int colW = 130;
+        for (int i = 0; i < CONTEXT_MENU_OPTIONS.length; i++) {
+            final String key = CONTEXT_MENU_OPTIONS[i][0];
+            int col = i % 2;
+            int row = i / 2;
+            int bx = sx + 10 + col * (colW + 6);
+            int by = gridTop + row * 20;
+            CreateStyleButton optBtn = new CreateStyleButton(bx, by, colW, 17, Component.empty(), b -> {
+                boolean cur = Config.isContextMenuItemVisible(key);
+                Config.setContextMenuItemVisible(key, !cur);
+                refreshWidgets();
+                this.onStateChanged.run();
+            }, CreateStyleButton.Style.WOOD);
+            this.contextOptionBtns.add(optBtn);
+        }
+
+        this.resetContextBtn = new CreateStyleButton(sx + 10, sy + PANEL_H - 26, 78, 18, Component.literal("恢复默认"), b -> {
+            Config.resetContextMenuConfig();
+            refreshWidgets();
+            this.onStateChanged.run();
+        }, CreateStyleButton.Style.WOOD);
+
+        this.closeBtn = new CreateStyleButton(sx + (PANEL_W - 66) / 2, sy + PANEL_H - 26, 66, 18, Component.literal("完成"), b -> {
             this.open = false;
             this.onStateChanged.run();
         }, CreateStyleButton.Style.BRASS);
@@ -160,6 +234,9 @@ final class TerminalSettingsOverlay {
 
     void refreshWidgets() {
         if (mouseBtn == null) return;
+        tabGeneralBtn.setSelected(activeTab == 0);
+        tabContextMenuBtn.setSelected(activeTab == 1);
+
         boolean leftPan = !Config.SPEC.isLoaded() || Config.EDITOR_LEFT_DRAG_PANS.get();
         boolean autoFuse = !Config.SPEC.isLoaded() || Config.EDITOR_AUTO_FUSE_CONSTANT.get();
         boolean overlapColor = !Config.SPEC.isLoaded() || Config.EDITOR_OVERLAP_WIRE_COLOR.get();
@@ -186,21 +263,50 @@ final class TerminalSettingsOverlay {
         relationBtn.setSelected(relHighlight);
         depthValueBtn.setMessage(Component.literal(relDepth <= 0 ? "全部层数" : (relDepth + " 层")));
         depthValueBtn.setSelected(relDepth > 0);
+
+        boolean collapseBox = !Config.SPEC.isLoaded() || Config.EDITOR_COLLAPSE_BOX_MENU.get();
+        collapseBoxBtn.setMessage(Component.literal(collapseBox ? "默认折叠为 1 项" : "全部展开显示"));
+        collapseBoxBtn.setSelected(collapseBox);
+
+        for (int i = 0; i < contextOptionBtns.size() && i < CONTEXT_MENU_OPTIONS.length; i++) {
+            String key = CONTEXT_MENU_OPTIONS[i][0];
+            String label = CONTEXT_MENU_OPTIONS[i][1];
+            boolean vis = Config.isContextMenuItemVisible(key);
+            CreateStyleButton btn = contextOptionBtns.get(i);
+            btn.setMessage(Component.literal((vis ? "✓ " : "✗ ") + label));
+            btn.setSelected(vis);
+        }
     }
 
     boolean mouseClicked(double mouseX, double mouseY, int button) {
         if (!open) return false;
-        if (mouseBtn.mouseClicked(mouseX, mouseY, button)
-                || fuseBtn.mouseClicked(mouseX, mouseY, button)
-                || wireColorBtn.mouseClicked(mouseX, mouseY, button)
-                || logicMathBtn.mouseClicked(mouseX, mouseY, button)
-                || signalPulseBtn.mouseClicked(mouseX, mouseY, button)
-                || relationBtn.mouseClicked(mouseX, mouseY, button)
-                || depthMinusBtn.mouseClicked(mouseX, mouseY, button)
-                || depthValueBtn.mouseClicked(mouseX, mouseY, button)
-                || depthPlusBtn.mouseClicked(mouseX, mouseY, button)
+        if (tabGeneralBtn.mouseClicked(mouseX, mouseY, button)
+                || tabContextMenuBtn.mouseClicked(mouseX, mouseY, button)
                 || closeBtn.mouseClicked(mouseX, mouseY, button)) {
             return true;
+        }
+        if (activeTab == 0) {
+            if (mouseBtn.mouseClicked(mouseX, mouseY, button)
+                    || fuseBtn.mouseClicked(mouseX, mouseY, button)
+                    || wireColorBtn.mouseClicked(mouseX, mouseY, button)
+                    || logicMathBtn.mouseClicked(mouseX, mouseY, button)
+                    || signalPulseBtn.mouseClicked(mouseX, mouseY, button)
+                    || relationBtn.mouseClicked(mouseX, mouseY, button)
+                    || depthMinusBtn.mouseClicked(mouseX, mouseY, button)
+                    || depthValueBtn.mouseClicked(mouseX, mouseY, button)
+                    || depthPlusBtn.mouseClicked(mouseX, mouseY, button)) {
+                return true;
+            }
+        } else {
+            if (collapseBoxBtn.mouseClicked(mouseX, mouseY, button)
+                    || resetContextBtn.mouseClicked(mouseX, mouseY, button)) {
+                return true;
+            }
+            for (CreateStyleButton btn : contextOptionBtns) {
+                if (btn.mouseClicked(mouseX, mouseY, button)) {
+                    return true;
+                }
+            }
         }
         int sx = leftPos + (imageWidth - PANEL_W) / 2;
         int sy = topPos + (imageHeight - PANEL_H) / 2;
@@ -234,23 +340,37 @@ final class TerminalSettingsOverlay {
         gui.fill(sx, sy + 19, sx + PANEL_W, sy + 20, ControlTerminalScreen.COL_WOOD_OUTER);
         gui.drawString(font, "控制终端编辑器设置", sx + 10, sy + 6, 0xFF3A2618, false);
 
-        gui.drawString(font, "鼠标操作方式:", sx + 12, sy + 33, 0xFFF2E6D0, false);
-        gui.drawString(font, "常数拖入融合:", sx + 12, sy + 57, 0xFFF2E6D0, false);
-        gui.drawString(font, "重叠连线分色:", sx + 12, sy + 81, 0xFFF2E6D0, false);
-        gui.drawString(font, "逻辑接收数学:", sx + 12, sy + 105, 0xFFF2E6D0, false);
-        gui.drawString(font, "信号流动方块:", sx + 12, sy + 129, 0xFFF2E6D0, false);
-        gui.drawString(font, "上下游关联高亮:", sx + 12, sy + 153, 0xFFF2E6D0, false);
-        gui.drawString(font, "上下游关联层数:", sx + 12, sy + 177, 0xFFF2E6D0, false);
+        tabGeneralBtn.render(gui, mouseX, mouseY, partialTick);
+        tabContextMenuBtn.render(gui, mouseX, mouseY, partialTick);
 
-        mouseBtn.render(gui, mouseX, mouseY, partialTick);
-        fuseBtn.render(gui, mouseX, mouseY, partialTick);
-        wireColorBtn.render(gui, mouseX, mouseY, partialTick);
-        logicMathBtn.render(gui, mouseX, mouseY, partialTick);
-        signalPulseBtn.render(gui, mouseX, mouseY, partialTick);
-        relationBtn.render(gui, mouseX, mouseY, partialTick);
-        depthMinusBtn.render(gui, mouseX, mouseY, partialTick);
-        depthValueBtn.render(gui, mouseX, mouseY, partialTick);
-        depthPlusBtn.render(gui, mouseX, mouseY, partialTick);
+        if (activeTab == 0) {
+            int gy = sy + 53;
+            gui.drawString(font, "鼠标操作方式:", sx + 12, gy, 0xFFF2E6D0, false);
+            gui.drawString(font, "常数拖入融合:", sx + 12, gy + 24, 0xFFF2E6D0, false);
+            gui.drawString(font, "重叠连线分色:", sx + 12, gy + 48, 0xFFF2E6D0, false);
+            gui.drawString(font, "逻辑接收数学:", sx + 12, gy + 72, 0xFFF2E6D0, false);
+            gui.drawString(font, "信号流动方块:", sx + 12, gy + 96, 0xFFF2E6D0, false);
+            gui.drawString(font, "上下游关联高亮:", sx + 12, gy + 120, 0xFFF2E6D0, false);
+            gui.drawString(font, "上下游关联层数:", sx + 12, gy + 144, 0xFFF2E6D0, false);
+
+            mouseBtn.render(gui, mouseX, mouseY, partialTick);
+            fuseBtn.render(gui, mouseX, mouseY, partialTick);
+            wireColorBtn.render(gui, mouseX, mouseY, partialTick);
+            logicMathBtn.render(gui, mouseX, mouseY, partialTick);
+            signalPulseBtn.render(gui, mouseX, mouseY, partialTick);
+            relationBtn.render(gui, mouseX, mouseY, partialTick);
+            depthMinusBtn.render(gui, mouseX, mouseY, partialTick);
+            depthValueBtn.render(gui, mouseX, mouseY, partialTick);
+            depthPlusBtn.render(gui, mouseX, mouseY, partialTick);
+        } else {
+            gui.drawString(font, "标签框/便签菜单:", sx + 12, sy + 53, 0xFFF2E6D0, false);
+            collapseBoxBtn.render(gui, mouseX, mouseY, partialTick);
+            for (CreateStyleButton btn : contextOptionBtns) {
+                btn.render(gui, mouseX, mouseY, partialTick);
+            }
+            resetContextBtn.render(gui, mouseX, mouseY, partialTick);
+        }
+
         closeBtn.render(gui, mouseX, mouseY, partialTick);
     }
 }
