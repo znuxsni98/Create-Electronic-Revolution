@@ -15,10 +15,15 @@ import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
 import net.minecraft.core.Direction;
 import net.minecraft.world.level.block.state.BlockState;
 
+import java.util.List;
+
 /**
  * 模块化控制台 3D 渲染器：
  * 仅由合并控制器的渲染器一次性绘制整个 W×D 无缝外框与所有 32×32 网格上的 3D 控件
  * （按钮、拉杆、二态开关、三色刻度滑杆、旋钮、三色刻度机械表盘、指示灯、微型屏）。
+ *
+ * <p>采用两阶段绘制：Pass 1 批量绘制所有 3D 实心几何体，Pass 2 统一绘制文字，
+ * 避免 {@code Font.drawInBatch} 切换缓冲区导致后续控件使用字体图集渲染。</p>
  */
 public class ControlConsoleRenderer implements BlockEntityRenderer<ControlConsoleBlockEntity> {
 
@@ -61,7 +66,8 @@ public class ControlConsoleRenderer implements BlockEntityRenderer<ControlConsol
         poseStack.mulPose(Axis.YP.rotationDegrees(yRot));
 
         // 控制器本地坐标系：u ∈ [0, spanW] -> x = u - 0.5；v ∈ [0, spanD] -> z = v - 0.5
-        float deckY = 0.25F;
+        // deckY 略高于方块顶面 0.25F，彻底避免与控制台面板顶面产生 Z-fighting
+        float deckY = 0.252F;
         float spanW = be.getSpanW();
         float spanD = be.getSpanD();
         float minX = -0.5F;
@@ -70,17 +76,19 @@ public class ControlConsoleRenderer implements BlockEntityRenderer<ControlConsol
         float maxZ = -0.5F + spanD;
         float rim = 0.032F;
 
+        List<ControlConsoleBlockEntity.ConsoleWidget> widgets = be.getWidgets();
+        float unit = 1.0F / ControlConsoleBlockEntity.GRID_PER_BLOCK;
+
+        // ==================== Pass 1：所有 3D 实心几何体 ====================
         VertexConsumer solid = Rack3DPrimitives.solidConsumer(buffer);
 
         // 整个合并控制台外围的无缝黄铜镶边
-        Rack3DPrimitives.drawBox(solid, poseStack, minX, deckY, minZ, maxX, deckY + 0.035F, minZ + rim, 0.72F, 0.56F, 0.26F, 1.0F, ambientLight, packedOverlay);
-        Rack3DPrimitives.drawBox(solid, poseStack, minX, deckY, maxZ - rim, maxX, deckY + 0.035F, maxZ, 0.72F, 0.56F, 0.26F, 1.0F, ambientLight, packedOverlay);
-        Rack3DPrimitives.drawBox(solid, poseStack, minX, deckY, minZ + rim, minX + rim, deckY + 0.035F, maxZ - rim, 0.72F, 0.56F, 0.26F, 1.0F, ambientLight, packedOverlay);
-        Rack3DPrimitives.drawBox(solid, poseStack, maxX - rim, deckY, minZ + rim, maxX, deckY + 0.035F, maxZ - rim, 0.72F, 0.56F, 0.26F, 1.0F, ambientLight, packedOverlay);
+        Rack3DPrimitives.drawBox(solid, poseStack, minX, deckY, minZ, maxX, deckY + 0.036F, minZ + rim, 0.72F, 0.56F, 0.26F, 1.0F, ambientLight, packedOverlay);
+        Rack3DPrimitives.drawBox(solid, poseStack, minX, deckY, maxZ - rim, maxX, deckY + 0.036F, maxZ, 0.72F, 0.56F, 0.26F, 1.0F, ambientLight, packedOverlay);
+        Rack3DPrimitives.drawBox(solid, poseStack, minX, deckY, minZ + rim, minX + rim, deckY + 0.036F, maxZ - rim, 0.72F, 0.56F, 0.26F, 1.0F, ambientLight, packedOverlay);
+        Rack3DPrimitives.drawBox(solid, poseStack, maxX - rim, deckY, minZ + rim, maxX, deckY + 0.036F, maxZ - rim, 0.72F, 0.56F, 0.26F, 1.0F, ambientLight, packedOverlay);
 
-        float unit = 1.0F / ControlConsoleBlockEntity.GRID_PER_BLOCK;
-
-        for (ControlConsoleBlockEntity.ConsoleWidget w : be.getWidgets()) {
+        for (ControlConsoleBlockEntity.ConsoleWidget w : widgets) {
             float x1 = minX + w.gx * unit + 0.008F;
             float z1 = minZ + w.gy * unit + 0.008F;
             float x2 = minX + (w.gx + w.gw) * unit - 0.008F;
@@ -95,27 +103,28 @@ public class ControlConsoleRenderer implements BlockEntityRenderer<ControlConsol
             float cg = ((rgb >> 8) & 0xFF) / 255.0F;
             float cb = (rgb & 0xFF) / 255.0F;
 
-            // 公共工业金属底座
-            Rack3DPrimitives.drawBox(solid, poseStack, x1, deckY, z1, x2, deckY + 0.016F, z2,
+            // 公共工业金属底座（抬高至 deckY + 0.018F）
+            float baseTop = deckY + 0.018F;
+            Rack3DPrimitives.drawBox(solid, poseStack, x1, deckY, z1, x2, baseTop, z2,
                     0.20F, 0.22F, 0.26F, 1.0F, ambientLight, packedOverlay);
 
             switch (w.type) {
                 case ControlConsoleBlockEntity.TYPE_BUTTON -> {
                     boolean pressed = w.pulseTicks > 0;
-                    float capTop = pressed ? (deckY + 0.028F) : (deckY + 0.056F);
+                    float capTop = pressed ? (baseTop + 0.014F) : (baseTop + 0.042F);
                     Rack3DPrimitives.drawBox(solid, poseStack,
-                            x1 + ww * 0.14F, deckY + 0.016F, z1 + wd * 0.14F,
+                            x1 + ww * 0.14F, baseTop + 0.001F, z1 + wd * 0.14F,
                             x2 - ww * 0.14F, capTop, z2 - wd * 0.14F,
                             cr, cg, cb, 1.0F, pressed ? LightTexture.FULL_BRIGHT : ambientLight, packedOverlay);
                 }
                 case ControlConsoleBlockEntity.TYPE_LEVER -> {
                     boolean isOn = Math.abs(w.currentValue - w.maxValue) < 1e-4;
                     Rack3DPrimitives.drawBox(solid, poseStack,
-                            cx - ww * 0.16F, deckY + 0.016F, z1 + wd * 0.14F,
-                            cx + ww * 0.16F, deckY + 0.025F, z2 - wd * 0.14F,
+                            cx - ww * 0.16F, baseTop + 0.001F, z1 + wd * 0.14F,
+                            cx + ww * 0.16F, baseTop + 0.012F, z2 - wd * 0.14F,
                             0.10F, 0.11F, 0.13F, 1.0F, ambientLight, packedOverlay);
                     poseStack.pushPose();
-                    poseStack.translate(cx, deckY + 0.022F, cz);
+                    poseStack.translate(cx, baseTop + 0.008F, cz);
                     poseStack.mulPose(Axis.XP.rotationDegrees(isOn ? -28.0F : 28.0F));
                     float stickH = Math.min(0.11F, wd * 0.45F);
                     Rack3DPrimitives.drawBox(solid, poseStack, -0.012F, 0.0F, -0.012F, 0.012F, stickH, 0.012F,
@@ -128,16 +137,15 @@ public class ControlConsoleRenderer implements BlockEntityRenderer<ControlConsol
                     // 严格二态船型翘板开关
                     boolean isOn = w.currentValue > 0.5;
                     poseStack.pushPose();
-                    poseStack.translate(cx, deckY + 0.022F, cz);
+                    poseStack.translate(cx, baseTop + 0.008F, cz);
                     poseStack.mulPose(Axis.XP.rotationDegrees(isOn ? -16.0F : 16.0F));
                     Rack3DPrimitives.drawBox(solid, poseStack,
                             -ww * 0.32F, 0.0F, -wd * 0.34F,
-                            ww * 0.32F, 0.026F, wd * 0.34F,
+                            ww * 0.32F, 0.028F, wd * 0.34F,
                             0.28F, 0.30F, 0.34F, 1.0F, ambientLight, packedOverlay);
-                    // 亮色状态条
                     Rack3DPrimitives.drawBox(solid, poseStack,
-                            -ww * 0.22F, 0.026F, -wd * 0.26F,
-                            ww * 0.22F, 0.032F, -wd * 0.08F,
+                            -ww * 0.22F, 0.029F, -wd * 0.26F,
+                            ww * 0.22F, 0.036F, -wd * 0.08F,
                             isOn ? cr : 0.18F, isOn ? cg : 0.18F, isOn ? cb : 0.20F,
                             1.0F, isOn ? LightTexture.FULL_BRIGHT : ambientLight, packedOverlay);
                     poseStack.popPose();
@@ -148,28 +156,30 @@ public class ControlConsoleRenderer implements BlockEntityRenderer<ControlConsol
                     float frac = (hi > lo + 1e-6) ? (float) Math.max(0.0, Math.min(1.0, (w.currentValue - lo) / (hi - lo))) : 0.0F;
                     boolean horizontal = w.gw >= w.gh;
                     int segs = 10;
+                    float segY1 = baseTop + 0.002F;
+                    float segY2 = baseTop + 0.012F;
+                    float knobY1 = segY2 + 0.001F;
+                    float knobY2 = baseTop + 0.056F;
                     if (horizontal) {
                         float tx1 = x1 + 0.03F;
                         float tx2 = x2 - 0.03F;
                         float segW = (tx2 - tx1) / segs;
-                        // 三段刻度颜色条
                         for (int s = 0; s < segs; s++) {
                             float f = (s + 0.5F) / segs;
                             int segCol = w.getScaleColorForFraction(f);
                             boolean lit = f <= frac + 0.02F;
-                            float sr = ((segCol >> 16) & 0xFF) / 255.0F * (lit ? 1.0F : 0.28F);
-                            float sg = ((segCol >> 8) & 0xFF) / 255.0F * (lit ? 1.0F : 0.28F);
-                            float sb = (segCol & 0xFF) / 255.0F * (lit ? 1.0F : 0.28F);
+                            float sr = ((segCol >> 16) & 0xFF) / 255.0F * (lit ? 1.0F : 0.30F);
+                            float sg = ((segCol >> 8) & 0xFF) / 255.0F * (lit ? 1.0F : 0.30F);
+                            float sb = (segCol & 0xFF) / 255.0F * (lit ? 1.0F : 0.30F);
                             Rack3DPrimitives.drawBox(solid, poseStack,
-                                    tx1 + s * segW + 0.002F, deckY + 0.016F, cz - wd * 0.28F,
-                                    tx1 + (s + 1) * segW - 0.002F, deckY + 0.022F, cz - wd * 0.08F,
+                                    tx1 + s * segW + 0.002F, segY1, cz - wd * 0.28F,
+                                    tx1 + (s + 1) * segW - 0.002F, segY2, cz - wd * 0.08F,
                                     sr, sg, sb, 1.0F, lit ? LightTexture.FULL_BRIGHT : ambientLight, packedOverlay);
                         }
-                        // 滑槽与推子手柄
-                        Rack3DPrimitives.drawBox(solid, poseStack, tx1, deckY + 0.016F, cz + wd * 0.02F, tx2, deckY + 0.022F, cz + wd * 0.16F,
+                        Rack3DPrimitives.drawBox(solid, poseStack, tx1, segY1, cz + wd * 0.02F, tx2, segY2, cz + wd * 0.16F,
                                 0.08F, 0.09F, 0.10F, 1.0F, ambientLight, packedOverlay);
                         float kx = tx1 + (tx2 - tx1) * frac;
-                        Rack3DPrimitives.drawBox(solid, poseStack, kx - 0.022F, deckY + 0.022F, cz - wd * 0.06F, kx + 0.022F, deckY + 0.062F, cz + wd * 0.24F,
+                        Rack3DPrimitives.drawBox(solid, poseStack, kx - 0.022F, knobY1, cz - wd * 0.06F, kx + 0.022F, knobY2, cz + wd * 0.24F,
                                 0.80F, 0.64F, 0.30F, 1.0F, ambientLight, packedOverlay);
                     } else {
                         float tz1 = z1 + 0.03F;
@@ -179,20 +189,20 @@ public class ControlConsoleRenderer implements BlockEntityRenderer<ControlConsol
                             float f = (s + 0.5F) / segs;
                             int segCol = w.getScaleColorForFraction(f);
                             boolean lit = f <= frac + 0.02F;
-                            float sr = ((segCol >> 16) & 0xFF) / 255.0F * (lit ? 1.0F : 0.28F);
-                            float sg = ((segCol >> 8) & 0xFF) / 255.0F * (lit ? 1.0F : 0.28F);
-                            float sb = (segCol & 0xFF) / 255.0F * (lit ? 1.0F : 0.28F);
+                            float sr = ((segCol >> 16) & 0xFF) / 255.0F * (lit ? 1.0F : 0.30F);
+                            float sg = ((segCol >> 8) & 0xFF) / 255.0F * (lit ? 1.0F : 0.30F);
+                            float sb = (segCol & 0xFF) / 255.0F * (lit ? 1.0F : 0.30F);
                             float szBottom = tz2 - s * segD;
                             float szTop = tz2 - (s + 1) * segD;
                             Rack3DPrimitives.drawBox(solid, poseStack,
-                                    cx - ww * 0.30F, deckY + 0.016F, szTop + 0.002F,
-                                    cx - ww * 0.10F, deckY + 0.022F, szBottom - 0.002F,
+                                    cx - ww * 0.30F, segY1, szTop + 0.002F,
+                                    cx - ww * 0.10F, segY2, szBottom - 0.002F,
                                     sr, sg, sb, 1.0F, lit ? LightTexture.FULL_BRIGHT : ambientLight, packedOverlay);
                         }
-                        Rack3DPrimitives.drawBox(solid, poseStack, cx + ww * 0.02F, deckY + 0.016F, tz1, cx + ww * 0.16F, deckY + 0.022F, tz2,
+                        Rack3DPrimitives.drawBox(solid, poseStack, cx + ww * 0.02F, segY1, tz1, cx + ww * 0.16F, segY2, tz2,
                                 0.08F, 0.09F, 0.10F, 1.0F, ambientLight, packedOverlay);
                         float kz = tz2 - (tz2 - tz1) * frac;
-                        Rack3DPrimitives.drawBox(solid, poseStack, cx - ww * 0.08F, deckY + 0.022F, kz - 0.022F, cx + ww * 0.26F, deckY + 0.062F, kz + 0.022F,
+                        Rack3DPrimitives.drawBox(solid, poseStack, cx - ww * 0.08F, knobY1, kz - 0.022F, cx + ww * 0.26F, knobY2, kz + 0.022F,
                                 0.80F, 0.64F, 0.30F, 1.0F, ambientLight, packedOverlay);
                     }
                 }
@@ -203,26 +213,23 @@ public class ControlConsoleRenderer implements BlockEntityRenderer<ControlConsol
                     float angle = -135.0F + frac * 270.0F;
                     float rad = Math.min(ww, wd) * 0.30F;
                     poseStack.pushPose();
-                    poseStack.translate(cx, deckY + 0.016F, cz);
+                    poseStack.translate(cx, baseTop + 0.002F, cz);
                     poseStack.mulPose(Axis.YP.rotationDegrees(-angle));
                     Rack3DPrimitives.drawBox(solid, poseStack, -rad, 0.0F, -rad, rad, 0.042F, rad,
                             0.76F, 0.58F, 0.26F, 1.0F, ambientLight, packedOverlay);
-                    Rack3DPrimitives.drawBox(solid, poseStack, -0.010F, 0.042F, -rad * 0.92F, 0.010F, 0.052F, 0.005F,
+                    Rack3DPrimitives.drawBox(solid, poseStack, -0.010F, 0.043F, -rad * 0.92F, 0.010F, 0.054F, 0.005F,
                             cr, cg, cb, 1.0F, LightTexture.FULL_BRIGHT, packedOverlay);
                     poseStack.popPose();
                 }
                 case ControlConsoleBlockEntity.TYPE_GAUGE -> {
-                    // 机械表盘：表盘底板 + 12 刻度点（按低/中/高三段色）+ 3D 旋转指针
                     double lo = Math.min(w.minValue, w.maxValue);
                     double hi = Math.max(w.minValue, w.maxValue);
                     float frac = (hi > lo + 1e-6) ? (float) Math.max(0.0, Math.min(1.0, (w.currentValue - lo) / (hi - lo))) : 0.0F;
                     float rad = Math.min(ww, wd) * 0.42F;
-                    // 表盘米白表底
                     Rack3DPrimitives.drawBox(solid, poseStack,
-                            cx - rad, deckY + 0.016F, cz - rad,
-                            cx + rad, deckY + 0.022F, cz + rad,
+                            cx - rad, baseTop + 0.002F, cz - rad,
+                            cx + rad, baseTop + 0.010F, cz + rad,
                             0.90F, 0.87F, 0.78F, 1.0F, ambientLight, packedOverlay);
-                    // 12 刻度弧线（-135° ~ +135°）
                     int ticks = 12;
                     for (int t = 0; t <= ticks; t++) {
                         float tf = (float) t / ticks;
@@ -235,14 +242,13 @@ public class ControlConsoleRenderer implements BlockEntityRenderer<ControlConsol
                         float tg = ((col >> 8) & 0xFF) / 255.0F;
                         float tb = (col & 0xFF) / 255.0F;
                         Rack3DPrimitives.drawBox(solid, poseStack,
-                                tx - 0.012F, deckY + 0.022F, tz - 0.012F,
-                                tx + 0.012F, deckY + 0.028F, tz + 0.012F,
+                                tx - 0.012F, baseTop + 0.011F, tz - 0.012F,
+                                tx + 0.012F, baseTop + 0.018F, tz + 0.012F,
                                 tr, tg, tb, 1.0F, LightTexture.FULL_BRIGHT, packedOverlay);
                     }
-                    // 指针
                     float needleDeg = -135.0F + frac * 270.0F;
                     poseStack.pushPose();
-                    poseStack.translate(cx, deckY + 0.026F, cz);
+                    poseStack.translate(cx, baseTop + 0.015F, cz);
                     poseStack.mulPose(Axis.YP.rotationDegrees(-needleDeg));
                     Rack3DPrimitives.drawBox(solid, poseStack, -0.008F, 0.0F, -rad * 0.72F, 0.008F, 0.012F, 0.018F,
                             0.85F, 0.16F, 0.14F, 1.0F, LightTexture.FULL_BRIGHT, packedOverlay);
@@ -253,23 +259,41 @@ public class ControlConsoleRenderer implements BlockEntityRenderer<ControlConsol
                 case ControlConsoleBlockEntity.TYPE_LAMP -> {
                     boolean lit = w.currentValue > 0.5;
                     Rack3DPrimitives.drawBox(solid, poseStack,
-                            x1 + ww * 0.15F, deckY + 0.016F, z1 + wd * 0.15F,
-                            x2 - ww * 0.15F, deckY + 0.044F, z2 - wd * 0.15F,
+                            x1 + ww * 0.15F, baseTop + 0.001F, z1 + wd * 0.15F,
+                            x2 - ww * 0.15F, baseTop + 0.032F, z2 - wd * 0.15F,
                             lit ? cr : cr * 0.24F, lit ? cg : cg * 0.24F, lit ? cb : cb * 0.24F,
                             1.0F, lit ? LightTexture.FULL_BRIGHT : ambientLight, packedOverlay);
                 }
                 case ControlConsoleBlockEntity.TYPE_MINI_DISPLAY -> {
                     Rack3DPrimitives.drawBox(solid, poseStack,
-                            x1 + 0.018F, deckY + 0.016F, z1 + 0.018F,
-                            x2 - 0.018F, deckY + 0.025F, z2 - 0.018F,
+                            x1 + 0.018F, baseTop + 0.001F, z1 + 0.018F,
+                            x2 - 0.018F, baseTop + 0.012F, z2 - 0.018F,
                             0.04F, 0.06F, 0.07F, 1.0F, LightTexture.FULL_BRIGHT, packedOverlay);
                 }
                 default -> {}
             }
+        }
 
-            // 表面文字（微型屏数值 / 机械表盘数值 / 标签）
+        // ==================== Pass 2：统一绘制所有控件文字与数值 ====================
+        float baseTop = deckY + 0.018F;
+        for (ControlConsoleBlockEntity.ConsoleWidget w : widgets) {
+            float x1 = minX + w.gx * unit + 0.008F;
+            float z1 = minZ + w.gy * unit + 0.008F;
+            float x2 = minX + (w.gx + w.gw) * unit - 0.008F;
+            float z2 = minZ + (w.gy + w.gh) * unit - 0.008F;
+            float cx = (x1 + x2) * 0.5F;
+            float cz = (z1 + z2) * 0.5F;
+            float wd = Math.max(0.05F, z2 - z1);
+            int rgb = w.getColorRgb();
+
+            float textY = switch (w.type) {
+                case ControlConsoleBlockEntity.TYPE_MINI_DISPLAY -> baseTop + 0.015F;
+                case ControlConsoleBlockEntity.TYPE_GAUGE -> baseTop + 0.014F;
+                default -> baseTop + 0.004F;
+            };
+
             poseStack.pushPose();
-            poseStack.translate(cx, deckY + 0.028F, cz);
+            poseStack.translate(cx, textY, cz);
             poseStack.mulPose(Axis.XP.rotationDegrees(90.0F));
             float textScale = 0.0044F;
             poseStack.scale(textScale, textScale, textScale);

@@ -115,7 +115,9 @@ public class DisplayMonitorScreen extends Screen {
             DisplayMonitorBlockEntity.MonitorRow r = draftRows.get(i);
             String summary = (i + 1) + ". " + (r.label.isEmpty() ? "未命名" : r.label)
                     + " [" + DisplayMonitorBlockEntity.MODE_NAMES[r.mode] + "]";
-            CreateStyleButton btn = new CreateStyleButton(sx + 10, sy + 52 + i * 22, 116, 19,
+            int stepY = draftRows.size() > 6 ? 11 : 22;
+            int btnH = draftRows.size() > 6 ? 10 : 19;
+            CreateStyleButton btn = new CreateStyleButton(sx + 10, sy + 52 + i * stepY, 116, btnH,
                     Component.literal(summary), b -> {
                 saveCurrentRowFields();
                 selectedRow = idx;
@@ -206,7 +208,8 @@ public class DisplayMonitorScreen extends Screen {
         gui.fill(sx, sy, sx + PANEL_W, sy + PANEL_H, ControlTerminalScreen.COL_WOOD_PANEL);
         gui.fill(sx, sy, sx + PANEL_W, sy + 20, ControlTerminalScreen.COL_PARCHMENT_MID);
         gui.fill(sx, sy + 19, sx + PANEL_W, sy + 20, ControlTerminalScreen.COL_WOOD_OUTER);
-        gui.drawString(this.font, "工业显示器配置", sx + 10, sy + 6, 0xFF3A2618, false);
+        String sz = (monitor.getSpanW() > 1 || monitor.getSpanH() > 1) ? (" (" + monitor.getSpanW() + "×" + monitor.getSpanH() + " 合并屏)") : "";
+        gui.drawString(this.font, "工业显示器配置" + sz, sx + 10, sy + 6, 0xFF3A2618, false);
 
         gui.drawString(this.font, "标题:", sx + 12, sy + 30, 0xFFF2E6D0, false);
 
@@ -217,7 +220,7 @@ public class DisplayMonitorScreen extends Screen {
         gui.drawString(this.font, "频道:", rx + 4, sy + 108, 0xFFF2E6D0, false);
         gui.drawString(this.font, "单位:", rx + 4, sy + 134, 0xFFF2E6D0, false);
         gui.drawString(this.font, "满值:", rx + 4, sy + 160, 0xFFF2E6D0, false);
-        gui.drawString(this.font, "提示: 在节点图用「频道写入」输出同名频道", rx + 4, sy + 184, 0xFFB8A98F, false);
+        gui.drawString(this.font, "提示: 可用「显示/音频」类节点写入数值/文本", rx + 4, sy + 184, 0xFFB8A98F, false);
 
         super.render(gui, mouseX, mouseY, partialTick);
     }

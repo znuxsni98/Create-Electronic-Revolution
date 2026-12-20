@@ -41,6 +41,8 @@ public final class SimpleChannelBus {
     private static final Map<ResourceKey<Level>, Map<String, Double>> BUS = new ConcurrentHashMap<>();
     private static final Map<ResourceKey<Level>, Map<String, Map<String, Double>>> STOCK_SNAPSHOTS = new ConcurrentHashMap<>();
     private static final Map<ResourceKey<Level>, Map<String, SpeakerAnnouncement>> SPEAKER_ANNOUNCEMENTS = new ConcurrentHashMap<>();
+    private static final Map<ResourceKey<Level>, Map<String, String>> DISPLAY_TEXTS = new ConcurrentHashMap<>();
+    private static final Map<ResourceKey<Level>, Map<String, Integer>> DISPLAY_THEMES = new ConcurrentHashMap<>();
 
     private SimpleChannelBus() {
     }
@@ -146,9 +148,43 @@ public final class SimpleChannelBus {
         return 0.0;
     }
 
+    public static void writeDisplayText(Level level, String channelName, String text) {
+        if (level == null || channelName == null || channelName.isBlank()) {
+            return;
+        }
+        DISPLAY_TEXTS.computeIfAbsent(level.dimension(), k -> new ConcurrentHashMap<>())
+                .put(channelName.trim(), text == null ? "" : text);
+    }
+
+    public static String readDisplayText(Level level, String channelName) {
+        if (level == null || channelName == null || channelName.isBlank()) {
+            return null;
+        }
+        Map<String, String> dimMap = DISPLAY_TEXTS.get(level.dimension());
+        return dimMap == null ? null : dimMap.get(channelName.trim());
+    }
+
+    public static void writeDisplayTheme(Level level, String channelName, int themeIndex) {
+        if (level == null || channelName == null || channelName.isBlank()) {
+            return;
+        }
+        DISPLAY_THEMES.computeIfAbsent(level.dimension(), k -> new ConcurrentHashMap<>())
+                .put(channelName.trim(), themeIndex);
+    }
+
+    public static Integer readDisplayTheme(Level level, String channelName) {
+        if (level == null || channelName == null || channelName.isBlank()) {
+            return null;
+        }
+        Map<String, Integer> dimMap = DISPLAY_THEMES.get(level.dimension());
+        return dimMap == null ? null : dimMap.get(channelName.trim());
+    }
+
     public static void clearAll() {
         BUS.clear();
         STOCK_SNAPSHOTS.clear();
         SPEAKER_ANNOUNCEMENTS.clear();
+        DISPLAY_TEXTS.clear();
+        DISPLAY_THEMES.clear();
     }
 }

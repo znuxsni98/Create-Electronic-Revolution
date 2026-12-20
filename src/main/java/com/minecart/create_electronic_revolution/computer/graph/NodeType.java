@@ -19,7 +19,6 @@ public enum NodeType {
     NET_DEVICE_ACTUATE("net_device_actuate", Category.NETWORK, false, new String[]{"控制"}, new String[]{}),
     CHANNEL_IN("channel_in", Category.NETWORK, false, new String[]{}, new String[]{"信号"}),
     CHANNEL_OUT("channel_out", Category.NETWORK, false, new String[]{"信号"}, new String[]{}),
-    SPEAKER_BROADCAST("speaker_broadcast", Category.NETWORK, false, new String[]{"触发"}, new String[]{}),
     CREATE_LINK_OUT("create_link_out", Category.NETWORK, false, new String[]{"触发"}, new String[]{}),
     CREATE_LINK_IN("create_link_in", Category.NETWORK, false, new String[]{}, new String[]{"信号"}),
     STOCK_READ("stock_read", Category.NETWORK, false, new String[]{}, new String[]{"库存"}),
@@ -94,6 +93,12 @@ public enum NodeType {
     TOGGLE("toggle", Category.TIMING, true, new String[]{"触发", "复位"}, new String[]{"状态"}),
     INTEGRATOR("integrator", Category.TIMING, true, new String[]{"增量", "复位"}, new String[]{"累计"}),
 
+    // ===== 4.5 显示 / 音频 (Display & Audio) =====
+    SPEAKER_BROADCAST("speaker_broadcast", Category.DISPLAY_AUDIO, false, new String[]{"触发"}, new String[]{}),
+    DISPLAY_WRITE("display_write", Category.DISPLAY_AUDIO, false, new String[]{"数值"}, new String[]{}),
+    DISPLAY_TEXT("display_text", Category.DISPLAY_AUDIO, false, new String[]{"触发"}, new String[]{}),
+    DISPLAY_THEME("display_theme", Category.DISPLAY_AUDIO, false, new String[]{"告警"}, new String[]{}),
+
     // ===== 5. 调试 (Debug) =====
     PROBE("probe", Category.DEBUG, false, new String[]{"监测"}, new String[]{"透传"}),
     OUTPUT_DISPLAY("output_display", Category.DEBUG, false, new String[]{"输入1"}, new String[]{"输出1"}),
@@ -109,6 +114,7 @@ public enum NodeType {
         LOGIC("logic", 0xFF517552),
         TIMING("timing", 0xFF795694),
         NETWORK("network", 0xFF3E7A7C),
+        DISPLAY_AUDIO("display_audio", 0xFF9E5A7B),
         DEBUG("debug", 0xFF6B5344),
         MODULE("module", 0xFF8C5B38);
 
@@ -209,6 +215,9 @@ public enum NodeType {
             case CHANNEL_IN -> "从字符串信道总线读取数值";
             case CHANNEL_OUT -> "向字符串信道总线写入数值（无输入时不写入）";
             case SPEAKER_BROADCAST -> "触发指定频道的工业音响，并可自定义聊天框/标题/副标题/顶部横幅广播内容";
+            case DISPLAY_WRITE -> "向指定显示屏频道写入实时数值，驱动工业显示器的数值/进度条/状态灯行";
+            case DISPLAY_TEXT -> "当触发信号有效时，向指定显示屏文本频道推送自定义文字（格式：频道|文本）";
+            case DISPLAY_THEME -> "控制指定显示屏频道的主题色（0=绿 1=黄 2=蓝 3=红，或逻辑告警自动切红）";
             case CREATE_LINK_OUT -> "向机械动力无线红石网络发射信号";
             case CREATE_LINK_IN -> "监听机械动力无线红石网络信号";
             case STOCK_READ -> "读取机械动力仓储库存（左侧选物品/右侧改名称，未选物品读总量）";

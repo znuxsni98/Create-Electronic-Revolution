@@ -547,6 +547,37 @@ public class GraphEvaluator {
                                         gt));
                     }
                 }
+            } else if (node.type == NodeType.DISPLAY_WRITE) {
+                boolean hasIn = node.inlineConstA || connectedInputPins.contains(node.id + ":0");
+                if (hasIn && node.textParam != null && !node.textParam.isBlank()) {
+                    SimpleChannelBus.write(level, node.textParam, in[0]);
+                }
+            } else if (node.type == NodeType.DISPLAY_TEXT) {
+                boolean hasIn = node.inlineConstA || connectedInputPins.contains(node.id + ":0");
+                if (hasIn && in[0] >= 0.5 && node.textParam != null && !node.textParam.isBlank()) {
+                    String raw = node.textParam.trim();
+                    int sep = raw.indexOf('|');
+                    String ch = sep >= 0 ? raw.substring(0, sep).trim() : raw;
+                    String msg = sep >= 0 ? raw.substring(sep + 1).trim() : raw;
+                    String valStr = String.format(java.util.Locale.ROOT, "%.1f", in[0]);
+                    if (!ch.isEmpty()) {
+                        SimpleChannelBus.writeDisplayText(level, ch, msg.replace("{val}", valStr));
+                    }
+                }
+            } else if (node.type == NodeType.DISPLAY_THEME) {
+                boolean hasIn = node.inlineConstA || connectedInputPins.contains(node.id + ":0");
+                if (hasIn && node.textParam != null && !node.textParam.isBlank()) {
+                    double v = in[0];
+                    int themeIdx;
+                    if (v >= 0.5 && v <= 1.0001) {
+                        themeIdx = 3; // 布尔告警 1 -> 警报红
+                    } else if (v >= 0.0 && v < 0.5) {
+                        themeIdx = 0; // 正常 0 -> 磷光绿
+                    } else {
+                        themeIdx = Math.floorMod((int) Math.round(v), 4);
+                    }
+                    SimpleChannelBus.writeDisplayTheme(level, node.textParam, themeIdx);
+                }
             } else if (node.type == NodeType.CREATE_LINK_OUT) {
                 int strength = 0;
                 if (isTruthy(in[0])) {
@@ -612,7 +643,7 @@ public class GraphEvaluator {
                 yield SimpleChannelBus.readStockItem(level, node.textParam, filter);
             }
             case CHANNEL_IN, NET_DEVICE_READ, TRAIN_STATUS -> lastChannelReads.getOrDefault(node.id, SimpleChannelBus.read(level, node.textParam));
-            case CHANNEL_OUT, SPEAKER_BROADCAST, NET_DEVICE_ACTUATE, STOCK_REQUEST -> in[0];
+            case CHANNEL_OUT, SPEAKER_BROADCAST, DISPLAY_WRITE, DISPLAY_TEXT, DISPLAY_THEME, NET_DEVICE_ACTUATE, STOCK_REQUEST -> in[0];
             case CREATE_LINK_IN -> readCreateRedstoneLink(node.itemParamA, node.itemParamB);
             case CREATE_LINK_OUT -> isTruthy(in[0]) ? (in[0] > 1.0 ? Math.min(15.0, Math.round(in[0])) : 15.0) : 0.0;
             case ADD -> in[0] + in[1];

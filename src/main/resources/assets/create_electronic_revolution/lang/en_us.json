@@ -204,5 +204,9 @@
   "block.create_electronic_revolution.speaker": "Industrial Speaker",
   "block.create_electronic_revolution.air_raid_siren": "Rotary Air-Raid Siren",
   "block.create_electronic_revolution.warning_beacon": "Rotary Warning Beacon",
-  "gui.create_electronic_revolution.node.speaker_broadcast": "Speaker Broadcast"
+  "gui.create_electronic_revolution.node.speaker_broadcast": "Speaker Broadcast",
+  "gui.create_electronic_revolution.category.display_audio": "Display/Audio",
+  "gui.create_electronic_revolution.node.display_write": "Display Value",
+  "gui.create_electronic_revolution.node.display_text": "Display Text",
+  "gui.create_electronic_revolution.node.display_theme": "Display Theme"
 }

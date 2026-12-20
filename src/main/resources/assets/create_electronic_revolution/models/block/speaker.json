@@ -3,7 +3,7 @@
   "textures": {
     "casing": "create_electronic_revolution:block/rack_side",
     "top": "create_electronic_revolution:block/rack_top",
-    "front": "create_electronic_revolution:block/rack_back",
+    "front": "create_electronic_revolution:block/rack_inner",
     "particle": "create_electronic_revolution:block/rack_side"
   },
   "elements": [

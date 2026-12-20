@@ -65,7 +65,7 @@ public class UpdateDisplayMonitorPacket {
         NetworkEvent.Context ctx = ctxSupplier.get();
         ServerPlayer player = ctx.getSender();
         if (player != null && player.level().isLoaded(pos)
-                && player.distanceToSqr(pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5) <= 100.0) {
+                && player.distanceToSqr(pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5) <= 256.0) {
             if (player.level().getBlockEntity(pos) instanceof DisplayMonitorBlockEntity monitor) {
                 monitor.applyConfig(title, themeIndex, rows);
             }

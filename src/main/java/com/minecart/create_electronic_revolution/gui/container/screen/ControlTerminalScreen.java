@@ -498,10 +498,12 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
             cb.visible = !projectTreeMode;
             categoryButtons.add(cb);
         }
-        int devCx = catBaseX + 53;
-        int devCy = catY + 3 * 15;
+        int catRows = (cats.length + 1) / 2;
+        int devCx = (cats.length % 2 == 0) ? catBaseX : (catBaseX + 53);
+        int devCy = catY + ((cats.length % 2 == 0) ? catRows : (catRows - 1)) * 15;
+        int devW = (cats.length % 2 == 0) ? 104 : 51;
         this.devicesTabBtn = addRenderableWidget(new CreateStyleButton(
-                devCx, devCy, 51, 14,
+                devCx, devCy, devW, 14,
                 Component.literal("设备"),
                 b -> {
                     devicesTabSelected = true;
@@ -651,8 +653,8 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
         if (textApplyBtn != null) textApplyBtn.visible = false;
         lastWireCacheSig = Long.MIN_VALUE;
     }
-    private int paletteDividerY() { return this.topPos + TOP_BAR_H + 67; }
-    private int paletteListTop() { return this.topPos + TOP_BAR_H + 90; }
+    private int paletteDividerY() { return this.topPos + TOP_BAR_H + 82; }
+    private int paletteListTop() { return this.topPos + TOP_BAR_H + 105; }
     private int paletteListBottom() { return this.topPos + this.imageHeight - 6; }
 
     private boolean insidePaletteList(double mx, double my) {
@@ -1959,7 +1961,7 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
     boolean hasParamRow(NodeType type) {
         return switch (type) {
             case CONSTANT, VAR_GET, VAR_SET, COMPARE, CLAMP, MAP, HYSTERESIS,
-                 DELAY, PULSE, CLOCK, SMOOTH, PID, CHANNEL_IN, CHANNEL_OUT, SPEAKER_BROADCAST, CREATE_LINK_OUT, CREATE_LINK_IN,
+                 DELAY, PULSE, CLOCK, SMOOTH, PID, CHANNEL_IN, CHANNEL_OUT, SPEAKER_BROADCAST, DISPLAY_WRITE, DISPLAY_TEXT, DISPLAY_THEME, CREATE_LINK_OUT, CREATE_LINK_IN,
                  ITEM_PARAM, ITEM_TAG_PARAM, STOCK_ITEM_COUNT,
                  NET_DEVICE_READ, NET_DEVICE_ACTUATE, STOCK_READ, STOCK_REQUEST, TRAIN_STATUS,
                  SUB_INPUT, SUB_OUTPUT, SUBGRAPH -> true;
@@ -2718,7 +2720,7 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
                 closeContextMenu();
             }
             case SPEAKER_BROADCAST -> { if (this.minecraft != null) this.minecraft.setScreen(new SpeakerNodeConfigScreen(this, node, this::syncGraphToServer)); }
-            case CHANNEL_IN, CHANNEL_OUT, NET_DEVICE_READ, NET_DEVICE_ACTUATE, TRAIN_STATUS, VAR_GET, VAR_SET, SUB_INPUT, SUB_OUTPUT, SUBGRAPH -> beginTextEdit(node);
+            case CHANNEL_IN, CHANNEL_OUT, DISPLAY_WRITE, DISPLAY_TEXT, DISPLAY_THEME, NET_DEVICE_READ, NET_DEVICE_ACTUATE, TRAIN_STATUS, VAR_GET, VAR_SET, SUB_INPUT, SUB_OUTPUT, SUBGRAPH -> beginTextEdit(node);
             default -> {
             }
         }

@@ -91,7 +91,7 @@ public class UpdateControlConsolePacket {
         if (player != null && player.level().isLoaded(pos)
                 && player.distanceToSqr(pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5) <= 256.0) {
             if (player.level().getBlockEntity(pos) instanceof ControlConsoleBlockEntity console) {
-                console.applyConfig(title, widgets);
+                console.applyConfigWithPlayer(player, title, widgets);
             }
         }
         ctx.setPacketHandled(true);

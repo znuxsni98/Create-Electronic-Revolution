@@ -219,5 +219,9 @@
   "block.create_electronic_revolution.speaker": "工业音响",
   "block.create_electronic_revolution.air_raid_siren": "旋转防空警报器",
   "block.create_electronic_revolution.warning_beacon": "旋转警报灯",
-  "gui.create_electronic_revolution.node.speaker_broadcast": "音响广播"
+  "gui.create_electronic_revolution.node.speaker_broadcast": "音响广播",
+  "gui.create_electronic_revolution.category.display_audio": "显示/音频",
+  "gui.create_electronic_revolution.node.display_write": "显示屏数值",
+  "gui.create_electronic_revolution.node.display_text": "显示屏文本",
+  "gui.create_electronic_revolution.node.display_theme": "显示屏主题"
 }

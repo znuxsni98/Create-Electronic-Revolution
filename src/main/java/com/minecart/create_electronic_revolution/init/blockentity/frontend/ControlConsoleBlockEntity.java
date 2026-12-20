@@ -17,7 +17,12 @@ import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.Containers;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
@@ -445,6 +450,114 @@ public class ControlConsoleBlockEntity extends BlockEntity implements IHaveGoggl
 
     public static Direction nearDirection(Direction facing) {
         return facing;
+    }
+
+    /** 返回在生存模式下添加该控制台组件所需消耗的对应物品（1 个）。 */
+    @Nullable
+    public static Item getWidgetCostItem(int type) {
+        return switch (type) {
+            case TYPE_BUTTON -> Items.STONE_BUTTON;
+            case TYPE_LEVER -> Items.LEVER;
+            case TYPE_SWITCH -> Items.REPEATER;
+            case TYPE_SLIDER -> Items.COMPARATOR;
+            case TYPE_DIAL -> Items.COPPER_INGOT;
+            case TYPE_GAUGE -> Items.COMPASS;
+            case TYPE_LAMP -> Items.REDSTONE_LAMP;
+            case TYPE_MINI_DISPLAY -> Items.GLASS_PANE;
+            default -> null;
+        };
+    }
+
+    public static int countItemInInventory(Player player, Item item) {
+        if (player == null || item == null) return 0;
+        int total = 0;
+        var inv = player.getInventory();
+        for (int i = 0; i < inv.getContainerSize(); i++) {
+            ItemStack st = inv.getItem(i);
+            if (!st.isEmpty() && st.is(item)) {
+                total += st.getCount();
+            }
+        }
+        return total;
+    }
+
+    public static void consumeItemFromInventory(Player player, Item item, int count) {
+        if (player == null || item == null || count <= 0) return;
+        int left = count;
+        var inv = player.getInventory();
+        for (int i = 0; i < inv.getContainerSize() && left > 0; i++) {
+            ItemStack st = inv.getItem(i);
+            if (!st.isEmpty() && st.is(item)) {
+                int take = Math.min(left, st.getCount());
+                st.shrink(take);
+                left -= take;
+            }
+        }
+        inv.setChanged();
+    }
+
+    /**
+     * 服务端带玩家物品校验的配置保存：
+     * 生存模式下按各组件净增减数量自动扣除新增组件物品、返还移除组件物品；创造模式免消耗。
+     */
+    public void applyConfigWithPlayer(@Nullable ServerPlayer player, String title, List<ConsoleWidget> updated) {
+        ControlConsoleBlockEntity ctrl = resolveController();
+        if (player != null && !player.isCreative()) {
+            int[] oldCounts = new int[TYPE_MINI_DISPLAY + 1];
+            int[] newCounts = new int[TYPE_MINI_DISPLAY + 1];
+            for (ConsoleWidget w : ctrl.widgets) {
+                if (w != null && w.type > TYPE_NONE && w.type <= TYPE_MINI_DISPLAY) {
+                    oldCounts[w.type]++;
+                }
+            }
+            if (updated != null) {
+                for (ConsoleWidget w : updated) {
+                    if (w != null && w.type > TYPE_NONE && w.type <= TYPE_MINI_DISPLAY) {
+                        newCounts[w.type]++;
+                    }
+                }
+            }
+            // 先校验所有净增加的组件物品是否足够
+            for (int t = TYPE_BUTTON; t <= TYPE_MINI_DISPLAY; t++) {
+                int delta = newCounts[t] - oldCounts[t];
+                if (delta > 0) {
+                    Item cost = getWidgetCostItem(t);
+                    if (cost != null && countItemInInventory(player, cost) < delta) {
+                        player.displayClientMessage(
+                                Component.literal("控制台添加「" + TYPE_NAMES[t] + "」需要 " + delta + "×"
+                                        + cost.getDescription().getString() + "（背包物品不足）")
+                                        .withStyle(ChatFormatting.RED),
+                                true);
+                        ctrl.syncToTrackingClients();
+                        return;
+                    }
+                }
+            }
+            // 执行扣除与返还
+            for (int t = TYPE_BUTTON; t <= TYPE_MINI_DISPLAY; t++) {
+                int delta = newCounts[t] - oldCounts[t];
+                Item cost = getWidgetCostItem(t);
+                if (cost == null || delta == 0) continue;
+                if (delta > 0) {
+                    consumeItemFromInventory(player, cost, delta);
+                } else {
+                    player.getInventory().placeItemBackInInventory(new ItemStack(cost, -delta));
+                }
+            }
+        }
+        ctrl.applyConfig(title, updated);
+    }
+
+    /** 当整个控制台被彻底拆除（无剩余合并方块）时，掉落已安装组件对应的物品。 */
+    public void dropAllWidgetItems(Level level, BlockPos dropPos) {
+        if (level == null || level.isClientSide) return;
+        for (ConsoleWidget w : widgets) {
+            Item cost = getWidgetCostItem(w.type);
+            if (cost != null) {
+                Containers.dropItemStack(level, dropPos.getX() + 0.5, dropPos.getY() + 0.5, dropPos.getZ() + 0.5, new ItemStack(cost, 1));
+            }
+        }
+        widgets.clear();
     }
 
     public void applyConfig(String title, List<ConsoleWidget> updated) {

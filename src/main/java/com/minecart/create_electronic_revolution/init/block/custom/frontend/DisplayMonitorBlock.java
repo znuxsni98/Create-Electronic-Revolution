@@ -25,7 +25,9 @@ import net.minecraftforge.fml.DistExecutor;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * 工业显示器方块：实时渲染计算机频道总线（SimpleChannelBus）中的数值、进度条与状态灯。
+ * 工业显示器方块：
+ * - 同朝向相邻放置时自动无缝连接合并为大屏矩阵（最大 4×4）。
+ * - 实时渲染计算机频道总线（SimpleChannelBus）中的数值、进度条、状态灯、动态文本与主题切换。
  */
 public class DisplayMonitorBlock extends HorizontalDirectionalBlock implements EntityBlock {
 
@@ -48,6 +50,22 @@ public class DisplayMonitorBlock extends HorizontalDirectionalBlock implements E
     @Override
     public RenderShape getRenderShape(BlockState state) {
         return RenderShape.MODEL;
+    }
+
+    @Override
+    public void onPlace(BlockState state, Level level, BlockPos pos, BlockState oldState, boolean movedByPiston) {
+        super.onPlace(state, level, pos, oldState, movedByPiston);
+        if (!level.isClientSide && !state.is(oldState.getBlock())) {
+            DisplayMonitorBlockEntity.rebuildMultiblockAround(level, pos, state.getValue(FACING));
+        }
+    }
+
+    @Override
+    public void onRemove(BlockState state, Level level, BlockPos pos, BlockState newState, boolean movedByPiston) {
+        super.onRemove(state, level, pos, newState, movedByPiston);
+        if (!level.isClientSide && !state.is(newState.getBlock())) {
+            DisplayMonitorBlockEntity.rebuildMultiblockAround(level, pos, state.getValue(FACING));
+        }
     }
 
     @Nullable
@@ -74,8 +92,9 @@ public class DisplayMonitorBlock extends HorizontalDirectionalBlock implements E
             return InteractionResult.PASS;
         }
         if (level.getBlockEntity(pos) instanceof DisplayMonitorBlockEntity monitor) {
+            DisplayMonitorBlockEntity ctrl = monitor.resolveController();
             if (level.isClientSide) {
-                DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> () -> DisplayMonitorScreen.open(monitor));
+                DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> () -> DisplayMonitorScreen.open(ctrl));
             }
             return InteractionResult.sidedSuccess(level.isClientSide);
         }

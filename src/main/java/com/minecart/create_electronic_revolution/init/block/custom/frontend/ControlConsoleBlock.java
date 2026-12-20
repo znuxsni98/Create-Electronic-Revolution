@@ -73,6 +73,20 @@ public class ControlConsoleBlock extends HorizontalDirectionalBlock implements E
 
     @Override
     public void onRemove(BlockState state, Level level, BlockPos pos, BlockState newState, boolean movedByPiston) {
+        if (!level.isClientSide && !state.is(newState.getBlock())) {
+            Direction facing = state.getValue(FACING);
+            boolean hasNeighbor = false;
+            for (Direction d : Direction.Plane.HORIZONTAL) {
+                BlockState ns = level.getBlockState(pos.relative(d));
+                if (ns.getBlock() instanceof ControlConsoleBlock && ns.getValue(FACING) == facing) {
+                    hasNeighbor = true;
+                    break;
+                }
+            }
+            if (!hasNeighbor && level.getBlockEntity(pos) instanceof ControlConsoleBlockEntity be && be.isController()) {
+                be.dropAllWidgetItems(level, pos);
+            }
+        }
         super.onRemove(state, level, pos, newState, movedByPiston);
         if (!level.isClientSide && !state.is(newState.getBlock())) {
             ControlConsoleBlockEntity.rebuildMultiblockAround(level, pos, state.getValue(FACING));

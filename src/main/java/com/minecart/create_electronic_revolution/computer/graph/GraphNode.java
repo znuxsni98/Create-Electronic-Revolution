@@ -73,6 +73,9 @@ public class GraphNode {
             case SMOOTH -> paramA = 0.25;
             case CHANNEL_IN, CHANNEL_OUT -> textParam = "基地.警报";
             case SPEAKER_BROADCAST -> textParam = "alarm";
+            case DISPLAY_WRITE -> textParam = "rpm";
+            case DISPLAY_TEXT -> textParam = "status|运行正常";
+            case DISPLAY_THEME -> textParam = "theme";
             case NET_DEVICE_READ, NET_DEVICE_ACTUATE -> textParam = "link_1";
             case CREATE_LINK_OUT -> {
                 itemParamA = "minecraft:redstone";

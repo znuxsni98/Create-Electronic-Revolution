@@ -13,6 +13,7 @@ import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Player;
 
+import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -27,6 +28,11 @@ public class ControlConsoleScreen extends Screen {
     private final Direction facing;
     private String draftTitle;
     private final List<ControlConsoleBlockEntity.ConsoleWidget> draftWidgets;
+    private final int[] initialTypeCounts = new int[ControlConsoleBlockEntity.TYPE_MINI_DISPLAY + 1];
+    private final List<CreateStyleButton> addTypeBtns = new ArrayList<>();
+    private final List<Integer> addTypeBtnTypes = new ArrayList<>();
+    private String costWarningMsg = "";
+    private long costWarningUntilMs = 0L;
     private int selectedIndex = -1;
 
     private float savedPlayerYaw;
@@ -55,6 +61,11 @@ public class ControlConsoleScreen extends Screen {
         this.facing = facing;
         this.draftTitle = this.console.getConsoleTitle();
         this.draftWidgets = this.console.copyWidgets();
+        for (ControlConsoleBlockEntity.ConsoleWidget w : this.draftWidgets) {
+            if (w.type > ControlConsoleBlockEntity.TYPE_NONE && w.type <= ControlConsoleBlockEntity.TYPE_MINI_DISPLAY) {
+                initialTypeCounts[w.type]++;
+            }
+        }
         if (!this.draftWidgets.isEmpty()) {
             this.selectedIndex = 0;
         }
@@ -130,7 +141,28 @@ public class ControlConsoleScreen extends Screen {
         }
     }
 
+    private int getRemainingAvailableForType(int type) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.player == null || mc.player.isCreative()) return Integer.MAX_VALUE;
+        net.minecraft.world.item.Item cost = ControlConsoleBlockEntity.getWidgetCostItem(type);
+        if (cost == null) return Integer.MAX_VALUE;
+        int curDraft = 0;
+        for (ControlConsoleBlockEntity.ConsoleWidget w : draftWidgets) {
+            if (w.type == type) curDraft++;
+        }
+        int netAdded = curDraft - initialTypeCounts[type];
+        return ControlConsoleBlockEntity.countItemInInventory(mc.player, cost) - netAdded;
+    }
+
     private void addNewWidget(int type) {
+        if (getRemainingAvailableForType(type) <= 0) {
+            net.minecraft.world.item.Item cost = ControlConsoleBlockEntity.getWidgetCostItem(type);
+            String itemName = cost != null ? cost.getDescription().getString() : "对应物品";
+            costWarningMsg = "背包缺少「" + itemName + "」，生存模式添加「"
+                    + ControlConsoleBlockEntity.TYPE_NAMES[type] + "」需消耗 1 个";
+            costWarningUntilMs = System.currentTimeMillis() + 3000L;
+            return;
+        }
         saveInspectorFields();
         int[] b = ControlConsoleBlockEntity.getSizeBounds(type);
         int totalW = console.getTotalGridW();
@@ -175,6 +207,8 @@ public class ControlConsoleScreen extends Screen {
         }
 
         // 顶部工具栏：8 种设备快速添加按钮
+        addTypeBtns.clear();
+        addTypeBtnTypes.clear();
         int bx = 8;
         int[] types = {
                 ControlConsoleBlockEntity.TYPE_BUTTON,
@@ -190,8 +224,10 @@ public class ControlConsoleScreen extends Screen {
             String lbl = "+" + ControlConsoleBlockEntity.TYPE_NAMES[t];
             int bw = Math.max(38, this.font.width(lbl) + 10);
             final int type = t;
-            this.addRenderableWidget(new CreateStyleButton(bx, 22, bw, 17, Component.literal(lbl),
+            CreateStyleButton addBtn = this.addRenderableWidget(new CreateStyleButton(bx, 22, bw, 17, Component.literal(lbl),
                     b -> addNewWidget(type), CreateStyleButton.Style.WOOD));
+            addTypeBtns.add(addBtn);
+            addTypeBtnTypes.add(type);
             bx += bw + 3;
         }
 
@@ -519,5 +555,31 @@ public class ControlConsoleScreen extends Screen {
         }
 
         super.render(gui, mouseX, mouseY, partialTick);
+
+        if (!costWarningMsg.isEmpty() && System.currentTimeMillis() < costWarningUntilMs) {
+            int tw = this.font.width(costWarningMsg);
+            int wx = Math.max(8, (this.width - tw) / 2 - 8);
+            int wy = 44;
+            gui.fill(wx - 4, wy - 3, wx + tw + 6, wy + 12, 0xE8641E1E);
+            gui.drawString(this.font, costWarningMsg, wx + 1, wy, 0xFFFFD4D4, false);
+        }
+
+        // 悬停顶部添加按钮时显示所需物品与当前背包剩余数量
+        Minecraft mc = Minecraft.getInstance();
+        boolean creative = mc.player != null && mc.player.isCreative();
+        for (int i = 0; i < addTypeBtns.size(); i++) {
+            CreateStyleButton btn = addTypeBtns.get(i);
+            if (btn.isHoveredOrFocused()) {
+                int t = addTypeBtnTypes.get(i);
+                net.minecraft.world.item.Item cost = ControlConsoleBlockEntity.getWidgetCostItem(t);
+                if (cost != null) {
+                    String tip = creative
+                            ? ("消耗: 1×" + cost.getDescription().getString() + "（创造模式免消耗）")
+                            : ("消耗: 1×" + cost.getDescription().getString() + "（可用: " + Math.max(0, getRemainingAvailableForType(t)) + "）");
+                    gui.renderTooltip(this.font, Component.literal(tip), mouseX, mouseY);
+                }
+                break;
+            }
+        }
     }
 }
