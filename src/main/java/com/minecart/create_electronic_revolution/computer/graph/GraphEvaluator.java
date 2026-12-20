@@ -530,6 +530,23 @@ public class GraphEvaluator {
                 if (hasIn) {
                     SimpleChannelBus.write(level, node.textParam, in[0]);
                 }
+            } else if (node.type == NodeType.SPEAKER_BROADCAST) {
+                boolean hasIn = node.inlineConstA || connectedInputPins.contains(node.id + ":0");
+                if (hasIn) {
+                    SimpleChannelBus.write(level, node.textParam, in[0]);
+                    if (in[0] >= 0.5) {
+                        String valStr = String.format(java.util.Locale.ROOT, "%.1f", in[0]);
+                        long gt = level != null ? level.getGameTime() : 0L;
+                        SimpleChannelBus.writeSpeakerAnnouncement(level, node.textParam,
+                                new SimpleChannelBus.SpeakerAnnouncement(
+                                        node.speakerFlags,
+                                        (node.speakerChat == null ? "" : node.speakerChat).replace("{val}", valStr),
+                                        (node.speakerTitle == null ? "" : node.speakerTitle).replace("{val}", valStr),
+                                        (node.speakerSubtitle == null ? "" : node.speakerSubtitle).replace("{val}", valStr),
+                                        (node.speakerTopBar == null ? "" : node.speakerTopBar).replace("{val}", valStr),
+                                        gt));
+                    }
+                }
             } else if (node.type == NodeType.CREATE_LINK_OUT) {
                 int strength = 0;
                 if (isTruthy(in[0])) {
@@ -595,7 +612,7 @@ public class GraphEvaluator {
                 yield SimpleChannelBus.readStockItem(level, node.textParam, filter);
             }
             case CHANNEL_IN, NET_DEVICE_READ, TRAIN_STATUS -> lastChannelReads.getOrDefault(node.id, SimpleChannelBus.read(level, node.textParam));
-            case CHANNEL_OUT, NET_DEVICE_ACTUATE, STOCK_REQUEST -> in[0];
+            case CHANNEL_OUT, SPEAKER_BROADCAST, NET_DEVICE_ACTUATE, STOCK_REQUEST -> in[0];
             case CREATE_LINK_IN -> readCreateRedstoneLink(node.itemParamA, node.itemParamB);
             case CREATE_LINK_OUT -> isTruthy(in[0]) ? (in[0] > 1.0 ? Math.min(15.0, Math.round(in[0])) : 15.0) : 0.0;
             case ADD -> in[0] + in[1];

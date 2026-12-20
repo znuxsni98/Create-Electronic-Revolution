@@ -2212,7 +2212,7 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
     private boolean hasParamRow(NodeType type) {
         return switch (type) {
             case CONSTANT, VAR_GET, VAR_SET, COMPARE, CLAMP, MAP, HYSTERESIS,
-                 DELAY, PULSE, CLOCK, SMOOTH, PID, CHANNEL_IN, CHANNEL_OUT, CREATE_LINK_OUT, CREATE_LINK_IN,
+                 DELAY, PULSE, CLOCK, SMOOTH, PID, CHANNEL_IN, CHANNEL_OUT, SPEAKER_BROADCAST, CREATE_LINK_OUT, CREATE_LINK_IN,
                  ITEM_PARAM, ITEM_TAG_PARAM, STOCK_ITEM_COUNT,
                  NET_DEVICE_READ, NET_DEVICE_ACTUATE, STOCK_READ, STOCK_REQUEST, TRAIN_STATUS,
                  SUB_INPUT, SUB_OUTPUT, SUBGRAPH -> true;
@@ -3007,6 +3007,7 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
                 syncJeiBounds();
                 closeContextMenu();
             }
+            case SPEAKER_BROADCAST -> { if (this.minecraft != null) this.minecraft.setScreen(new SpeakerNodeConfigScreen(this, node, this::syncGraphToServer)); }
             case CHANNEL_IN, CHANNEL_OUT, NET_DEVICE_READ, NET_DEVICE_ACTUATE, TRAIN_STATUS, VAR_GET, VAR_SET, SUB_INPUT, SUB_OUTPUT, SUBGRAPH -> beginTextEdit(node);
             default -> {
             }

@@ -29,6 +29,12 @@ public class GraphNode {
     public double inlineValA = 0.0;
     public boolean inlineConstB = false;
     public double inlineValB = 0.0;
+    // ===== 音响广播节点（SPEAKER_BROADCAST）专属配置 =====
+    public int speakerFlags = SimpleChannelBus.FLAG_CHAT | SimpleChannelBus.FLAG_TITLE;
+    public String speakerChat = "[设施广播] 警报已触发";
+    public String speakerTitle = "注意";
+    public String speakerSubtitle = "设施状态异常";
+    public String speakerTopBar = "设施广播运行中";
 
     // ===== 封装模块（SUBGRAPH）专属数据 =====
     /** 关联的封装模块库唯一 ID（用于选择栏修改后同步刷新画布上的所有实例）。 */
@@ -66,6 +72,7 @@ public class GraphNode {
             case CLOCK -> paramA = 20.0;
             case SMOOTH -> paramA = 0.25;
             case CHANNEL_IN, CHANNEL_OUT -> textParam = "基地.警报";
+            case SPEAKER_BROADCAST -> textParam = "alarm";
             case NET_DEVICE_READ, NET_DEVICE_ACTUATE -> textParam = "link_1";
             case CREATE_LINK_OUT -> {
                 itemParamA = "minecraft:redstone";
@@ -272,6 +279,13 @@ public class GraphNode {
         if (moduleId != null && !moduleId.isEmpty()) {
             tag.putString("ModuleId", moduleId);
         }
+        if (type == NodeType.SPEAKER_BROADCAST) {
+            tag.putInt("SpkFlags", speakerFlags);
+            tag.putString("SpkChat", speakerChat == null ? "" : speakerChat);
+            tag.putString("SpkTitle", speakerTitle == null ? "" : speakerTitle);
+            tag.putString("SpkSub", speakerSubtitle == null ? "" : speakerSubtitle);
+            tag.putString("SpkTop", speakerTopBar == null ? "" : speakerTopBar);
+        }
 
         if (type == NodeType.SUBGRAPH && subGraph != null) {
             tag.put("SubGraph", subGraph.toNbt());
@@ -313,6 +327,13 @@ public class GraphNode {
         node.inlineConstB = tag.getBoolean("InlineB");
         node.inlineValB = tag.getDouble("InlineValB");
         node.moduleId = tag.getString("ModuleId");
+        if (type == NodeType.SPEAKER_BROADCAST) {
+            if (tag.contains("SpkFlags")) node.speakerFlags = tag.getInt("SpkFlags");
+            if (tag.contains("SpkChat")) node.speakerChat = tag.getString("SpkChat");
+            if (tag.contains("SpkTitle")) node.speakerTitle = tag.getString("SpkTitle");
+            if (tag.contains("SpkSub")) node.speakerSubtitle = tag.getString("SpkSub");
+            if (tag.contains("SpkTop")) node.speakerTopBar = tag.getString("SpkTop");
+        }
 
         if (type == NodeType.SUBGRAPH && tag.contains("SubGraph", Tag.TAG_COMPOUND)) {
             node.subGraph = NodeGraph.fromNbt(tag.getCompound("SubGraph"));

@@ -19,13 +19,13 @@ import java.util.List;
 /**
  * 工业音响配置界面：
  * 左侧为内置音频与玩家导入的 .wav 列表（支持一键打开音频目录与刷新），
- * 右侧为触发频道、阈值、音量、循环模式及试听/测试控制。
+ * 右侧为触发频道、阈值、音量、传播范围（动态显示功耗与储电）、循环模式及试听控制。
  */
 public class SpeakerScreen extends Screen {
 
-    private static final int PANEL_W = 360;
-    private static final int PANEL_H = 236;
-    private static final int VISIBLE_TRACKS = 7;
+    private static final int PANEL_W = 376;
+    private static final int PANEL_H = 264;
+    private static final int VISIBLE_TRACKS = 8;
 
     private final BlockPos pos;
     private List<String> trackIds = new ArrayList<>();
@@ -36,6 +36,7 @@ public class SpeakerScreen extends Screen {
     private float volume = 0.85F;
     private boolean loop = false;
     private double threshold = 0.5;
+    private int range = 32;
 
     private EditBox channelBox;
     private EditBox thresholdBox;
@@ -55,6 +56,7 @@ public class SpeakerScreen extends Screen {
                 this.volume = speaker.getVolume();
                 this.loop = speaker.isLoop();
                 this.threshold = speaker.getThreshold();
+                this.range = speaker.getRange();
             }
         }
         reloadTracks();
@@ -83,16 +85,14 @@ public class SpeakerScreen extends Screen {
         this.clearWidgets();
 
         int listX = left + 12;
-        int listY = top + 30;
-        int listW = 164;
 
         // 音频列表翻页与目录导入按钮
         this.addRenderableWidget(Button.builder(Component.literal("打开音频目录"), btn -> CustomAudioManager.openAudioFolder())
-                .bounds(listX, top + PANEL_H - 52, 82, 18).build());
+                .bounds(listX, top + PANEL_H - 52, 84, 18).build());
         this.addRenderableWidget(Button.builder(Component.literal("刷新导入"), btn -> {
             reloadTracks();
             refreshPanelWidgets();
-        }).bounds(listX + 86, top + PANEL_H - 52, 78, 18).build());
+        }).bounds(listX + 88, top + PANEL_H - 52, 76, 18).build());
 
         this.addRenderableWidget(Button.builder(Component.literal("▲"), btn -> {
             if (scrollOffset > 0) {
@@ -109,15 +109,16 @@ public class SpeakerScreen extends Screen {
 
         // 右侧参数区
         int rx = left + 188;
-        int ry = top + 34;
+        int ry = top + 32;
+        int rw = 176;
 
-        channelBox = new EditBox(this.font, rx, ry + 12, 158, 18, Component.literal("频道"));
+        channelBox = new EditBox(this.font, rx, ry + 11, rw, 16, Component.literal("频道"));
         channelBox.setMaxLength(48);
         channelBox.setValue(channel);
         channelBox.setResponder(s -> channel = s);
         this.addRenderableWidget(channelBox);
 
-        thresholdBox = new EditBox(this.font, rx, ry + 48, 72, 18, Component.literal("阈值"));
+        thresholdBox = new EditBox(this.font, rx, ry + 43, 72, 16, Component.literal("阈值"));
         thresholdBox.setMaxLength(12);
         thresholdBox.setValue(String.valueOf(threshold));
         thresholdBox.setResponder(s -> {
@@ -134,37 +135,47 @@ public class SpeakerScreen extends Screen {
                 btn -> {
                     loop = !loop;
                     refreshPanelWidgets();
-                }).bounds(rx + 78, ry + 48, 80, 18).build());
+                }).bounds(rx + 78, ry + 42, rw - 78, 18).build());
 
         // 音量调节
         this.addRenderableWidget(Button.builder(Component.literal("-"), btn -> {
             volume = Math.max(0.1F, Math.round((volume - 0.1F) * 10F) / 10F);
             refreshPanelWidgets();
-        }).bounds(rx, ry + 84, 24, 18).build());
+        }).bounds(rx, ry + 75, 24, 18).build());
         this.addRenderableWidget(Button.builder(Component.literal("+"), btn -> {
             volume = Math.min(1.5F, Math.round((volume + 0.1F) * 10F) / 10F);
             refreshPanelWidgets();
-        }).bounds(rx + 134, ry + 84, 24, 18).build());
+        }).bounds(rx + rw - 24, ry + 75, 24, 18).build());
+
+        // 传播范围调节（8 ~ 128 格，步长 8）
+        this.addRenderableWidget(Button.builder(Component.literal("-"), btn -> {
+            range = Math.max(SpeakerBlockEntity.MIN_RANGE, range - 8);
+            refreshPanelWidgets();
+        }).bounds(rx, ry + 109, 24, 18).build());
+        this.addRenderableWidget(Button.builder(Component.literal("+"), btn -> {
+            range = Math.min(SpeakerBlockEntity.MAX_RANGE, range + 8);
+            refreshPanelWidgets();
+        }).bounds(rx + rw - 24, ry + 109, 24, 18).build());
 
         // 试听与停止
         this.addRenderableWidget(Button.builder(Component.literal("本地试听"),
                 btn -> CustomAudioManager.previewTrack(selectedTrack, volume))
-                .bounds(rx, ry + 114, 76, 20).build());
+                .bounds(rx, ry + 146, 85, 18).build());
         this.addRenderableWidget(Button.builder(Component.literal("停止试听"),
                 btn -> CustomAudioManager.stopPreview())
-                .bounds(rx + 82, ry + 114, 76, 20).build());
+                .bounds(rx + 91, ry + 146, 85, 18).build());
 
         // 广播测试与保存
-        this.addRenderableWidget(Button.builder(Component.literal("保存并测试"), btn -> {
+        this.addRenderableWidget(Button.builder(Component.literal("保存并测试广播"), btn -> {
             CustomAudioManager.stopPreview();
-            ModMessages.sendToServer(new UpdateSpeakerPacket(pos, channel, selectedTrack, volume, loop, threshold, true));
-        }).bounds(rx, top + PANEL_H - 52, 158, 18).build());
+            ModMessages.sendToServer(new UpdateSpeakerPacket(pos, channel, selectedTrack, volume, loop, threshold, range, true));
+        }).bounds(rx, top + PANEL_H - 52, rw, 18).build());
 
         this.addRenderableWidget(Button.builder(Component.literal("保存并关闭"), btn -> {
             CustomAudioManager.stopPreview();
-            ModMessages.sendToServer(new UpdateSpeakerPacket(pos, channel, selectedTrack, volume, loop, threshold, false));
+            ModMessages.sendToServer(new UpdateSpeakerPacket(pos, channel, selectedTrack, volume, loop, threshold, range, false));
             this.onClose();
-        }).bounds(rx, top + PANEL_H - 30, 158, 18).build());
+        }).bounds(rx, top + PANEL_H - 30, rw, 18).build());
     }
 
     @Override
@@ -187,11 +198,10 @@ public class SpeakerScreen extends Screen {
     public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
         this.renderBackground(g);
 
-        // 主面板底框
         g.fill(left, top, left + PANEL_W, top + PANEL_H, 0xEE181C22);
         g.renderOutline(left, top, PANEL_W, PANEL_H, 0xFFD4A03E);
         g.fill(left + 1, top + 1, left + PANEL_W - 1, top + 22, 0xFF232933);
-        g.drawString(this.font, "工业音响 · 音频导入与频道广播", left + 10, top + 7, 0xFFF2D07A, false);
+        g.drawString(this.font, "工业音响 · 音频导入与范围广播", left + 10, top + 7, 0xFFF2D07A, false);
 
         // 左侧音频列表
         int listX = left + 12;
@@ -220,22 +230,42 @@ public class SpeakerScreen extends Screen {
 
         // 右侧参数标签
         int rx = left + 188;
-        int ry = top + 34;
+        int ry = top + 32;
+        int rw = 176;
         g.drawString(this.font, "触发频道 (留空则仅红石触发):", rx, ry, 0xFFAAB8C5, false);
-        g.drawString(this.font, "触发阈值 (>=):", rx, ry + 36, 0xFFAAB8C5, false);
-        g.drawString(this.font, "输出音量:", rx, ry + 72, 0xFFAAB8C5, false);
+        g.drawString(this.font, "触发阈值 (>=):", rx, ry + 32, 0xFFAAB8C5, false);
+        g.drawString(this.font, "输出音量:", rx, ry + 64, 0xFFAAB8C5, false);
 
         // 音量条
         int barX = rx + 28;
-        int barY = ry + 86;
-        int barW = 102;
-        g.fill(barX, barY, barX + barW, barY + 14, 0xFF0E1217);
+        int barW = rw - 56;
+        g.fill(barX, ry + 77, barX + barW, ry + 91, 0xFF0E1217);
         int fillW = (int) (barW * Math.min(1.0F, volume / 1.5F));
-        g.fill(barX, barY, barX + fillW, barY + 14, 0xFF47B881);
-        String volText = Math.round(volume * 100) + "%";
-        g.drawCenteredString(this.font, volText, barX + barW / 2, barY + 3, 0xFFFFFFFF);
+        g.fill(barX, ry + 77, barX + fillW, ry + 91, 0xFF47B881);
+        g.drawCenteredString(this.font, Math.round(volume * 100) + "%", barX + barW / 2, ry + 80, 0xFFFFFFFF);
 
-        g.drawString(this.font, "提示: 放入 .wav 至音频目录后点刷新", rx, ry + 140, 0xFF7D8B99, false);
+        // 传播范围与耗电
+        int cost = SpeakerBlockEntity.computePowerCostPerTick(range);
+        g.drawString(this.font, "传播范围 (工作功耗 " + cost + " FE/t):", rx, ry + 98, 0xFFFFD166, false);
+        g.fill(barX, ry + 111, barX + barW, ry + 125, 0xFF0E1217);
+        int rFill = (int) (barW * ((float) (range - SpeakerBlockEntity.MIN_RANGE)
+                / (SpeakerBlockEntity.MAX_RANGE - SpeakerBlockEntity.MIN_RANGE)));
+        g.fill(barX, ry + 111, barX + Math.max(4, rFill), ry + 125, 0xFFE5A93C);
+        g.drawCenteredString(this.font, range + " 格", barX + barW / 2, ry + 114, 0xFFFFFFFF);
+
+        // 实时储电状态
+        int stored = 0;
+        boolean lowPwr = false;
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.level != null && mc.level.getBlockEntity(pos) instanceof SpeakerBlockEntity speaker) {
+            stored = speaker.getEnergyStored();
+            lowPwr = speaker.isLowPower();
+        }
+        String pwrStr = "储电: " + stored + " / " + SpeakerBlockEntity.ENERGY_CAPACITY + " FE"
+                + (lowPwr ? " [缺电]" : "");
+        g.drawString(this.font, pwrStr, rx, ry + 132, lowPwr ? 0xFFFF6B6B : 0xFF8BE9FD, false);
+
+        g.drawString(this.font, "将 .wav 放入音频目录后点刷新即可", rx, ry + 169, 0xFF7D8B99, false);
 
         super.render(g, mouseX, mouseY, partialTick);
     }

@@ -133,6 +133,10 @@ public final class CustomAudioManager {
     }
 
     public static synchronized void playSpeakerTrack(BlockPos pos, String trackId, float volume, boolean loop) {
+        playSpeakerTrack(pos, trackId, volume, loop, 48.0F);
+    }
+
+    public static synchronized void playSpeakerTrack(BlockPos pos, String trackId, float volume, boolean loop, float maxRange) {
         BlockPos key = pos.immutable();
         String safeTrack = (trackId == null || trackId.isEmpty()) ? BUILTIN_SPEAKER_IDS[0] : trackId;
         float clampedVol = Math.max(0.05F, Math.min(1.5F, volume));
@@ -141,7 +145,8 @@ public final class CustomAudioManager {
         if (loop && existing != null && existing.loop && safeTrack.equals(existing.trackKey)
                 && existing.clip != null && existing.clip.isRunning()) {
             existing.baseVolume = clampedVol;
-            applyDistanceGain(existing.clip, key, clampedVol, 48.0F);
+            existing.maxRange = Math.max(8.0F, Math.min(128.0F, maxRange));
+            applyDistanceGain(existing.clip, key, clampedVol, existing.maxRange);
             return;
         }
 
@@ -149,13 +154,14 @@ public final class CustomAudioManager {
         Clip clip = openClipForTrack(safeTrack);
         if (clip == null) return;
 
-        applyDistanceGain(clip, key, clampedVol, 48.0F);
+        float clampedRange = Math.max(8.0F, Math.min(128.0F, maxRange));
+        applyDistanceGain(clip, key, clampedVol, clampedRange);
         ActiveSource src = new ActiveSource();
         src.clip = clip;
         src.trackKey = safeTrack;
         src.loop = loop;
         src.baseVolume = clampedVol;
-        src.maxRange = 48.0F;
+        src.maxRange = clampedRange;
         ACTIVE_SOURCES.put(key, src);
 
         if (loop) {

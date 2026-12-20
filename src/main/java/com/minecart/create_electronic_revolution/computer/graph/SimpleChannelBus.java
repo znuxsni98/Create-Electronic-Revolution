@@ -1,9 +1,7 @@
 package com.minecart.create_electronic_revolution.computer.graph;
 
-import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.tags.TagKey;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.level.Level;
 import net.minecraftforge.registries.ForgeRegistries;
@@ -12,12 +10,37 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * 轻量级内存字符串信道总线（支持标量数值信道与机械动力仓储物品库存快照）。
+ * 轻量级内存字符串信道总线（支持标量数值信道、机械动力仓储物品库存快照与音响广播通知内容）。
  */
 public final class SimpleChannelBus {
 
+    public static final int FLAG_CHAT = 1;
+    public static final int FLAG_TITLE = 2;
+    public static final int FLAG_SUBTITLE = 4;
+    public static final int FLAG_TOP_BAR = 8;
+
+    public static final class SpeakerAnnouncement {
+        public final int flags;
+        public final String chatText;
+        public final String titleText;
+        public final String subtitleText;
+        public final String topBarText;
+        public final long gameTime;
+
+        public SpeakerAnnouncement(int flags, String chatText, String titleText,
+                                   String subtitleText, String topBarText, long gameTime) {
+            this.flags = flags;
+            this.chatText = chatText == null ? "" : chatText;
+            this.titleText = titleText == null ? "" : titleText;
+            this.subtitleText = subtitleText == null ? "" : subtitleText;
+            this.topBarText = topBarText == null ? "" : topBarText;
+            this.gameTime = gameTime;
+        }
+    }
+
     private static final Map<ResourceKey<Level>, Map<String, Double>> BUS = new ConcurrentHashMap<>();
     private static final Map<ResourceKey<Level>, Map<String, Map<String, Double>>> STOCK_SNAPSHOTS = new ConcurrentHashMap<>();
+    private static final Map<ResourceKey<Level>, Map<String, SpeakerAnnouncement>> SPEAKER_ANNOUNCEMENTS = new ConcurrentHashMap<>();
 
     private SimpleChannelBus() {
     }
@@ -47,6 +70,22 @@ public final class SimpleChannelBus {
         }
         BUS.computeIfAbsent(level.dimension(), k -> new ConcurrentHashMap<>())
                 .put(channelName.trim(), Double.isFinite(value) ? value : 0.0);
+    }
+
+    public static void writeSpeakerAnnouncement(Level level, String channelName, SpeakerAnnouncement ann) {
+        if (level == null || channelName == null || channelName.isBlank() || ann == null) {
+            return;
+        }
+        SPEAKER_ANNOUNCEMENTS.computeIfAbsent(level.dimension(), k -> new ConcurrentHashMap<>())
+                .put(channelName.trim(), ann);
+    }
+
+    public static SpeakerAnnouncement readSpeakerAnnouncement(Level level, String channelName) {
+        if (level == null || channelName == null || channelName.isBlank()) {
+            return null;
+        }
+        Map<String, SpeakerAnnouncement> dimMap = SPEAKER_ANNOUNCEMENTS.get(level.dimension());
+        return dimMap == null ? null : dimMap.get(channelName.trim());
     }
 
     /**
@@ -94,7 +133,6 @@ public final class SimpleChannelBus {
             }
             return sum;
         }
-        // 精确物品 ID 匹配；若未带命名空间，默认补全 minecraft:
         Double exact = snap.get(f);
         if (exact != null) {
             return exact;
@@ -111,5 +149,6 @@ public final class SimpleChannelBus {
     public static void clearAll() {
         BUS.clear();
         STOCK_SNAPSHOTS.clear();
+        SPEAKER_ANNOUNCEMENTS.clear();
     }
 }

@@ -45,6 +45,9 @@ public class UpdateControlConsolePacket {
             w.lowColorIndex = buf.readVarInt();
             w.midColorIndex = buf.readVarInt();
             w.highColorIndex = buf.readVarInt();
+            w.lowSplit = buf.readFloat();
+            w.highSplit = buf.readFloat();
+            w.clampSplits();
             w.minValue = buf.readDouble();
             w.maxValue = buf.readDouble();
             w.step = buf.readDouble();
@@ -73,6 +76,8 @@ public class UpdateControlConsolePacket {
             buf.writeVarInt(w.lowColorIndex);
             buf.writeVarInt(w.midColorIndex);
             buf.writeVarInt(w.highColorIndex);
+            buf.writeFloat(w.lowSplit);
+            buf.writeFloat(w.highSplit);
             buf.writeDouble(w.minValue);
             buf.writeDouble(w.maxValue);
             buf.writeDouble(w.step);

@@ -12,6 +12,7 @@
     "create_electronic_revolution:network_connector",
     "create_electronic_revolution:radio_hub",
     "create_electronic_revolution:speaker",
-    "create_electronic_revolution:air_raid_siren"
+    "create_electronic_revolution:air_raid_siren",
+    "create_electronic_revolution:warning_beacon"
   ]
 }

@@ -19,6 +19,7 @@ public enum NodeType {
     NET_DEVICE_ACTUATE("net_device_actuate", Category.NETWORK, false, new String[]{"控制"}, new String[]{}),
     CHANNEL_IN("channel_in", Category.NETWORK, false, new String[]{}, new String[]{"信号"}),
     CHANNEL_OUT("channel_out", Category.NETWORK, false, new String[]{"信号"}, new String[]{}),
+    SPEAKER_BROADCAST("speaker_broadcast", Category.NETWORK, false, new String[]{"触发"}, new String[]{}),
     CREATE_LINK_OUT("create_link_out", Category.NETWORK, false, new String[]{"触发"}, new String[]{}),
     CREATE_LINK_IN("create_link_in", Category.NETWORK, false, new String[]{}, new String[]{"信号"}),
     STOCK_READ("stock_read", Category.NETWORK, false, new String[]{}, new String[]{"库存"}),
@@ -207,6 +208,7 @@ public enum NodeType {
             case NET_DEVICE_ACTUATE -> "按名称/ID远程控制设备（无输入时不改变设备）";
             case CHANNEL_IN -> "从字符串信道总线读取数值";
             case CHANNEL_OUT -> "向字符串信道总线写入数值（无输入时不写入）";
+            case SPEAKER_BROADCAST -> "触发指定频道的工业音响，并可自定义聊天框/标题/副标题/顶部横幅广播内容";
             case CREATE_LINK_OUT -> "向机械动力无线红石网络发射信号";
             case CREATE_LINK_IN -> "监听机械动力无线红石网络信号";
             case STOCK_READ -> "读取机械动力仓储库存（左侧选物品/右侧改名称，未选物品读总量）";

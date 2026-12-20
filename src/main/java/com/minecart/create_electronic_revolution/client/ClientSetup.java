@@ -9,6 +9,7 @@ import com.minecart.create_electronic_revolution.client.render.DiskWriterRendere
 import com.minecart.create_electronic_revolution.client.render.DisplayMonitorRenderer;
 import com.minecart.create_electronic_revolution.client.render.ProcessorRackRenderer;
 import com.minecart.create_electronic_revolution.client.render.SpeakerRenderer;
+import com.minecart.create_electronic_revolution.client.render.WarningBeaconRenderer;
 import com.minecart.create_electronic_revolution.client.render.StorageRackRenderer;
 import com.minecart.create_electronic_revolution.gui.container.screen.ControlTerminalScreen;
 import com.minecart.create_electronic_revolution.init.ModBlockEntities;
@@ -52,6 +53,7 @@ public class ClientSetup {
         event.registerBlockEntityRenderer(ModBlockEntities.CONTROL_CONSOLE.get(), ControlConsoleRenderer::new);
         event.registerBlockEntityRenderer(ModBlockEntities.SPEAKER.get(), SpeakerRenderer::new);
         event.registerBlockEntityRenderer(ModBlockEntities.AIR_RAID_SIREN.get(), AirRaidSirenRenderer::new);
+        event.registerBlockEntityRenderer(ModBlockEntities.WARNING_BEACON.get(), WarningBeaconRenderer::new);
     }
 
     @SubscribeEvent

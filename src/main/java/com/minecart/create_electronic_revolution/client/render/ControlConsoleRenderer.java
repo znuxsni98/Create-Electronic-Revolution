@@ -155,7 +155,7 @@ public class ControlConsoleRenderer implements BlockEntityRenderer<ControlConsol
                         // 三段刻度颜色条
                         for (int s = 0; s < segs; s++) {
                             float f = (s + 0.5F) / segs;
-                            int segCol = f < 0.5F ? w.getLowColorRgb() : (f < 0.8F ? w.getMidColorRgb() : w.getHighColorRgb());
+                            int segCol = w.getScaleColorForFraction(f);
                             boolean lit = f <= frac + 0.02F;
                             float sr = ((segCol >> 16) & 0xFF) / 255.0F * (lit ? 1.0F : 0.28F);
                             float sg = ((segCol >> 8) & 0xFF) / 255.0F * (lit ? 1.0F : 0.28F);
@@ -177,7 +177,7 @@ public class ControlConsoleRenderer implements BlockEntityRenderer<ControlConsol
                         float segD = (tz2 - tz1) / segs;
                         for (int s = 0; s < segs; s++) {
                             float f = (s + 0.5F) / segs;
-                            int segCol = f < 0.5F ? w.getLowColorRgb() : (f < 0.8F ? w.getMidColorRgb() : w.getHighColorRgb());
+                            int segCol = w.getScaleColorForFraction(f);
                             boolean lit = f <= frac + 0.02F;
                             float sr = ((segCol >> 16) & 0xFF) / 255.0F * (lit ? 1.0F : 0.28F);
                             float sg = ((segCol >> 8) & 0xFF) / 255.0F * (lit ? 1.0F : 0.28F);
@@ -230,7 +230,7 @@ public class ControlConsoleRenderer implements BlockEntityRenderer<ControlConsol
                         double radAng = Math.toRadians(deg);
                         float tx = cx + (float) Math.sin(radAng) * (rad * 0.78F);
                         float tz = cz - (float) Math.cos(radAng) * (rad * 0.78F);
-                        int col = tf < 0.5F ? w.getLowColorRgb() : (tf < 0.8F ? w.getMidColorRgb() : w.getHighColorRgb());
+                        int col = w.getScaleColorForFraction(tf);
                         float tr = ((col >> 16) & 0xFF) / 255.0F;
                         float tg = ((col >> 8) & 0xFF) / 255.0F;
                         float tb = (col & 0xFF) / 255.0F;

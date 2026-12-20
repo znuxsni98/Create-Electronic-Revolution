@@ -10,7 +10,7 @@ import org.joml.Matrix3f;
 import org.joml.Matrix4f;
 
 /**
- * 立体 3D 元件体积绘制工具：支持纯色基元与带自定义 UV 贴图区域的真 3D 体积绘制。
+ * 立体 3D 元件体积绘制工具：支持纯色基元、贴图长方体以及正八边形圆柱/圆台绘制。
  */
 public final class Rack3DPrimitives {
 
@@ -45,6 +45,92 @@ public final class Rack3DPrimitives {
                                float r, float g, float b, float a,
                                int light, int overlay) {
         drawTexturedBox(vc, poseStack, x1, y1, z1, x2, y2, z2, 0F, 0F, 1F, 1F, r, g, b, a, light, overlay);
+    }
+
+    /**
+     * 绘制沿 Y 轴的正 N 边形圆柱或圆台（默认推荐 segments = 8 正八边形）。
+     * capEnds 控制是否绘制上下底面封口。
+     */
+    public static void drawCylinderY(VertexConsumer vc, PoseStack poseStack,
+                                     float cx, float y1, float y2, float cz,
+                                     float rBottom, float rTop, int segments,
+                                     boolean capEnds,
+                                     float r, float g, float b, float a,
+                                     int light, int overlay) {
+        Matrix4f mat = poseStack.last().pose();
+        Matrix3f norm = poseStack.last().normal();
+        int segs = Math.max(3, segments);
+        double step = (Math.PI * 2.0) / segs;
+
+        for (int i = 0; i < segs; i++) {
+            double a0 = i * step + step * 0.5;
+            double a1 = (i + 1) * step + step * 0.5;
+            float cos0 = (float) Math.cos(a0);
+            float sin0 = (float) Math.sin(a0);
+            float cos1 = (float) Math.cos(a1);
+            float sin1 = (float) Math.sin(a1);
+
+            float bx0 = cx + cos0 * rBottom;
+            float bz0 = cz + sin0 * rBottom;
+            float bx1 = cx + cos1 * rBottom;
+            float bz1 = cz + sin1 * rBottom;
+
+            float tx0 = cx + cos0 * rTop;
+            float tz0 = cz + sin0 * rTop;
+            float tx1 = cx + cos1 * rTop;
+            float tz1 = cz + sin1 * rTop;
+
+            float nx = (cos0 + cos1) * 0.5F;
+            float nz = (sin0 + sin1) * 0.5F;
+            float nLen = (float) Math.sqrt(nx * nx + nz * nz);
+            if (nLen > 1e-4F) {
+                nx /= nLen;
+                nz /= nLen;
+            }
+            float shade = 0.80F + 0.20F * Math.abs(nx);
+            float sr = Math.min(1.0F, r * shade);
+            float sg = Math.min(1.0F, g * shade);
+            float sb = Math.min(1.0F, b * shade);
+
+            // 侧面四边形（逆时针外法线）
+            quad(vc, mat, norm,
+                    bx1, y1, bz1,
+                    bx0, y1, bz0,
+                    tx0, y2, tz0,
+                    tx1, y2, tz1,
+                    0F, 0F, 1F, 1F,
+                    nx, 0F, nz,
+                    sr, sg, sb, a, light, overlay);
+
+            if (capEnds) {
+                if (rTop > 0.0005F) {
+                    float tr = Math.min(1.0F, r * 1.06F);
+                    float tg = Math.min(1.0F, g * 1.06F);
+                    float tb = Math.min(1.0F, b * 1.06F);
+                    quad(vc, mat, norm,
+                            cx, y2, cz,
+                            tx1, y2, tz1,
+                            tx0, y2, tz0,
+                            cx, y2, cz,
+                            0F, 0F, 1F, 1F,
+                            0F, 1F, 0F,
+                            tr, tg, tb, a, light, overlay);
+                }
+                if (rBottom > 0.0005F) {
+                    float br = r * 0.70F;
+                    float bg = g * 0.70F;
+                    float bb = b * 0.70F;
+                    quad(vc, mat, norm,
+                            cx, y1, cz,
+                            bx0, y1, bz0,
+                            bx1, y1, bz1,
+                            cx, y1, cz,
+                            0F, 0F, 1F, 1F,
+                            0F, -1F, 0F,
+                            br, bg, bb, a, light, overlay);
+                }
+            }
+        }
     }
 
     /**

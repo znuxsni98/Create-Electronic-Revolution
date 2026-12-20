@@ -15,7 +15,7 @@ import java.util.List;
 
 /**
  * 旋转防空警报器方块实体（机械动力 KineticBlockEntity）：
- * 底部传动轴通入旋转应力驱动上方双号角警报头 360° 旋转并发出防空警报，
+ * 底部传动轴通入旋转应力驱动正八边形圆柱警报头 360° 旋转并发出防空警报，
  * 可在 GUI 中选择 4 种警报声（预先警报 / 空袭警报 / 解除警报 / 工业警报）、调节音量或静音。
  */
 public class AirRaidSirenBlockEntity extends KineticBlockEntity {
@@ -26,9 +26,11 @@ public class AirRaidSirenBlockEntity extends KineticBlockEntity {
     private float volume = 0.90F;
     private boolean muted = false;
 
-    // 客户端旋转头角度（度）
+    // 客户端旋转头与底部应力杆角度（度）
     private float rotorAngle = 0.0F;
     private float prevRotorAngle = 0.0F;
+    private float shaftAngle = 0.0F;
+    private float prevShaftAngle = 0.0F;
 
     public AirRaidSirenBlockEntity(BlockPos pos, BlockState state) {
         super(ModBlockEntities.AIR_RAID_SIREN.get(), pos, state);
@@ -48,6 +50,10 @@ public class AirRaidSirenBlockEntity extends KineticBlockEntity {
 
     public float getRotorAngle(float partialTick) {
         return prevRotorAngle + (rotorAngle - prevRotorAngle) * partialTick;
+    }
+
+    public float getShaftAngle(float partialTick) {
+        return prevShaftAngle + (shaftAngle - prevShaftAngle) * partialTick;
     }
 
     public boolean isSounding() {
@@ -72,10 +78,18 @@ public class AirRaidSirenBlockEntity extends KineticBlockEntity {
         super.tick();
         if (level != null && level.isClientSide) {
             prevRotorAngle = rotorAngle;
+            prevShaftAngle = shaftAngle;
             float speed = getSpeed();
             boolean powered = !isOverStressed() && Math.abs(speed) >= MIN_ACTIVE_RPM;
+            if (!isOverStressed() && Math.abs(speed) > 0.01F) {
+                float shaftStep = speed * 0.3F;
+                shaftAngle = (shaftAngle + shaftStep) % 360.0F;
+                if (shaftAngle < 0) shaftAngle += 360.0F;
+                if (Math.abs(shaftAngle - prevShaftAngle) > 180.0F) {
+                    prevShaftAngle = shaftAngle - shaftStep;
+                }
+            }
             if (powered) {
-                // 现实旋转防空警报器顶部双号角绕竖轴匀速扫描旋转
                 float degPerTick = Math.signum(speed) * Math.min(18.0F, 2.5F + Math.abs(speed) * 0.12F);
                 rotorAngle = (rotorAngle + degPerTick) % 360.0F;
                 if (rotorAngle < 0) rotorAngle += 360.0F;
@@ -100,8 +114,8 @@ public class AirRaidSirenBlockEntity extends KineticBlockEntity {
     }
 
     @Override
-    public void setRemoved() {
-        super.setRemoved();
+    public void invalidate() {
+        super.invalidate();
         stopClientSiren();
     }
 

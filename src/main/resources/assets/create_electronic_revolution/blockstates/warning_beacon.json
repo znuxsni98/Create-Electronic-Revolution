@@ -1,0 +1,5 @@
+{
+  "variants": {
+    "": { "model": "create_electronic_revolution:block/warning_beacon" }
+  }
+}

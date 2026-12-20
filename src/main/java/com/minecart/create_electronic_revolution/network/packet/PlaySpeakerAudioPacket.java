@@ -1,6 +1,7 @@
 package com.minecart.create_electronic_revolution.network.packet;
 
 import com.minecart.create_electronic_revolution.client.audio.CustomAudioManager;
+import com.minecart.create_electronic_revolution.client.render.SpeakerBroadcastHud;
 import com.minecart.create_electronic_revolution.init.blockentity.frontend.SpeakerBlockEntity;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
@@ -13,7 +14,7 @@ import net.minecraftforge.network.NetworkEvent;
 import java.util.function.Supplier;
 
 /**
- * 服务端 -> 客户端：控制工业音响在客户端播放或停止音频。
+ * 服务端 -> 客户端：控制工业音响按设定范围播放/停止音频，并可选在范围内显示顶部广播横幅。
  */
 public class PlaySpeakerAudioPacket {
 
@@ -22,13 +23,18 @@ public class PlaySpeakerAudioPacket {
     private final float volume;
     private final boolean loop;
     private final boolean play;
+    private final float range;
+    private final String topBannerText;
 
-    public PlaySpeakerAudioPacket(BlockPos pos, String trackId, float volume, boolean loop, boolean play) {
+    public PlaySpeakerAudioPacket(BlockPos pos, String trackId, float volume,
+                                  boolean loop, boolean play, float range, String topBannerText) {
         this.pos = pos;
         this.trackId = trackId == null ? "builtin:chime" : trackId;
         this.volume = volume;
         this.loop = loop;
         this.play = play;
+        this.range = Math.max(8.0F, Math.min(128.0F, range));
+        this.topBannerText = topBannerText == null ? "" : topBannerText;
     }
 
     public PlaySpeakerAudioPacket(FriendlyByteBuf buf) {
@@ -37,6 +43,8 @@ public class PlaySpeakerAudioPacket {
         this.volume = buf.readFloat();
         this.loop = buf.readBoolean();
         this.play = buf.readBoolean();
+        this.range = buf.readFloat();
+        this.topBannerText = buf.readUtf(128);
     }
 
     public void toBytes(FriendlyByteBuf buf) {
@@ -45,13 +53,22 @@ public class PlaySpeakerAudioPacket {
         buf.writeFloat(volume);
         buf.writeBoolean(loop);
         buf.writeBoolean(play);
+        buf.writeFloat(range);
+        buf.writeUtf(topBannerText, 128);
     }
 
     public void handle(Supplier<NetworkEvent.Context> ctxSupplier) {
         NetworkEvent.Context ctx = ctxSupplier.get();
         ctx.enqueueWork(() -> DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> () -> {
             if (play) {
-                CustomAudioManager.playSpeakerTrack(pos, trackId, volume, loop);
+                CustomAudioManager.playSpeakerTrack(pos, trackId, volume, loop, range);
+                Minecraft mc = Minecraft.getInstance();
+                if (!topBannerText.isEmpty() && mc.player != null) {
+                    double distSq = mc.player.distanceToSqr(pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5);
+                    if (distSq <= (double) range * range) {
+                        SpeakerBroadcastHud.showTopBanner(topBannerText, 4500L);
+                    }
+                }
             } else {
                 CustomAudioManager.stopAt(pos);
             }

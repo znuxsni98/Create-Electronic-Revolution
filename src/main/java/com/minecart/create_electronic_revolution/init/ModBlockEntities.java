@@ -6,6 +6,7 @@ import com.minecart.create_electronic_revolution.init.blockentity.frontend.AirRa
 import com.minecart.create_electronic_revolution.init.blockentity.frontend.ControlConsoleBlockEntity;
 import com.minecart.create_electronic_revolution.init.blockentity.frontend.DisplayMonitorBlockEntity;
 import com.minecart.create_electronic_revolution.init.blockentity.frontend.SpeakerBlockEntity;
+import com.minecart.create_electronic_revolution.init.blockentity.frontend.WarningBeaconBlockEntity;
 import com.minecart.create_electronic_revolution.init.blockentity.rack.ControlTerminalBlockEntity;
 import com.minecart.create_electronic_revolution.init.blockentity.rack.DiskWriterBlockEntity;
 import com.minecart.create_electronic_revolution.init.blockentity.rack.PowerSupplyBlockEntity;
@@ -65,6 +66,10 @@ public class ModBlockEntities {
     public static final RegistryObject<BlockEntityType<AirRaidSirenBlockEntity>> AIR_RAID_SIREN =
             BLOCK_ENTITIES.register("air_raid_siren", () -> BlockEntityType.Builder
                     .of(AirRaidSirenBlockEntity::new, ModBlocks.AIR_RAID_SIREN.get()).build(null));
+
+    public static final RegistryObject<BlockEntityType<WarningBeaconBlockEntity>> WARNING_BEACON =
+            BLOCK_ENTITIES.register("warning_beacon", () -> BlockEntityType.Builder
+                    .of(WarningBeaconBlockEntity::new, ModBlocks.WARNING_BEACON.get()).build(null));
 
     public static final RegistryObject<BlockEntityType<RadioHubBlockEntity>> RADIO_HUB =
             BLOCK_ENTITIES.register("radio_hub", () -> BlockEntityType.Builder

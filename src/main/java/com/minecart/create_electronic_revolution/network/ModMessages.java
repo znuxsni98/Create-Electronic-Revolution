@@ -10,6 +10,7 @@ import com.minecart.create_electronic_revolution.network.packet.UpdateControlCon
 import com.minecart.create_electronic_revolution.network.packet.UpdateDisplayMonitorPacket;
 import com.minecart.create_electronic_revolution.network.packet.UpdateNetworkConnectorPacket;
 import com.minecart.create_electronic_revolution.network.packet.UpdateSpeakerPacket;
+import com.minecart.create_electronic_revolution.network.packet.UpdateWarningBeaconPacket;
 import com.minecart.create_electronic_revolution.network.packet.UpdateWirelessTerminalPacket;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
@@ -97,6 +98,12 @@ public class ModMessages {
                 .decoder(UpdateAirRaidSirenPacket::new)
                 .encoder(UpdateAirRaidSirenPacket::toBytes)
                 .consumerMainThread(UpdateAirRaidSirenPacket::handle)
+                .add();
+
+        INSTANCE.messageBuilder(UpdateWarningBeaconPacket.class, nextId(), NetworkDirection.PLAY_TO_SERVER)
+                .decoder(UpdateWarningBeaconPacket::new)
+                .encoder(UpdateWarningBeaconPacket::toBytes)
+                .consumerMainThread(UpdateWarningBeaconPacket::handle)
                 .add();
     }
 

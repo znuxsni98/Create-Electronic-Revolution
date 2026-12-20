@@ -235,22 +235,58 @@ public class ControlConsoleScreen extends Screen {
             boolean isScaleWidget = cur.type == ControlConsoleBlockEntity.TYPE_SLIDER
                     || cur.type == ControlConsoleBlockEntity.TYPE_GAUGE;
             if (isScaleWidget) {
-                this.addRenderableWidget(new CreateStyleButton(rx + 6, ry + 122, sideW - 12, 16,
-                        Component.literal("低刻度色: " + ControlConsoleBlockEntity.COLOR_NAMES[cur.lowColorIndex]), b -> {
+                int lowPct = Math.round(cur.lowSplit * 100.0F);
+                int highPct = Math.round(cur.highSplit * 100.0F);
+                // 低/中/高三段颜色按钮（紧凑横排 3 列）
+                int colW = (sideW - 18) / 3;
+                this.addRenderableWidget(new CreateStyleButton(rx + 6, ry + 122, colW, 16,
+                        Component.literal("低:" + ControlConsoleBlockEntity.COLOR_NAMES[cur.lowColorIndex]), b -> {
                     saveInspectorFields();
                     cur.lowColorIndex = (cur.lowColorIndex + 1) % ControlConsoleBlockEntity.WIDGET_COLORS.length;
                     refreshPanelWidgets();
                 }, CreateStyleButton.Style.WOOD));
-                this.addRenderableWidget(new CreateStyleButton(rx + 6, ry + 141, sideW - 12, 16,
-                        Component.literal("中刻度色: " + ControlConsoleBlockEntity.COLOR_NAMES[cur.midColorIndex]), b -> {
+                this.addRenderableWidget(new CreateStyleButton(rx + 9 + colW, ry + 122, colW, 16,
+                        Component.literal("中:" + ControlConsoleBlockEntity.COLOR_NAMES[cur.midColorIndex]), b -> {
                     saveInspectorFields();
                     cur.midColorIndex = (cur.midColorIndex + 1) % ControlConsoleBlockEntity.WIDGET_COLORS.length;
                     refreshPanelWidgets();
                 }, CreateStyleButton.Style.WOOD));
-                this.addRenderableWidget(new CreateStyleButton(rx + 6, ry + 160, sideW - 12, 16,
-                        Component.literal("高刻度色: " + ControlConsoleBlockEntity.COLOR_NAMES[cur.highColorIndex]), b -> {
+                this.addRenderableWidget(new CreateStyleButton(rx + 12 + colW * 2, ry + 122, colW, 16,
+                        Component.literal("高:" + ControlConsoleBlockEntity.COLOR_NAMES[cur.highColorIndex]), b -> {
                     saveInspectorFields();
                     cur.highColorIndex = (cur.highColorIndex + 1) % ControlConsoleBlockEntity.WIDGET_COLORS.length;
+                    refreshPanelWidgets();
+                }, CreateStyleButton.Style.WOOD));
+
+                // 低段结束位置调节
+                this.addRenderableWidget(new CreateStyleButton(rx + 6, ry + 141, 20, 16, Component.literal("-"), b -> {
+                    saveInspectorFields();
+                    cur.lowSplit = Math.round((cur.lowSplit - 0.05F) * 20.0F) / 20.0F;
+                    cur.clampSplits();
+                    refreshPanelWidgets();
+                }, CreateStyleButton.Style.WOOD));
+                this.addRenderableWidget(new CreateStyleButton(rx + 28, ry + 141, sideW - 56, 16,
+                        Component.literal("低/中分界: " + lowPct + "%"), b -> {}, CreateStyleButton.Style.WOOD));
+                this.addRenderableWidget(new CreateStyleButton(rx + sideW - 26, ry + 141, 20, 16, Component.literal("+"), b -> {
+                    saveInspectorFields();
+                    cur.lowSplit = Math.min(cur.highSplit - 0.05F, Math.round((cur.lowSplit + 0.05F) * 20.0F) / 20.0F);
+                    cur.clampSplits();
+                    refreshPanelWidgets();
+                }, CreateStyleButton.Style.WOOD));
+
+                // 高段起始位置调节
+                this.addRenderableWidget(new CreateStyleButton(rx + 6, ry + 160, 20, 16, Component.literal("-"), b -> {
+                    saveInspectorFields();
+                    cur.highSplit = Math.max(cur.lowSplit + 0.05F, Math.round((cur.highSplit - 0.05F) * 20.0F) / 20.0F);
+                    cur.clampSplits();
+                    refreshPanelWidgets();
+                }, CreateStyleButton.Style.WOOD));
+                this.addRenderableWidget(new CreateStyleButton(rx + 28, ry + 160, sideW - 56, 16,
+                        Component.literal("中/高分界: " + highPct + "%"), b -> {}, CreateStyleButton.Style.WOOD));
+                this.addRenderableWidget(new CreateStyleButton(rx + sideW - 26, ry + 160, 20, 16, Component.literal("+"), b -> {
+                    saveInspectorFields();
+                    cur.highSplit = Math.round((cur.highSplit + 0.05F) * 20.0F) / 20.0F;
+                    cur.clampSplits();
                     refreshPanelWidgets();
                 }, CreateStyleButton.Style.WOOD));
             } else {

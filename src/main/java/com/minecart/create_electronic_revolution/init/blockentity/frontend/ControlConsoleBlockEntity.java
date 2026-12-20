@@ -99,6 +99,8 @@ public class ControlConsoleBlockEntity extends BlockEntity implements IHaveGoggl
         public int lowColorIndex;  // 滑杆/表盘 低刻度颜色
         public int midColorIndex;  // 滑杆/表盘 中刻度颜色
         public int highColorIndex; // 滑杆/表盘 高刻度颜色
+        public float lowSplit;     // 低段与中段的分界比例 (0.05..0.90)
+        public float highSplit;    // 中段与高段的分界比例 (0.10..0.95)
         public double minValue;
         public double maxValue;
         public double step;
@@ -123,6 +125,8 @@ public class ControlConsoleBlockEntity extends BlockEntity implements IHaveGoggl
             this.lowColorIndex = 0;  // 绿
             this.midColorIndex = 2;  // 黄
             this.highColorIndex = 1; // 红
+            this.lowSplit = 0.50F;
+            this.highSplit = 0.80F;
             this.minValue = 0.0;
             this.maxValue = (this.type == TYPE_SLIDER || this.type == TYPE_DIAL || this.type == TYPE_GAUGE) ? 100.0 : 1.0;
             this.step = (this.type == TYPE_SLIDER || this.type == TYPE_DIAL) ? 10.0 : 1.0;
@@ -140,12 +144,23 @@ public class ControlConsoleBlockEntity extends BlockEntity implements IHaveGoggl
             w.lowColorIndex = this.lowColorIndex;
             w.midColorIndex = this.midColorIndex;
             w.highColorIndex = this.highColorIndex;
+            w.lowSplit = this.lowSplit;
+            w.highSplit = this.highSplit;
             w.minValue = this.minValue;
             w.maxValue = this.maxValue;
             w.step = this.step;
             w.currentValue = this.currentValue;
             w.pulseTicks = this.pulseTicks;
             return w;
+        }
+
+        public void clampSplits() {
+            lowSplit = Math.max(0.05F, Math.min(0.90F, lowSplit));
+            highSplit = Math.max(lowSplit + 0.05F, Math.min(0.95F, highSplit));
+        }
+
+        public int getScaleColorForFraction(float f) {
+            return f < lowSplit ? getLowColorRgb() : (f < highSplit ? getMidColorRgb() : getHighColorRgb());
         }
 
         public void clampSize() {
@@ -184,6 +199,8 @@ public class ControlConsoleBlockEntity extends BlockEntity implements IHaveGoggl
             t.putInt("LowCol", lowColorIndex);
             t.putInt("MidCol", midColorIndex);
             t.putInt("HighCol", highColorIndex);
+            t.putFloat("LowSplit", lowSplit);
+            t.putFloat("HighSplit", highSplit);
             t.putDouble("MinVal", minValue);
             t.putDouble("MaxVal", maxValue);
             t.putDouble("Step", step);
@@ -204,6 +221,9 @@ public class ControlConsoleBlockEntity extends BlockEntity implements IHaveGoggl
             w.lowColorIndex = t.contains("LowCol") ? Math.floorMod(t.getInt("LowCol"), WIDGET_COLORS.length) : 0;
             w.midColorIndex = t.contains("MidCol") ? Math.floorMod(t.getInt("MidCol"), WIDGET_COLORS.length) : 2;
             w.highColorIndex = t.contains("HighCol") ? Math.floorMod(t.getInt("HighCol"), WIDGET_COLORS.length) : 1;
+            w.lowSplit = t.contains("LowSplit") ? t.getFloat("LowSplit") : 0.50F;
+            w.highSplit = t.contains("HighSplit") ? t.getFloat("HighSplit") : 0.80F;
+            w.clampSplits();
             w.minValue = t.getDouble("MinVal");
             w.maxValue = t.contains("MaxVal") ? t.getDouble("MaxVal") : 1.0;
             w.step = t.contains("Step") && t.getDouble("Step") > 0 ? t.getDouble("Step") : 1.0;

@@ -6,6 +6,7 @@ import com.minecart.create_electronic_revolution.init.block.custom.frontend.AirR
 import com.minecart.create_electronic_revolution.init.block.custom.frontend.ControlConsoleBlock;
 import com.minecart.create_electronic_revolution.init.block.custom.frontend.DisplayMonitorBlock;
 import com.minecart.create_electronic_revolution.init.block.custom.frontend.SpeakerBlock;
+import com.minecart.create_electronic_revolution.init.block.custom.frontend.WarningBeaconBlock;
 import com.minecart.create_electronic_revolution.init.block.custom.rack.ControlTerminalBlock;
 import com.minecart.create_electronic_revolution.init.block.custom.rack.DiskWriterBlock;
 import com.minecart.create_electronic_revolution.init.block.custom.rack.PowerSupplyBlock;
@@ -72,6 +73,17 @@ public class ModBlocks {
     public static final RegistryObject<Block> AIR_RAID_SIREN = registryBlock(
             "air_raid_siren",
             () -> new AirRaidSirenBlock(frontendProperties(3)));
+
+    public static final RegistryObject<Block> WARNING_BEACON = registryBlock(
+            "warning_beacon",
+            () -> new WarningBeaconBlock(BlockBehaviour.Properties.of()
+                    .mapColor(MapColor.METAL)
+                    .strength(2.0F, 5.0F)
+                    .sound(SoundType.METAL)
+                    .requiresCorrectToolForDrops()
+                    .noOcclusion()
+                    .lightLevel(state -> state.hasProperty(WarningBeaconBlock.ACTIVE)
+                            && state.getValue(WarningBeaconBlock.ACTIVE) ? 14 : 0)));
 
     public static final RegistryObject<Block> RADIO_HUB = registryBlock(
             "radio_hub",
