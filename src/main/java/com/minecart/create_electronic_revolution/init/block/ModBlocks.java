@@ -2,8 +2,10 @@ package com.minecart.create_electronic_revolution.init.block;
 
 import com.minecart.create_electronic_revolution.CreateElectronicRevolution;
 import com.minecart.create_electronic_revolution.init.block.custom.base.AbstractRackBlock;
+import com.minecart.create_electronic_revolution.init.block.custom.frontend.AirRaidSirenBlock;
 import com.minecart.create_electronic_revolution.init.block.custom.frontend.ControlConsoleBlock;
 import com.minecart.create_electronic_revolution.init.block.custom.frontend.DisplayMonitorBlock;
+import com.minecart.create_electronic_revolution.init.block.custom.frontend.SpeakerBlock;
 import com.minecart.create_electronic_revolution.init.block.custom.rack.ControlTerminalBlock;
 import com.minecart.create_electronic_revolution.init.block.custom.rack.DiskWriterBlock;
 import com.minecart.create_electronic_revolution.init.block.custom.rack.PowerSupplyBlock;
@@ -62,6 +64,14 @@ public class ModBlocks {
     public static final RegistryObject<Block> CONTROL_CONSOLE = registryBlock(
             "control_console",
             () -> new ControlConsoleBlock(frontendProperties(4)));
+
+    public static final RegistryObject<Block> SPEAKER = registryBlock(
+            "speaker",
+            () -> new SpeakerBlock(frontendProperties(2)));
+
+    public static final RegistryObject<Block> AIR_RAID_SIREN = registryBlock(
+            "air_raid_siren",
+            () -> new AirRaidSirenBlock(frontendProperties(3)));
 
     public static final RegistryObject<Block> RADIO_HUB = registryBlock(
             "radio_hub",

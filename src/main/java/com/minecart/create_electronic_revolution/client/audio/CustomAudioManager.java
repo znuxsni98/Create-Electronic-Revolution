@@ -1,0 +1,518 @@
+package com.minecart.create_electronic_revolution.client.audio;
+
+import net.minecraft.Util;
+import net.minecraft.client.Minecraft;
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.entity.player.Player;
+import net.minecraftforge.fml.loading.FMLPaths;
+
+import javax.sound.sampled.AudioFormat;
+import javax.sound.sampled.AudioInputStream;
+import javax.sound.sampled.AudioSystem;
+import javax.sound.sampled.Clip;
+import javax.sound.sampled.FloatControl;
+import java.io.ByteArrayInputStream;
+import java.io.File;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+
+/**
+ * 客户端自定义音频管理器：
+ * 1. 支持从 config/create_electronic_revolution/audio/ 目录导入外部 .wav 音频文件；
+ * 2. 内置合成工业音响提示音与 4 种现实防空警报声（预先/空袭/解除/工业警报）；
+ * 3. 按玩家与音源方块的距离实时衰减音量，并在方块破坏或停机时自动停止释放资源。
+ */
+public final class CustomAudioManager {
+
+    private static final float SAMPLE_RATE = 22050.0F;
+    private static final AudioFormat PCM_FORMAT = new AudioFormat(SAMPLE_RATE, 16, 1, true, false);
+
+    public static final String[] BUILTIN_SPEAKER_IDS = {
+            "builtin:chime",
+            "builtin:beep",
+            "builtin:alarm_pulse",
+            "builtin:startup",
+            "builtin:shutdown",
+            "builtin:click_relay"
+    };
+
+    public static final String[] BUILTIN_SPEAKER_LABELS = {
+            "[内置] 广播提示音",
+            "[内置] 电子滴声",
+            "[内置] 故障双音警报",
+            "[内置] 主机开机自检音",
+            "[内置] 停机泄压音",
+            "[内置] 继电器吸合声"
+    };
+
+    public static final String[] SIREN_MODE_NAMES = {
+            "预先警报",
+            "空袭警报",
+            "解除警报",
+            "工业警报"
+    };
+
+    public static final String[] SIREN_MODE_DESCS = {
+            "鸣3秒停2秒循环 · 缓慢起落",
+            "急促高低起伏鸣响 · 强穿透",
+            "持续平稳长鸣 · 解除警戒",
+            "工厂重型双频汽笛 · 节奏警示"
+    };
+
+    private static final Map<String, byte[]> SYNTH_CACHE = new ConcurrentHashMap<>();
+    private static final Map<BlockPos, ActiveSource> ACTIVE_SOURCES = new ConcurrentHashMap<>();
+    private static Clip previewClip = null;
+
+    private static class ActiveSource {
+        Clip clip;
+        String trackKey;
+        boolean loop;
+        float baseVolume;
+        float maxRange;
+    }
+
+    private CustomAudioManager() {}
+
+    public static Path getAudioDirectory() {
+        Path dir = FMLPaths.CONFIGDIR.get().resolve("create_electronic_revolution").resolve("audio");
+        try {
+            if (!Files.exists(dir)) {
+                Files.createDirectories(dir);
+                Path readme = dir.resolve("README.txt");
+                String text = "将 16-bit PCM 格式的 .wav 音频文件放入此目录，即可在游戏内的【工业音响】界面刷新并导入播放。\n"
+                        + "Place 16-bit PCM .wav audio files in this folder, then click Refresh in the Industrial Speaker GUI.\n";
+                Files.writeString(readme, text, StandardCharsets.UTF_8);
+            }
+        } catch (IOException ignored) {
+        }
+        return dir;
+    }
+
+    public static void openAudioFolder() {
+        Path dir = getAudioDirectory();
+        Util.getPlatform().openUri(dir.toUri());
+    }
+
+    public static List<String> listAvailableTrackIds() {
+        List<String> list = new ArrayList<>();
+        Collections.addAll(list, BUILTIN_SPEAKER_IDS);
+        Path dir = getAudioDirectory();
+        File[] files = dir.toFile().listFiles();
+        if (files != null) {
+            List<String> custom = new ArrayList<>();
+            for (File f : files) {
+                if (f.isFile() && f.getName().toLowerCase(Locale.ROOT).endsWith(".wav")) {
+                    custom.add("file:" + f.getName());
+                }
+            }
+            Collections.sort(custom);
+            list.addAll(custom);
+        }
+        return list;
+    }
+
+    public static String getTrackDisplayName(String trackId) {
+        if (trackId == null || trackId.isEmpty()) return BUILTIN_SPEAKER_LABELS[0];
+        for (int i = 0; i < BUILTIN_SPEAKER_IDS.length; i++) {
+            if (BUILTIN_SPEAKER_IDS[i].equals(trackId)) {
+                return BUILTIN_SPEAKER_LABELS[i];
+            }
+        }
+        if (trackId.startsWith("file:")) {
+            return "[导入] " + trackId.substring(5);
+        }
+        return trackId;
+    }
+
+    public static synchronized void playSpeakerTrack(BlockPos pos, String trackId, float volume, boolean loop) {
+        BlockPos key = pos.immutable();
+        String safeTrack = (trackId == null || trackId.isEmpty()) ? BUILTIN_SPEAKER_IDS[0] : trackId;
+        float clampedVol = Math.max(0.05F, Math.min(1.5F, volume));
+
+        ActiveSource existing = ACTIVE_SOURCES.get(key);
+        if (loop && existing != null && existing.loop && safeTrack.equals(existing.trackKey)
+                && existing.clip != null && existing.clip.isRunning()) {
+            existing.baseVolume = clampedVol;
+            applyDistanceGain(existing.clip, key, clampedVol, 48.0F);
+            return;
+        }
+
+        stopAt(key);
+        Clip clip = openClipForTrack(safeTrack);
+        if (clip == null) return;
+
+        applyDistanceGain(clip, key, clampedVol, 48.0F);
+        ActiveSource src = new ActiveSource();
+        src.clip = clip;
+        src.trackKey = safeTrack;
+        src.loop = loop;
+        src.baseVolume = clampedVol;
+        src.maxRange = 48.0F;
+        ACTIVE_SOURCES.put(key, src);
+
+        if (loop) {
+            clip.loop(Clip.LOOP_CONTINUOUSLY);
+        } else {
+            clip.start();
+        }
+    }
+
+    public static synchronized void updateSiren(BlockPos pos, boolean active, int sirenMode, float volume, float speedRpm) {
+        BlockPos key = pos.immutable();
+        if (!active) {
+            stopAt(key);
+            return;
+        }
+        int mode = Math.max(0, Math.min(SIREN_MODE_NAMES.length - 1, sirenMode));
+        String trackKey = "siren:" + mode;
+        float speedFactor = Math.max(0.45F, Math.min(1.15F, 0.5F + (Math.abs(speedRpm) / 128.0F) * 0.65F));
+        float effectiveVol = Math.max(0.05F, Math.min(1.5F, volume * speedFactor));
+
+        ActiveSource existing = ACTIVE_SOURCES.get(key);
+        if (existing != null && trackKey.equals(existing.trackKey) && existing.clip != null && existing.clip.isOpen()) {
+            existing.baseVolume = effectiveVol;
+            applyDistanceGain(existing.clip, key, effectiveVol, 96.0F);
+            if (!existing.clip.isRunning()) {
+                existing.clip.loop(Clip.LOOP_CONTINUOUSLY);
+            }
+            return;
+        }
+
+        stopAt(key);
+        Clip clip = openClipForTrack(trackKey);
+        if (clip == null) return;
+
+        applyDistanceGain(clip, key, effectiveVol, 96.0F);
+        ActiveSource src = new ActiveSource();
+        src.clip = clip;
+        src.trackKey = trackKey;
+        src.loop = true;
+        src.baseVolume = effectiveVol;
+        src.maxRange = 96.0F;
+        ACTIVE_SOURCES.put(key, src);
+        clip.loop(Clip.LOOP_CONTINUOUSLY);
+    }
+
+    public static synchronized void tickAttenuation(BlockPos pos) {
+        ActiveSource src = ACTIVE_SOURCES.get(pos);
+        if (src == null || src.clip == null) return;
+        if (!src.loop && !src.clip.isRunning() && src.clip.getFramePosition() >= src.clip.getFrameLength()) {
+            stopAt(pos);
+            return;
+        }
+        applyDistanceGain(src.clip, pos, src.baseVolume, src.maxRange);
+    }
+
+    public static synchronized void stopAt(BlockPos pos) {
+        ActiveSource src = ACTIVE_SOURCES.remove(pos);
+        if (src != null && src.clip != null) {
+            try {
+                src.clip.stop();
+                src.clip.close();
+            } catch (Exception ignored) {
+            }
+        }
+    }
+
+    public static synchronized void previewTrack(String trackId, float volume) {
+        stopPreview();
+        Clip clip = openClipForTrack(trackId);
+        if (clip == null) return;
+        setClipGain(clip, Math.max(0.05F, Math.min(1.0F, volume)));
+        previewClip = clip;
+        clip.start();
+    }
+
+    public static synchronized void previewSiren(int sirenMode, float volume) {
+        stopPreview();
+        int mode = Math.max(0, Math.min(SIREN_MODE_NAMES.length - 1, sirenMode));
+        Clip clip = openClipForTrack("siren:" + mode);
+        if (clip == null) return;
+        setClipGain(clip, Math.max(0.05F, Math.min(1.0F, volume)));
+        previewClip = clip;
+        clip.start();
+    }
+
+    public static synchronized void stopPreview() {
+        if (previewClip != null) {
+            try {
+                previewClip.stop();
+                previewClip.close();
+            } catch (Exception ignored) {
+            }
+            previewClip = null;
+        }
+    }
+
+    private static void applyDistanceGain(Clip clip, BlockPos pos, float baseVolume, float maxRange) {
+        Minecraft mc = Minecraft.getInstance();
+        Player player = mc.player;
+        float gain = baseVolume;
+        if (player != null) {
+            double dist = Math.sqrt(player.distanceToSqr(pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5));
+            if (dist >= maxRange) {
+                gain = 0.0001F;
+            } else {
+                float ratio = (float) (1.0 - dist / maxRange);
+                gain = baseVolume * ratio * ratio;
+            }
+        }
+        setClipGain(clip, gain);
+    }
+
+    private static void setClipGain(Clip clip, float linearVolume) {
+        try {
+            if (clip.isControlSupported(FloatControl.Type.MASTER_GAIN)) {
+                FloatControl ctrl = (FloatControl) clip.getControl(FloatControl.Type.MASTER_GAIN);
+                float clamped = Math.max(0.0001F, Math.min(1.5F, linearVolume));
+                float db = (float) (20.0 * Math.log10(clamped));
+                db = Math.max(ctrl.getMinimum(), Math.min(ctrl.getMaximum(), db));
+                ctrl.setValue(db);
+            }
+        } catch (Exception ignored) {
+        }
+    }
+
+    private static Clip openClipForTrack(String trackKey) {
+        try {
+            if (trackKey != null && trackKey.startsWith("file:")) {
+                String fileName = trackKey.substring(5);
+                if (fileName.contains("..") || fileName.contains("/") || fileName.contains("\\")) {
+                    return null;
+                }
+                Path path = getAudioDirectory().resolve(fileName);
+                if (!Files.exists(path)) return null;
+                try (AudioInputStream raw = AudioSystem.getAudioInputStream(path.toFile())) {
+                    AudioFormat baseFmt = raw.getFormat();
+                    AudioFormat decodedFmt = new AudioFormat(
+                            AudioFormat.Encoding.PCM_SIGNED,
+                            baseFmt.getSampleRate(),
+                            16,
+                            baseFmt.getChannels(),
+                            baseFmt.getChannels() * 2,
+                            baseFmt.getSampleRate(),
+                            false
+                    );
+                    try (AudioInputStream decoded = AudioSystem.getAudioInputStream(decodedFmt, raw)) {
+                        Clip clip = AudioSystem.getClip();
+                        clip.open(decoded);
+                        return clip;
+                    }
+                }
+            }
+
+            byte[] pcm = SYNTH_CACHE.computeIfAbsent(trackKey, CustomAudioManager::synthesizeTrack);
+            if (pcm == null || pcm.length == 0) return null;
+            try (AudioInputStream ais = new AudioInputStream(
+                    new ByteArrayInputStream(pcm), PCM_FORMAT, pcm.length / 2)) {
+                Clip clip = AudioSystem.getClip();
+                clip.open(ais);
+                return clip;
+            }
+        } catch (Exception ignored) {
+            return null;
+        }
+    }
+
+    private static byte[] synthesizeTrack(String key) {
+        if ("builtin:beep".equals(key)) return genBeep();
+        if ("builtin:chime".equals(key)) return genChime();
+        if ("builtin:alarm_pulse".equals(key)) return genAlarmPulse();
+        if ("builtin:startup".equals(key)) return genStartup();
+        if ("builtin:shutdown".equals(key)) return genShutdown();
+        if ("builtin:click_relay".equals(key)) return genClickRelay();
+        if ("siren:0".equals(key)) return genSirenPreWarning();
+        if ("siren:1".equals(key)) return genSirenAirRaid();
+        if ("siren:2".equals(key)) return genSirenAllClear();
+        if ("siren:3".equals(key)) return genSirenIndustrial();
+        return genChime();
+    }
+
+    private static byte[] encodePcm(double[] samples) {
+        byte[] out = new byte[samples.length * 2];
+        for (int i = 0; i < samples.length; i++) {
+            double clamped = Math.max(-1.0, Math.min(1.0, samples[i]));
+            short s = (short) (clamped * 30000.0);
+            out[i * 2] = (byte) (s & 0xFF);
+            out[i * 2 + 1] = (byte) ((s >> 8) & 0xFF);
+        }
+        return out;
+    }
+
+    private static byte[] genBeep() {
+        int n = (int) (SAMPLE_RATE * 0.28);
+        double[] buf = new double[n];
+        for (int i = 0; i < n; i++) {
+            double t = i / SAMPLE_RATE;
+            double env = Math.min(1.0, t / 0.01) * Math.min(1.0, (0.28 - t) / 0.04);
+            buf[i] = Math.sin(2 * Math.PI * 880.0 * t) * 0.65 * env;
+        }
+        return encodePcm(buf);
+    }
+
+    private static byte[] genChime() {
+        int n = (int) (SAMPLE_RATE * 1.15);
+        double[] buf = new double[n];
+        double[] notes = {523.25, 659.25, 783.99};
+        for (int i = 0; i < n; i++) {
+            double t = i / SAMPLE_RATE;
+            double sum = 0.0;
+            for (int k = 0; k < notes.length; k++) {
+                double dt = t - k * 0.16;
+                if (dt > 0) {
+                    double env = Math.min(1.0, dt / 0.01) * Math.exp(-dt * 4.0);
+                    sum += (Math.sin(2 * Math.PI * notes[k] * dt) + 0.25 * Math.sin(2 * Math.PI * notes[k] * 2 * dt)) * env;
+                }
+            }
+            buf[i] = sum * 0.42;
+        }
+        return encodePcm(buf);
+    }
+
+    private static byte[] genAlarmPulse() {
+        int n = (int) (SAMPLE_RATE * 1.0);
+        double[] buf = new double[n];
+        for (int i = 0; i < n; i++) {
+            double t = i / SAMPLE_RATE;
+            double freq = ((int) (t * 4.0) % 2 == 0) ? 920.0 : 660.0;
+            double s = Math.sin(2 * Math.PI * freq * t) + 0.35 * Math.sin(2 * Math.PI * freq * 2 * t);
+            buf[i] = s * 0.55;
+        }
+        return encodePcm(buf);
+    }
+
+    private static byte[] genStartup() {
+        int n = (int) (SAMPLE_RATE * 1.2);
+        double[] buf = new double[n];
+        double[] freqs = {330.0, 440.0, 554.37, 659.25, 880.0};
+        for (int i = 0; i < n; i++) {
+            double t = i / SAMPLE_RATE;
+            int idx = Math.min(freqs.length - 1, (int) (t / 0.2));
+            double localT = t - idx * 0.2;
+            double env = Math.min(1.0, localT / 0.01) * Math.exp(-localT * 5.0);
+            buf[i] = (Math.sin(2 * Math.PI * freqs[idx] * t) + 0.2 * Math.sin(2 * Math.PI * freqs[idx] * 2 * t)) * 0.55 * env;
+        }
+        return encodePcm(buf);
+    }
+
+    private static byte[] genShutdown() {
+        int n = (int) (SAMPLE_RATE * 1.0);
+        double[] buf = new double[n];
+        double phase = 0.0;
+        for (int i = 0; i < n; i++) {
+            double t = i / SAMPLE_RATE;
+            double freq = 620.0 * Math.pow(0.25, t);
+            phase += 2 * Math.PI * freq / SAMPLE_RATE;
+            double env = Math.max(0.0, 1.0 - t);
+            buf[i] = Math.sin(phase) * 0.65 * env;
+        }
+        return encodePcm(buf);
+    }
+
+    private static byte[] genClickRelay() {
+        int n = (int) (SAMPLE_RATE * 0.12);
+        double[] buf = new double[n];
+        for (int i = 0; i < n; i++) {
+            double t = i / SAMPLE_RATE;
+            double env = Math.exp(-t * 48.0);
+            double noise = Math.sin(2 * Math.PI * 1950.0 * t) * 0.5 + Math.sin(2 * Math.PI * 420.0 * t) * 0.5;
+            buf[i] = noise * env * 0.8;
+        }
+        return encodePcm(buf);
+    }
+
+    private static double sirenWave(double phase) {
+        // 模拟现实防空警报器双转子多谐波浑厚音色
+        return 0.58 * Math.sin(phase)
+                + 0.26 * Math.sin(phase * 2.0)
+                + 0.12 * Math.sin(phase * 3.0)
+                + 0.04 * Math.sin(phase * 5.0);
+    }
+
+    private static byte[] genSirenPreWarning() {
+        // 预先警报：5 秒周期（1.5s 爬升 -> 1.8s 高音保持 -> 1.2s 回落 -> 0.5s 低谷停顿）
+        int n = (int) (SAMPLE_RATE * 5.0);
+        double[] buf = new double[n];
+        double phase = 0.0;
+        for (int i = 0; i < n; i++) {
+            double t = i / SAMPLE_RATE;
+            double freq;
+            double amp;
+            if (t < 1.5) {
+                double p = t / 1.5;
+                freq = 220.0 + 440.0 * p;
+                amp = 0.35 + 0.55 * p;
+            } else if (t < 3.3) {
+                freq = 660.0 + 12.0 * Math.sin(2 * Math.PI * 2.0 * t);
+                amp = 0.90;
+            } else if (t < 4.5) {
+                double p = (t - 3.3) / 1.2;
+                freq = 660.0 - 440.0 * p;
+                amp = 0.90 * (1.0 - p * 0.82);
+            } else {
+                freq = 220.0;
+                amp = 0.14;
+            }
+            phase += 2 * Math.PI * freq / SAMPLE_RATE;
+            buf[i] = sirenWave(phase) * amp;
+        }
+        return encodePcm(buf);
+    }
+
+    private static byte[] genSirenAirRaid() {
+        // 空袭警报：急促 3 秒循环，高频尖锐起伏
+        int n = (int) (SAMPLE_RATE * 3.0);
+        double[] buf = new double[n];
+        double phase = 0.0;
+        for (int i = 0; i < n; i++) {
+            double t = i / SAMPLE_RATE;
+            double mod = 0.5 - 0.5 * Math.cos(2 * Math.PI * t / 3.0);
+            double freq = 390.0 + 390.0 * mod;
+            double amp = 0.65 + 0.28 * mod;
+            phase += 2 * Math.PI * freq / SAMPLE_RATE;
+            buf[i] = sirenWave(phase) * amp;
+        }
+        return encodePcm(buf);
+    }
+
+    private static byte[] genSirenAllClear() {
+        // 解除警报：平稳 540Hz 持续长鸣，带轻微转子周期抖动
+        int n = (int) (SAMPLE_RATE * 2.0);
+        double[] buf = new double[n];
+        double phase = 0.0;
+        for (int i = 0; i < n; i++) {
+            double t = i / SAMPLE_RATE;
+            double freq = 540.0 + 6.0 * Math.sin(2 * Math.PI * 1.5 * t);
+            phase += 2 * Math.PI * freq / SAMPLE_RATE;
+            buf[i] = sirenWave(phase) * 0.78;
+        }
+        return encodePcm(buf);
+    }
+
+    private static byte[] genSirenIndustrial() {
+        // 工业警报：重型双频工厂汽笛
+        int n = (int) (SAMPLE_RATE * 1.6);
+        double[] buf = new double[n];
+        for (int i = 0; i < n; i++) {
+            double t = i / SAMPLE_RATE;
+            boolean on = (t < 0.62) || (t >= 0.80 && t < 1.42);
+            if (!on) {
+                buf[i] = 0.0;
+                continue;
+            }
+            double s = 0.5 * Math.sin(2 * Math.PI * 440.0 * t)
+                    + 0.35 * Math.sin(2 * Math.PI * 554.37 * t)
+                    + 0.15 * Math.sin(2 * Math.PI * 880.0 * t);
+            buf[i] = s * 0.82;
+        }
+        return encodePcm(buf);
+    }
+}

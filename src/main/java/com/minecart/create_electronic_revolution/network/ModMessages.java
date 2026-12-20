@@ -1,12 +1,15 @@
 package com.minecart.create_electronic_revolution.network;
 
 import com.minecart.create_electronic_revolution.CreateElectronicRevolution;
+import com.minecart.create_electronic_revolution.network.packet.PlaySpeakerAudioPacket;
 import com.minecart.create_electronic_revolution.network.packet.RefreshRadioHubPacket;
 import com.minecart.create_electronic_revolution.network.packet.SaveGraphPacket;
 import com.minecart.create_electronic_revolution.network.packet.TerminalActionPacket;
+import com.minecart.create_electronic_revolution.network.packet.UpdateAirRaidSirenPacket;
 import com.minecart.create_electronic_revolution.network.packet.UpdateControlConsolePacket;
 import com.minecart.create_electronic_revolution.network.packet.UpdateDisplayMonitorPacket;
 import com.minecart.create_electronic_revolution.network.packet.UpdateNetworkConnectorPacket;
+import com.minecart.create_electronic_revolution.network.packet.UpdateSpeakerPacket;
 import com.minecart.create_electronic_revolution.network.packet.UpdateWirelessTerminalPacket;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
@@ -76,6 +79,24 @@ public class ModMessages {
                 .decoder(UpdateControlConsolePacket::new)
                 .encoder(UpdateControlConsolePacket::toBytes)
                 .consumerMainThread(UpdateControlConsolePacket::handle)
+                .add();
+
+        INSTANCE.messageBuilder(UpdateSpeakerPacket.class, nextId(), NetworkDirection.PLAY_TO_SERVER)
+                .decoder(UpdateSpeakerPacket::new)
+                .encoder(UpdateSpeakerPacket::toBytes)
+                .consumerMainThread(UpdateSpeakerPacket::handle)
+                .add();
+
+        INSTANCE.messageBuilder(PlaySpeakerAudioPacket.class, nextId(), NetworkDirection.PLAY_TO_CLIENT)
+                .decoder(PlaySpeakerAudioPacket::new)
+                .encoder(PlaySpeakerAudioPacket::toBytes)
+                .consumerMainThread(PlaySpeakerAudioPacket::handle)
+                .add();
+
+        INSTANCE.messageBuilder(UpdateAirRaidSirenPacket.class, nextId(), NetworkDirection.PLAY_TO_SERVER)
+                .decoder(UpdateAirRaidSirenPacket::new)
+                .encoder(UpdateAirRaidSirenPacket::toBytes)
+                .consumerMainThread(UpdateAirRaidSirenPacket::handle)
                 .add();
     }
 

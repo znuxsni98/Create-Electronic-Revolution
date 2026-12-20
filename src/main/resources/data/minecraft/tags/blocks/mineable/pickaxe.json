@@ -10,6 +10,8 @@
     "create_electronic_revolution:wireless_terminal",
     "create_electronic_revolution:advanced_wireless_terminal",
     "create_electronic_revolution:network_connector",
-    "create_electronic_revolution:radio_hub"
+    "create_electronic_revolution:radio_hub",
+    "create_electronic_revolution:speaker",
+    "create_electronic_revolution:air_raid_siren"
   ]
 }

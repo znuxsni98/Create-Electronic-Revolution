@@ -6,53 +6,73 @@ import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraftforge.network.NetworkEvent;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.function.Supplier;
 
 /**
- * 客户端 -> 服务端：保存模块化控制台的 4×3 自定义组件布局。
+ * 客户端 -> 服务端：保存模块化控制台的 32×32 自由布局组件列表。
  */
 public class UpdateControlConsolePacket {
 
     private final BlockPos pos;
     private final String title;
-    private final ControlConsoleBlockEntity.ConsoleWidget[] widgets;
+    private final List<ControlConsoleBlockEntity.ConsoleWidget> widgets;
 
     public UpdateControlConsolePacket(BlockPos pos, String title,
-                                      ControlConsoleBlockEntity.ConsoleWidget[] widgets) {
+                                      List<ControlConsoleBlockEntity.ConsoleWidget> widgets) {
         this.pos = pos;
         this.title = title == null ? "" : title;
-        this.widgets = widgets;
+        this.widgets = widgets == null ? List.of() : widgets;
     }
 
     public UpdateControlConsolePacket(FriendlyByteBuf buf) {
         this.pos = buf.readBlockPos();
         this.title = buf.readUtf(64);
-        this.widgets = new ControlConsoleBlockEntity.ConsoleWidget[ControlConsoleBlockEntity.SLOT_COUNT];
-        for (int i = 0; i < ControlConsoleBlockEntity.SLOT_COUNT; i++) {
-            ControlConsoleBlockEntity.ConsoleWidget w = new ControlConsoleBlockEntity.ConsoleWidget();
-            w.type = buf.readVarInt();
+        int count = Math.min(128, buf.readVarInt());
+        List<ControlConsoleBlockEntity.ConsoleWidget> list = new ArrayList<>(count);
+        for (int i = 0; i < count; i++) {
+            int id = buf.readVarInt();
+            int type = buf.readVarInt();
+            int gx = buf.readVarInt();
+            int gy = buf.readVarInt();
+            ControlConsoleBlockEntity.ConsoleWidget w = new ControlConsoleBlockEntity.ConsoleWidget(id, type, gx, gy);
+            w.gw = buf.readVarInt();
+            w.gh = buf.readVarInt();
             w.label = buf.readUtf(24);
             w.channel = buf.readUtf(48);
             w.colorIndex = buf.readVarInt();
+            w.lowColorIndex = buf.readVarInt();
+            w.midColorIndex = buf.readVarInt();
+            w.highColorIndex = buf.readVarInt();
             w.minValue = buf.readDouble();
             w.maxValue = buf.readDouble();
             w.step = buf.readDouble();
             w.currentValue = buf.readDouble();
-            this.widgets[i] = w;
+            list.add(w);
         }
+        this.widgets = list;
     }
 
     public void toBytes(FriendlyByteBuf buf) {
         buf.writeBlockPos(pos);
         buf.writeUtf(title, 64);
-        for (int i = 0; i < ControlConsoleBlockEntity.SLOT_COUNT; i++) {
-            ControlConsoleBlockEntity.ConsoleWidget w = (widgets != null && i < widgets.length && widgets[i] != null)
-                    ? widgets[i]
-                    : new ControlConsoleBlockEntity.ConsoleWidget();
+        int count = Math.min(128, widgets.size());
+        buf.writeVarInt(count);
+        for (int i = 0; i < count; i++) {
+            ControlConsoleBlockEntity.ConsoleWidget w = widgets.get(i);
+            buf.writeVarInt(w.id);
             buf.writeVarInt(w.type);
+            buf.writeVarInt(w.gx);
+            buf.writeVarInt(w.gy);
+            buf.writeVarInt(w.gw);
+            buf.writeVarInt(w.gh);
             buf.writeUtf(w.label == null ? "" : w.label, 24);
             buf.writeUtf(w.channel == null ? "" : w.channel, 48);
             buf.writeVarInt(w.colorIndex);
+            buf.writeVarInt(w.lowColorIndex);
+            buf.writeVarInt(w.midColorIndex);
+            buf.writeVarInt(w.highColorIndex);
             buf.writeDouble(w.minValue);
             buf.writeDouble(w.maxValue);
             buf.writeDouble(w.step);
@@ -64,7 +84,7 @@ public class UpdateControlConsolePacket {
         NetworkEvent.Context ctx = ctxSupplier.get();
         ServerPlayer player = ctx.getSender();
         if (player != null && player.level().isLoaded(pos)
-                && player.distanceToSqr(pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5) <= 100.0) {
+                && player.distanceToSqr(pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5) <= 256.0) {
             if (player.level().getBlockEntity(pos) instanceof ControlConsoleBlockEntity console) {
                 console.applyConfig(title, widgets);
             }

@@ -32,6 +32,8 @@ public class ModCreativeModeTabs {
                         output.accept(ModBlocks.DISK_WRITER.get());
                         output.accept(ModBlocks.DISPLAY_MONITOR.get());
                         output.accept(ModBlocks.CONTROL_CONSOLE.get());
+                        output.accept(ModBlocks.SPEAKER.get());
+                        output.accept(ModBlocks.AIR_RAID_SIREN.get());
                         output.accept(ModBlocks.RADIO_HUB.get());
                         output.accept(ModBlocks.WIRELESS_RELAY.get());
                         output.accept(ModBlocks.WIRELESS_TERMINAL.get());

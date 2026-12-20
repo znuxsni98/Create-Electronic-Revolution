@@ -1,0 +1,23 @@
+{
+  "parent": "minecraft:block/block",
+  "textures": {
+    "casing": "create_electronic_revolution:block/rack_side",
+    "top": "create_electronic_revolution:block/rack_top",
+    "front": "create_electronic_revolution:block/rack_back",
+    "particle": "create_electronic_revolution:block/rack_side"
+  },
+  "elements": [
+    {
+      "from": [1, 0, 1],
+      "to": [15, 15, 15],
+      "faces": {
+        "north": {"uv": [1, 1, 15, 16], "texture": "#front"},
+        "south": {"uv": [1, 1, 15, 16], "texture": "#casing"},
+        "east":  {"uv": [1, 1, 15, 16], "texture": "#casing"},
+        "west":  {"uv": [1, 1, 15, 16], "texture": "#casing"},
+        "up":    {"uv": [1, 1, 15, 15], "texture": "#top"},
+        "down":  {"uv": [1, 1, 15, 15], "texture": "#top"}
+      }
+    }
+  ]
+}

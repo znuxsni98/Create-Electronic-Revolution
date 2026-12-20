@@ -3,10 +3,12 @@ package com.minecart.create_electronic_revolution.client;
 import com.minecart.create_electronic_revolution.CreateElectronicRevolution;
 import com.minecart.create_electronic_revolution.client.ct.ModSpriteShifts;
 import com.minecart.create_electronic_revolution.client.ct.RackCTBehaviour;
+import com.minecart.create_electronic_revolution.client.render.AirRaidSirenRenderer;
 import com.minecart.create_electronic_revolution.client.render.ControlConsoleRenderer;
 import com.minecart.create_electronic_revolution.client.render.DiskWriterRenderer;
 import com.minecart.create_electronic_revolution.client.render.DisplayMonitorRenderer;
 import com.minecart.create_electronic_revolution.client.render.ProcessorRackRenderer;
+import com.minecart.create_electronic_revolution.client.render.SpeakerRenderer;
 import com.minecart.create_electronic_revolution.client.render.StorageRackRenderer;
 import com.minecart.create_electronic_revolution.gui.container.screen.ControlTerminalScreen;
 import com.minecart.create_electronic_revolution.init.ModBlockEntities;
@@ -48,6 +50,8 @@ public class ClientSetup {
         event.registerBlockEntityRenderer(ModBlockEntities.DISK_WRITER.get(), DiskWriterRenderer::new);
         event.registerBlockEntityRenderer(ModBlockEntities.DISPLAY_MONITOR.get(), DisplayMonitorRenderer::new);
         event.registerBlockEntityRenderer(ModBlockEntities.CONTROL_CONSOLE.get(), ControlConsoleRenderer::new);
+        event.registerBlockEntityRenderer(ModBlockEntities.SPEAKER.get(), SpeakerRenderer::new);
+        event.registerBlockEntityRenderer(ModBlockEntities.AIR_RAID_SIREN.get(), AirRaidSirenRenderer::new);
     }
 
     @SubscribeEvent

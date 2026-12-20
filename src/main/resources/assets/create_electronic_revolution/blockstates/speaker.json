@@ -1,0 +1,8 @@
+{
+  "variants": {
+    "facing=north": { "model": "create_electronic_revolution:block/speaker" },
+    "facing=south": { "model": "create_electronic_revolution:block/speaker", "y": 180 },
+    "facing=west":  { "model": "create_electronic_revolution:block/speaker", "y": 270 },
+    "facing=east":  { "model": "create_electronic_revolution:block/speaker", "y": 90 }
+  }
+}

@@ -2,9 +2,11 @@ package com.minecart.create_electronic_revolution.init.blockentity.frontend;
 
 import com.minecart.create_electronic_revolution.computer.graph.SimpleChannelBus;
 import com.minecart.create_electronic_revolution.init.ModBlockEntities;
+import com.minecart.create_electronic_revolution.init.block.custom.frontend.ControlConsoleBlock;
 import com.simibubi.create.api.equipment.goggles.IHaveGoggleInformation;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
@@ -20,69 +22,124 @@ import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.AABB;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Queue;
+import java.util.Set;
 
 /**
- * 模块化控制台方块实体：在 4×3 = 12 个自定义面板槽位上管理按钮、拉杆开关、步进旋钮、指示灯和微型显示屏，
- * 双向对接 SimpleChannelBus 频道总线并实时同步 3D 状态至客户端。
+ * 模块化控制台方块实体：
+ * - 支持同朝向相邻控制台无缝合并为 W×D 矩形大面板（每格 32×32 精细网格，最大 4×4 方块）。
+ * - 支持 8 种可自由摆放与缩放（受尺寸限制）的 3D 控件：按钮、拉杆、二态开关、滑杆、旋钮、机械表盘、指示灯、微型屏。
+ * - 支持为按钮/开关/灯等自定义颜色，为滑杆与机械表盘设置低/中/高三段刻度颜色。
  */
 public class ControlConsoleBlockEntity extends BlockEntity implements IHaveGoggleInformation {
 
-    public static final int COLS = 4;
-    public static final int ROWS = 3;
-    public static final int SLOT_COUNT = COLS * ROWS;
+    public static final int GRID_PER_BLOCK = 32;
+    public static final int MAX_MERGE_SPAN = 4;
 
     public static final int TYPE_NONE = 0;
     public static final int TYPE_BUTTON = 1;
     public static final int TYPE_LEVER = 2;
-    public static final int TYPE_DIAL = 3;
-    public static final int TYPE_LAMP = 4;
-    public static final int TYPE_MINI_DISPLAY = 5;
+    public static final int TYPE_SWITCH = 3;
+    public static final int TYPE_SLIDER = 4;
+    public static final int TYPE_DIAL = 5;
+    public static final int TYPE_GAUGE = 6;
+    public static final int TYPE_LAMP = 7;
+    public static final int TYPE_MINI_DISPLAY = 8;
 
-    public static final String[] TYPE_NAMES = {"空位", "按钮", "拉杆开关", "旋钮", "指示灯", "微型屏"};
-
-    public static final int[] WIDGET_COLORS = {
-            0xFF47C96B, // 绿
-            0xFFE05252, // 红
-            0xFFF2C94C, // 黄
-            0xFF4EA8DE, // 蓝
-            0xFFF28C38, // 橙
-            0xFFE8E6DF  // 白
+    public static final String[] TYPE_NAMES = {
+            "空位", "按钮", "拉杆", "开关", "滑杆", "旋钮", "机械表盘", "指示灯", "微型屏"
     };
 
-    public static final String[] COLOR_NAMES = {"绿", "红", "黄", "蓝", "橙", "白"};
+    public static final int[] WIDGET_COLORS = {
+            0xFF47C96B, // 翠绿
+            0xFFE05252, // 警报红
+            0xFFF2C94C, // 琥珀黄
+            0xFF4EA8DE, // 冰蓝
+            0xFFF28C38, // 工业橙
+            0xFFE8E6DF, // 象牙白
+            0xFFA86BF2, // 紫晶
+            0xFF39D2C0, // 青绿
+            0xFFF06292, // 玫红
+            0xFF90A4AE  // 钢灰
+    };
+
+    public static final String[] COLOR_NAMES = {
+            "翠绿", "警报红", "琥珀黄", "冰蓝", "工业橙", "象牙白", "紫晶", "青绿", "玫红", "钢灰"
+    };
+
+    /** 返回各控件类型的 {defaultW, defaultH, minW, minH, maxW, maxH}（单位：32×32 网格） */
+    public static int[] getSizeBounds(int type) {
+        return switch (type) {
+            case TYPE_BUTTON ->       new int[]{6, 6, 4, 4, 16, 16};
+            case TYPE_LEVER ->        new int[]{6, 8, 4, 6, 14, 18};
+            case TYPE_SWITCH ->       new int[]{6, 6, 4, 4, 14, 14};
+            case TYPE_SLIDER ->       new int[]{16, 6, 6, 6, 32, 24};
+            case TYPE_DIAL ->         new int[]{8, 8, 6, 6, 18, 18};
+            case TYPE_GAUGE ->        new int[]{12, 12, 8, 8, 28, 28};
+            case TYPE_LAMP ->         new int[]{5, 5, 4, 4, 14, 14};
+            case TYPE_MINI_DISPLAY -> new int[]{14, 8, 8, 6, 32, 24};
+            default ->                new int[]{6, 6, 4, 4, 16, 16};
+        };
+    }
 
     public static class ConsoleWidget {
+        public int id;
         public int type;
+        public int gx, gy, gw, gh; // 32×32 网格坐标与宽高
         public String label;
         public String channel;
-        public int colorIndex;
+        public int colorIndex;     // 主色（按钮/开关/拉杆/旋钮/灯/微屏）
+        public int lowColorIndex;  // 滑杆/表盘 低刻度颜色
+        public int midColorIndex;  // 滑杆/表盘 中刻度颜色
+        public int highColorIndex; // 滑杆/表盘 高刻度颜色
         public double minValue;
         public double maxValue;
         public double step;
         public double currentValue;
-        public int pulseTicks; // 按钮按下倒计时
+        public int pulseTicks;
 
         public ConsoleWidget() {
-            this.type = TYPE_NONE;
-            this.label = "";
+            this(1, TYPE_BUTTON, 2, 2);
+        }
+
+        public ConsoleWidget(int id, int type, int gx, int gy) {
+            this.id = id;
+            this.type = Math.max(1, Math.min(TYPE_MINI_DISPLAY, type));
+            int[] b = getSizeBounds(this.type);
+            this.gx = gx;
+            this.gy = gy;
+            this.gw = b[0];
+            this.gh = b[1];
+            this.label = TYPE_NAMES[this.type];
             this.channel = "";
             this.colorIndex = 0;
+            this.lowColorIndex = 0;  // 绿
+            this.midColorIndex = 2;  // 黄
+            this.highColorIndex = 1; // 红
             this.minValue = 0.0;
-            this.maxValue = 1.0;
-            this.step = 1.0;
+            this.maxValue = (this.type == TYPE_SLIDER || this.type == TYPE_DIAL || this.type == TYPE_GAUGE) ? 100.0 : 1.0;
+            this.step = (this.type == TYPE_SLIDER || this.type == TYPE_DIAL) ? 10.0 : 1.0;
             this.currentValue = 0.0;
             this.pulseTicks = 0;
         }
 
         public ConsoleWidget copy() {
-            ConsoleWidget w = new ConsoleWidget();
-            w.type = this.type;
+            ConsoleWidget w = new ConsoleWidget(id, type, gx, gy);
+            w.gw = this.gw;
+            w.gh = this.gh;
             w.label = this.label;
             w.channel = this.channel;
             w.colorIndex = this.colorIndex;
+            w.lowColorIndex = this.lowColorIndex;
+            w.midColorIndex = this.midColorIndex;
+            w.highColorIndex = this.highColorIndex;
             w.minValue = this.minValue;
             w.maxValue = this.maxValue;
             w.step = this.step;
@@ -91,16 +148,42 @@ public class ControlConsoleBlockEntity extends BlockEntity implements IHaveGoggl
             return w;
         }
 
+        public void clampSize() {
+            int[] b = getSizeBounds(type);
+            gw = Math.max(b[2], Math.min(b[4], gw));
+            gh = Math.max(b[3], Math.min(b[5], gh));
+        }
+
         public int getColorRgb() {
             return WIDGET_COLORS[Math.floorMod(colorIndex, WIDGET_COLORS.length)];
         }
 
+        public int getLowColorRgb() {
+            return WIDGET_COLORS[Math.floorMod(lowColorIndex, WIDGET_COLORS.length)];
+        }
+
+        public int getMidColorRgb() {
+            return WIDGET_COLORS[Math.floorMod(midColorIndex, WIDGET_COLORS.length)];
+        }
+
+        public int getHighColorRgb() {
+            return WIDGET_COLORS[Math.floorMod(highColorIndex, WIDGET_COLORS.length)];
+        }
+
         public CompoundTag toNbt() {
             CompoundTag t = new CompoundTag();
+            t.putInt("Id", id);
             t.putInt("Type", type);
+            t.putInt("GX", gx);
+            t.putInt("GY", gy);
+            t.putInt("GW", gw);
+            t.putInt("GH", gh);
             t.putString("Label", label == null ? "" : label);
             t.putString("Channel", channel == null ? "" : channel);
             t.putInt("Color", colorIndex);
+            t.putInt("LowCol", lowColorIndex);
+            t.putInt("MidCol", midColorIndex);
+            t.putInt("HighCol", highColorIndex);
             t.putDouble("MinVal", minValue);
             t.putDouble("MaxVal", maxValue);
             t.putDouble("Step", step);
@@ -110,11 +193,17 @@ public class ControlConsoleBlockEntity extends BlockEntity implements IHaveGoggl
         }
 
         public static ConsoleWidget fromNbt(CompoundTag t) {
-            ConsoleWidget w = new ConsoleWidget();
-            w.type = Math.max(0, Math.min(TYPE_MINI_DISPLAY, t.getInt("Type")));
+            int type = Math.max(1, Math.min(TYPE_MINI_DISPLAY, t.getInt("Type")));
+            ConsoleWidget w = new ConsoleWidget(Math.max(1, t.getInt("Id")), type, t.getInt("GX"), t.getInt("GY"));
+            w.gw = t.contains("GW") ? t.getInt("GW") : w.gw;
+            w.gh = t.contains("GH") ? t.getInt("GH") : w.gh;
+            w.clampSize();
             w.label = t.getString("Label");
             w.channel = t.getString("Channel");
             w.colorIndex = Math.floorMod(t.getInt("Color"), WIDGET_COLORS.length);
+            w.lowColorIndex = t.contains("LowCol") ? Math.floorMod(t.getInt("LowCol"), WIDGET_COLORS.length) : 0;
+            w.midColorIndex = t.contains("MidCol") ? Math.floorMod(t.getInt("MidCol"), WIDGET_COLORS.length) : 2;
+            w.highColorIndex = t.contains("HighCol") ? Math.floorMod(t.getInt("HighCol"), WIDGET_COLORS.length) : 1;
             w.minValue = t.getDouble("MinVal");
             w.maxValue = t.contains("MaxVal") ? t.getDouble("MaxVal") : 1.0;
             w.step = t.contains("Step") && t.getDouble("Step") > 0 ? t.getDouble("Step") : 1.0;
@@ -125,75 +214,297 @@ public class ControlConsoleBlockEntity extends BlockEntity implements IHaveGoggl
     }
 
     private String consoleTitle = "自定义控制台";
-    private final ConsoleWidget[] widgets = new ConsoleWidget[SLOT_COUNT];
+    private BlockPos controllerPos;
+    private int spanW = 1; // 沿玩家左右方向（+U）的方块数
+    private int spanD = 1; // 沿玩家远近方向（+V）的方块数
+    private final List<ConsoleWidget> widgets = new ArrayList<>();
+    private int nextWidgetId = 1;
     private int tickCounter = 0;
 
     public ControlConsoleBlockEntity(BlockPos pos, BlockState state) {
         super(ModBlockEntities.CONTROL_CONSOLE.get(), pos, state);
-        for (int i = 0; i < SLOT_COUNT; i++) {
-            widgets[i] = new ConsoleWidget();
+        this.controllerPos = pos;
+    }
+
+    public boolean isController() {
+        return controllerPos == null || controllerPos.equals(worldPosition);
+    }
+
+    public BlockPos getControllerPos() {
+        return controllerPos == null ? worldPosition : controllerPos;
+    }
+
+    public ControlConsoleBlockEntity resolveController() {
+        if (isController() || level == null) {
+            return this;
         }
+        if (level.getBlockEntity(controllerPos) instanceof ControlConsoleBlockEntity ctrl) {
+            return ctrl;
+        }
+        return this;
+    }
+
+    public int getSpanW() {
+        return Math.max(1, spanW);
+    }
+
+    public int getSpanD() {
+        return Math.max(1, spanD);
+    }
+
+    public int getTotalGridW() {
+        return getSpanW() * GRID_PER_BLOCK;
+    }
+
+    public int getTotalGridH() {
+        return getSpanD() * GRID_PER_BLOCK;
     }
 
     public String getConsoleTitle() {
         return consoleTitle;
     }
 
-    public ConsoleWidget getWidget(int slot) {
-        if (slot < 0 || slot >= SLOT_COUNT) {
-            return new ConsoleWidget();
-        }
-        return widgets[slot];
+    public List<ConsoleWidget> getWidgets() {
+        return widgets;
     }
 
-    public ConsoleWidget[] copyWidgets() {
-        ConsoleWidget[] out = new ConsoleWidget[SLOT_COUNT];
-        for (int i = 0; i < SLOT_COUNT; i++) {
-            out[i] = widgets[i].copy();
+    public List<ConsoleWidget> copyWidgets() {
+        List<ConsoleWidget> out = new ArrayList<>(widgets.size());
+        for (ConsoleWidget w : widgets) {
+            out.add(w.copy());
         }
         return out;
     }
 
-    public void applyConfig(String title, ConsoleWidget[] updated) {
-        this.consoleTitle = (title == null || title.isBlank()) ? "自定义控制台" : title.trim();
-        if (updated != null) {
-            for (int i = 0; i < Math.min(SLOT_COUNT, updated.length); i++) {
-                if (updated[i] != null) {
-                    this.widgets[i] = updated[i].copy();
+    public int allocateWidgetId() {
+        return nextWidgetId++;
+    }
+
+    @Nullable
+    public ConsoleWidget findWidgetAt(double gx, double gy) {
+        for (int i = widgets.size() - 1; i >= 0; i--) {
+            ConsoleWidget w = widgets.get(i);
+            if (gx >= w.gx && gx <= w.gx + w.gw && gy >= w.gy && gy <= w.gy + w.gh) {
+                return w;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * 沿本地 UV 坐标轴将同朝向相邻控制台无缝合并为矩形多方块面板（最大 4×4）。
+     */
+    public static void rebuildMultiblockAround(Level level, BlockPos origin, Direction facing) {
+        if (level == null || level.isClientSide) {
+            return;
+        }
+        // BFS 收集所有同朝向同高度的连通控制台
+        Set<BlockPos> visited = new HashSet<>();
+        Queue<BlockPos> queue = new ArrayDeque<>();
+        BlockPos seed = null;
+        if (isMatchingConsole(level, origin, facing)) {
+            seed = origin;
+        } else {
+            for (Direction d : Direction.Plane.HORIZONTAL) {
+                BlockPos nb = origin.relative(d);
+                if (isMatchingConsole(level, nb, facing)) {
+                    seed = nb;
+                    break;
                 }
             }
         }
-        if (level != null && !level.isClientSide) {
-            pushOutputChannels(level);
-            pollInputChannels(level);
+        if (seed == null) return;
+
+        queue.add(seed);
+        visited.add(seed);
+        while (!queue.isEmpty() && visited.size() < 64) {
+            BlockPos cur = queue.poll();
+            for (Direction d : Direction.Plane.HORIZONTAL) {
+                BlockPos nb = cur.relative(d);
+                if (!visited.contains(nb) && isMatchingConsole(level, nb, facing)) {
+                    visited.add(nb);
+                    queue.add(nb);
+                }
+            }
         }
-        setChanged();
-        syncToTrackingClients();
+
+        // 先将所有成员重置为独立 1×1，同时汇总已有控件
+        List<ConsoleWidget> collected = new ArrayList<>();
+        String preservedTitle = "自定义控制台";
+        for (BlockPos p : visited) {
+            if (level.getBlockEntity(p) instanceof ControlConsoleBlockEntity be) {
+                if (!be.widgets.isEmpty()) {
+                    for (ConsoleWidget w : be.widgets) {
+                        collected.add(w.copy());
+                    }
+                    if (!be.consoleTitle.isBlank()) {
+                        preservedTitle = be.consoleTitle;
+                    }
+                }
+            }
+        }
+
+        // 计算在玩家视角本地 (U, V) 坐标系下的最小/最大坐标
+        Direction rightDir = rightDirection(facing);
+        Direction nearDir = nearDirection(facing);
+
+        int minU = Integer.MAX_VALUE, maxU = Integer.MIN_VALUE;
+        int minV = Integer.MAX_VALUE, maxV = Integer.MIN_VALUE;
+        for (BlockPos p : visited) {
+            int dx = p.getX() - seed.getX();
+            int dz = p.getZ() - seed.getZ();
+            int u = dx * rightDir.getStepX() + dz * rightDir.getStepZ();
+            int v = dx * nearDir.getStepX() + dz * nearDir.getStepZ();
+            minU = Math.min(minU, u);
+            maxU = Math.max(maxU, u);
+            minV = Math.min(minV, v);
+            maxV = Math.max(maxV, v);
+        }
+
+        int rectW = maxU - minU + 1;
+        int rectD = maxV - minV + 1;
+        boolean isFullRect = rectW <= MAX_MERGE_SPAN && rectD <= MAX_MERGE_SPAN && visited.size() == rectW * rectD;
+
+        if (isFullRect) {
+            BlockPos ctrlPos = seed.relative(rightDir, minU).relative(nearDir, minV);
+            for (BlockPos p : visited) {
+                if (level.getBlockEntity(p) instanceof ControlConsoleBlockEntity be) {
+                    be.controllerPos = ctrlPos;
+                    be.spanW = rectW;
+                    be.spanD = rectD;
+                    if (p.equals(ctrlPos)) {
+                        be.consoleTitle = preservedTitle;
+                        be.widgets.clear();
+                        int maxW = rectW * GRID_PER_BLOCK;
+                        int maxH = rectD * GRID_PER_BLOCK;
+                        int nextId = 1;
+                        for (ConsoleWidget w : collected) {
+                            w.id = nextId++;
+                            w.clampSize();
+                            w.gx = Math.max(0, Math.min(maxW - w.gw, w.gx));
+                            w.gy = Math.max(0, Math.min(maxH - w.gh, w.gy));
+                            be.widgets.add(w);
+                        }
+                        be.nextWidgetId = nextId;
+                    } else {
+                        be.widgets.clear();
+                    }
+                    be.setChanged();
+                    be.syncToTrackingClients();
+                }
+            }
+        } else {
+            // 非完整矩形或超过 4×4 时各自保持 1×1 独立工作
+            for (BlockPos p : visited) {
+                if (level.getBlockEntity(p) instanceof ControlConsoleBlockEntity be) {
+                    be.controllerPos = p;
+                    be.spanW = 1;
+                    be.spanD = 1;
+                    be.widgets.removeIf(w -> w.gx + w.gw > GRID_PER_BLOCK || w.gy + w.gh > GRID_PER_BLOCK);
+                    be.setChanged();
+                    be.syncToTrackingClients();
+                }
+            }
+        }
     }
 
-    public void interactSlot(int slot, Player player, boolean reverse) {
-        if (level == null || level.isClientSide || slot < 0 || slot >= SLOT_COUNT) {
-            return;
+    private static boolean isMatchingConsole(Level level, BlockPos pos, Direction facing) {
+        BlockState st = level.getBlockState(pos);
+        return st.getBlock() instanceof ControlConsoleBlock && st.getValue(ControlConsoleBlock.FACING) == facing;
+    }
+
+    public static Direction rightDirection(Direction facing) {
+        return switch (facing) {
+            case NORTH -> Direction.WEST;
+            case SOUTH -> Direction.EAST;
+            case EAST -> Direction.NORTH;
+            case WEST -> Direction.SOUTH;
+            default -> Direction.EAST;
+        };
+    }
+
+    public static Direction nearDirection(Direction facing) {
+        return facing;
+    }
+
+    public void applyConfig(String title, List<ConsoleWidget> updated) {
+        ControlConsoleBlockEntity ctrl = resolveController();
+        ctrl.consoleTitle = (title == null || title.isBlank()) ? "自定义控制台" : title.trim();
+        ctrl.widgets.clear();
+        int maxW = ctrl.getTotalGridW();
+        int maxH = ctrl.getTotalGridH();
+        int maxId = 0;
+        if (updated != null) {
+            for (ConsoleWidget raw : updated) {
+                if (raw == null || raw.type <= TYPE_NONE || raw.type > TYPE_MINI_DISPLAY) continue;
+                ConsoleWidget w = raw.copy();
+                w.clampSize();
+                w.gx = Math.max(0, Math.min(maxW - w.gw, w.gx));
+                w.gy = Math.max(0, Math.min(maxH - w.gh, w.gy));
+                if (w.id <= 0) w.id = maxId + 1;
+                maxId = Math.max(maxId, w.id);
+                ctrl.widgets.add(w);
+            }
         }
-        ConsoleWidget w = widgets[slot];
+        ctrl.nextWidgetId = Math.max(ctrl.nextWidgetId, maxId + 1);
+        if (ctrl.level != null && !ctrl.level.isClientSide) {
+            ctrl.pushOutputChannels(ctrl.level);
+            ctrl.pollInputChannels(ctrl.level);
+        }
+        ctrl.setChanged();
+        ctrl.syncToTrackingClients();
+    }
+
+    public boolean interactAtGrid(double gx, double gy, Player player, boolean reverse) {
+        ControlConsoleBlockEntity ctrl = resolveController();
+        if (ctrl.level == null || ctrl.level.isClientSide) {
+            return false;
+        }
+        ConsoleWidget w = ctrl.findWidgetAt(gx, gy);
+        if (w == null) {
+            return false;
+        }
+        boolean handled = false;
         if (w.type == TYPE_BUTTON) {
             w.currentValue = w.maxValue;
             w.pulseTicks = 10;
-            if (!w.channel.isBlank()) {
-                SimpleChannelBus.write(level, w.channel, w.currentValue);
-            }
-            level.playSound(null, worldPosition, SoundEvents.STONE_BUTTON_CLICK_ON, SoundSource.BLOCKS, 0.7F, 1.1F);
-            setChanged();
-            syncToTrackingClients();
+            if (!w.channel.isBlank()) SimpleChannelBus.write(ctrl.level, w.channel, w.currentValue);
+            ctrl.level.playSound(null, ctrl.worldPosition, SoundEvents.STONE_BUTTON_CLICK_ON, SoundSource.BLOCKS, 0.7F, 1.1F);
+            handled = true;
         } else if (w.type == TYPE_LEVER) {
             boolean isOn = Math.abs(w.currentValue - w.maxValue) < 1e-4;
             w.currentValue = isOn ? w.minValue : w.maxValue;
-            if (!w.channel.isBlank()) {
-                SimpleChannelBus.write(level, w.channel, w.currentValue);
+            if (!w.channel.isBlank()) SimpleChannelBus.write(ctrl.level, w.channel, w.currentValue);
+            ctrl.level.playSound(null, ctrl.worldPosition, SoundEvents.LEVER_CLICK, SoundSource.BLOCKS, 0.7F, isOn ? 0.75F : 1.15F);
+            handled = true;
+        } else if (w.type == TYPE_SWITCH) {
+            // 严格二态开关：仅 0 或 1
+            boolean isOn = w.currentValue > 0.5;
+            w.currentValue = isOn ? 0.0 : 1.0;
+            if (!w.channel.isBlank()) SimpleChannelBus.write(ctrl.level, w.channel, w.currentValue);
+            ctrl.level.playSound(null, ctrl.worldPosition, SoundEvents.LEVER_CLICK, SoundSource.BLOCKS, 0.65F, isOn ? 0.85F : 1.3F);
+            handled = true;
+        } else if (w.type == TYPE_SLIDER) {
+            double lo = Math.min(w.minValue, w.maxValue);
+            double hi = Math.max(w.minValue, w.maxValue);
+            double frac;
+            if (w.gw >= w.gh) {
+                frac = Math.max(0.0, Math.min(1.0, (gx - w.gx - 1.0) / Math.max(1.0, w.gw - 2.0)));
+            } else {
+                frac = Math.max(0.0, Math.min(1.0, 1.0 - (gy - w.gy - 1.0) / Math.max(1.0, w.gh - 2.0)));
             }
-            level.playSound(null, worldPosition, SoundEvents.LEVER_CLICK, SoundSource.BLOCKS, 0.7F, isOn ? 0.75F : 1.15F);
-            setChanged();
-            syncToTrackingClients();
+            double rawVal = lo + frac * (hi - lo);
+            if (w.step > 0.01) {
+                rawVal = lo + Math.round((rawVal - lo) / w.step) * w.step;
+            }
+            w.currentValue = Math.max(lo, Math.min(hi, rawVal));
+            if (!w.channel.isBlank()) SimpleChannelBus.write(ctrl.level, w.channel, w.currentValue);
+            ctrl.level.playSound(null, ctrl.worldPosition, SoundEvents.UI_BUTTON_CLICK.value(), SoundSource.BLOCKS, 0.45F, 1.0F + (float) frac * 0.4F);
+            if (player != null) {
+                String name = w.label.isBlank() ? "滑杆" : w.label;
+                player.displayClientMessage(Component.literal(name + ": " + DisplayMonitorBlockEntity.formatNum(w.currentValue)), true);
+            }
+            handled = true;
         } else if (w.type == TYPE_DIAL) {
             double step = Math.max(0.01, w.step);
             double next = w.currentValue + (reverse ? -step : step);
@@ -202,42 +513,40 @@ public class ControlConsoleBlockEntity extends BlockEntity implements IHaveGoggl
             if (next > hi + 1e-6) next = lo;
             if (next < lo - 1e-6) next = hi;
             w.currentValue = Math.max(lo, Math.min(hi, next));
-            if (!w.channel.isBlank()) {
-                SimpleChannelBus.write(level, w.channel, w.currentValue);
-            }
-            level.playSound(null, worldPosition, SoundEvents.UI_BUTTON_CLICK.value(), SoundSource.BLOCKS, 0.45F, reverse ? 0.9F : 1.25F);
+            if (!w.channel.isBlank()) SimpleChannelBus.write(ctrl.level, w.channel, w.currentValue);
+            ctrl.level.playSound(null, ctrl.worldPosition, SoundEvents.UI_BUTTON_CLICK.value(), SoundSource.BLOCKS, 0.45F, reverse ? 0.9F : 1.25F);
             if (player != null) {
-                String name = w.label.isBlank() ? ("旋钮 #" + (slot + 1)) : w.label;
+                String name = w.label.isBlank() ? "旋钮" : w.label;
                 player.displayClientMessage(Component.literal(name + ": " + DisplayMonitorBlockEntity.formatNum(w.currentValue)), true);
             }
-            setChanged();
-            syncToTrackingClients();
+            handled = true;
         }
+        if (handled) {
+            ctrl.setChanged();
+            ctrl.syncToTrackingClients();
+        }
+        return handled;
     }
 
     public void serverTick(Level level, BlockPos pos, BlockState state) {
-        if (level.isClientSide) {
+        if (level.isClientSide || !isController()) {
             return;
         }
         tickCounter++;
         boolean dirty = false;
 
-        // 处理按钮脉冲释放
         for (ConsoleWidget w : widgets) {
             if (w.type == TYPE_BUTTON && w.pulseTicks > 0) {
                 w.pulseTicks--;
                 if (w.pulseTicks == 0) {
                     w.currentValue = w.minValue;
-                    if (!w.channel.isBlank()) {
-                        SimpleChannelBus.write(level, w.channel, w.currentValue);
-                    }
+                    if (!w.channel.isBlank()) SimpleChannelBus.write(level, w.channel, w.currentValue);
                     level.playSound(null, worldPosition, SoundEvents.STONE_BUTTON_CLICK_OFF, SoundSource.BLOCKS, 0.5F, 0.9F);
                     dirty = true;
                 }
             }
         }
 
-        // 每 5 tick 维持输出型控件总线值并拉取输入型控件（指示灯/微型屏）实时值
         if (tickCounter % 5 == 0) {
             pushOutputChannels(level);
             if (pollInputChannels(level)) {
@@ -253,8 +562,9 @@ public class ControlConsoleBlockEntity extends BlockEntity implements IHaveGoggl
 
     private void pushOutputChannels(Level level) {
         for (ConsoleWidget w : widgets) {
-            if ((w.type == TYPE_LEVER || w.type == TYPE_DIAL || (w.type == TYPE_BUTTON && w.pulseTicks > 0))
-                    && w.channel != null && !w.channel.isBlank()) {
+            boolean isOutput = w.type == TYPE_LEVER || w.type == TYPE_SWITCH || w.type == TYPE_SLIDER
+                    || w.type == TYPE_DIAL || (w.type == TYPE_BUTTON && w.pulseTicks > 0);
+            if (isOutput && w.channel != null && !w.channel.isBlank()) {
                 SimpleChannelBus.write(level, w.channel, w.currentValue);
             }
         }
@@ -263,8 +573,8 @@ public class ControlConsoleBlockEntity extends BlockEntity implements IHaveGoggl
     private boolean pollInputChannels(Level level) {
         boolean changed = false;
         for (ConsoleWidget w : widgets) {
-            if ((w.type == TYPE_LAMP || w.type == TYPE_MINI_DISPLAY)
-                    && w.channel != null && !w.channel.isBlank()) {
+            boolean isInput = w.type == TYPE_LAMP || w.type == TYPE_MINI_DISPLAY || w.type == TYPE_GAUGE;
+            if (isInput && w.channel != null && !w.channel.isBlank()) {
                 double next = SimpleChannelBus.read(level, w.channel);
                 if (Math.abs(next - w.currentValue) > 1e-4) {
                     w.currentValue = next;
@@ -287,25 +597,30 @@ public class ControlConsoleBlockEntity extends BlockEntity implements IHaveGoggl
     }
 
     @Override
+    public AABB getRenderBoundingBox() {
+        return new AABB(worldPosition).inflate(MAX_MERGE_SPAN + 1);
+    }
+
+    @Override
     public boolean addToGoggleTooltip(List<Component> tooltip, boolean isPlayerSneaking) {
+        ControlConsoleBlockEntity ctrl = resolveController();
         tooltip.add(Component.literal("    ").append(
-                Component.literal(consoleTitle).withStyle(ChatFormatting.GOLD)));
-        int installed = 0;
-        for (ConsoleWidget w : widgets) {
-            if (w.type != TYPE_NONE) {
-                installed++;
-                if (installed <= 5) {
-                    String name = w.label.isBlank() ? TYPE_NAMES[w.type] : w.label;
-                    tooltip.add(Component.literal("    [" + TYPE_NAMES[w.type] + "] " + name + " = "
-                            + DisplayMonitorBlockEntity.formatNum(w.currentValue))
-                            .withStyle(ChatFormatting.AQUA));
-                }
+                Component.literal(ctrl.consoleTitle + " (" + ctrl.getSpanW() + "×" + ctrl.getSpanD() + ")")
+                        .withStyle(ChatFormatting.GOLD)));
+        int shown = 0;
+        for (ConsoleWidget w : ctrl.widgets) {
+            shown++;
+            if (shown <= 5) {
+                String name = w.label.isBlank() ? TYPE_NAMES[w.type] : w.label;
+                tooltip.add(Component.literal("    [" + TYPE_NAMES[w.type] + "] " + name + " = "
+                        + DisplayMonitorBlockEntity.formatNum(w.currentValue))
+                        .withStyle(ChatFormatting.AQUA));
             }
         }
-        if (installed == 0) {
-            tooltip.add(Component.literal("    空白面板（右键自定义组件）").withStyle(ChatFormatting.GRAY));
-        } else if (installed > 5) {
-            tooltip.add(Component.literal("    ... 共 " + installed + " 个面板组件").withStyle(ChatFormatting.GRAY));
+        if (shown == 0) {
+            tooltip.add(Component.literal("    空白面板（右键自定义 32×32 组件）").withStyle(ChatFormatting.GRAY));
+        } else if (shown > 5) {
+            tooltip.add(Component.literal("    ... 共 " + shown + " 个面板组件").withStyle(ChatFormatting.GRAY));
         }
         return true;
     }
@@ -314,9 +629,13 @@ public class ControlConsoleBlockEntity extends BlockEntity implements IHaveGoggl
     protected void saveAdditional(CompoundTag tag) {
         super.saveAdditional(tag);
         tag.putString("Title", consoleTitle);
+        tag.putLong("CtrlPos", getControllerPos().asLong());
+        tag.putInt("SpanW", getSpanW());
+        tag.putInt("SpanD", getSpanD());
+        tag.putInt("NextId", nextWidgetId);
         ListTag list = new ListTag();
-        for (int i = 0; i < SLOT_COUNT; i++) {
-            list.add(widgets[i].toNbt());
+        for (ConsoleWidget w : widgets) {
+            list.add(w.toNbt());
         }
         tag.put("Widgets", list);
     }
@@ -327,10 +646,18 @@ public class ControlConsoleBlockEntity extends BlockEntity implements IHaveGoggl
         if (tag.contains("Title")) {
             this.consoleTitle = tag.getString("Title");
         }
+        this.controllerPos = tag.contains("CtrlPos") ? BlockPos.of(tag.getLong("CtrlPos")) : worldPosition;
+        this.spanW = Math.max(1, Math.min(MAX_MERGE_SPAN, tag.contains("SpanW") ? tag.getInt("SpanW") : 1));
+        this.spanD = Math.max(1, Math.min(MAX_MERGE_SPAN, tag.contains("SpanD") ? tag.getInt("SpanD") : 1));
+        this.nextWidgetId = Math.max(1, tag.getInt("NextId"));
+        this.widgets.clear();
         if (tag.contains("Widgets", Tag.TAG_LIST)) {
             ListTag list = tag.getList("Widgets", Tag.TAG_COMPOUND);
-            for (int i = 0; i < Math.min(SLOT_COUNT, list.size()); i++) {
-                widgets[i] = ConsoleWidget.fromNbt(list.getCompound(i));
+            for (int i = 0; i < list.size(); i++) {
+                CompoundTag wt = list.getCompound(i);
+                if (wt.getInt("Type") > TYPE_NONE) {
+                    this.widgets.add(ConsoleWidget.fromNbt(wt));
+                }
             }
         }
     }

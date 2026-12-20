@@ -215,5 +215,7 @@
   "gui.create_electronic_revolution.node.item_tag_param": "物品类型/标签",
   "gui.create_electronic_revolution.node.stock_item_count": "物品库存读取",
   "block.create_electronic_revolution.display_monitor": "工业显示器",
-  "block.create_electronic_revolution.control_console": "模块化控制台"
+  "block.create_electronic_revolution.control_console": "模块化控制台",
+  "block.create_electronic_revolution.speaker": "工业音响",
+  "block.create_electronic_revolution.air_raid_siren": "旋转防空警报器"
 }

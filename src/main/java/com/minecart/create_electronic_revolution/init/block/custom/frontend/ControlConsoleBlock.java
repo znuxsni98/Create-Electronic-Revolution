@@ -23,23 +23,19 @@ import net.minecraft.world.level.block.state.StateDefinition;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.CollisionContext;
-import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.fml.DistExecutor;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * 模块化自定义控制台方块（类 AFN 控制台）：
- * 顶面提供 4×3 共 12 个自定义面板槽位，玩家可自由摆放按钮、拉杆开关、旋钮、指示灯与微型显示屏，
- * 直接在 3D 世界中点击操作，或潜行右键 / 点击空槽打开面板编辑器。
+ * 模块化自定义控制台方块：
+ * - 同朝向相邻放置时自动无缝连接合并为大尺寸矩形控制台（每格 32×32 网格）。
+ * - 世界中直接点击按钮/拉杆/开关/滑杆/旋钮操作，潜行右键或点空白区域进入俯视编辑器。
  */
 public class ControlConsoleBlock extends HorizontalDirectionalBlock implements EntityBlock {
 
-    private static final VoxelShape SHAPE = Shapes.or(
-            Block.box(1, 0, 1, 15, 10, 15),
-            Block.box(0, 10, 0, 16, 13, 16)
-    );
+    private static final VoxelShape SHAPE = Block.box(0, 0, 0, 16, 12, 16);
 
     public ControlConsoleBlock(Properties properties) {
         super(properties);
@@ -67,6 +63,22 @@ public class ControlConsoleBlock extends HorizontalDirectionalBlock implements E
         return SHAPE;
     }
 
+    @Override
+    public void onPlace(BlockState state, Level level, BlockPos pos, BlockState oldState, boolean movedByPiston) {
+        super.onPlace(state, level, pos, oldState, movedByPiston);
+        if (!level.isClientSide && !state.is(oldState.getBlock())) {
+            ControlConsoleBlockEntity.rebuildMultiblockAround(level, pos, state.getValue(FACING));
+        }
+    }
+
+    @Override
+    public void onRemove(BlockState state, Level level, BlockPos pos, BlockState newState, boolean movedByPiston) {
+        super.onRemove(state, level, pos, newState, movedByPiston);
+        if (!level.isClientSide && !state.is(newState.getBlock())) {
+            ControlConsoleBlockEntity.rebuildMultiblockAround(level, pos, state.getValue(FACING));
+        }
+    }
+
     @Nullable
     @Override
     public BlockEntity newBlockEntity(BlockPos pos, BlockState state) {
@@ -90,78 +102,72 @@ public class ControlConsoleBlock extends HorizontalDirectionalBlock implements E
         if (hand != InteractionHand.MAIN_HAND) {
             return InteractionResult.PASS;
         }
-        if (!(level.getBlockEntity(pos) instanceof ControlConsoleBlockEntity console)) {
+        if (!(level.getBlockEntity(pos) instanceof ControlConsoleBlockEntity be)) {
             return InteractionResult.PASS;
         }
+        ControlConsoleBlockEntity ctrl = be.resolveController();
+        Direction facing = state.getValue(FACING);
 
-        int slot = getHitSlot(state.getValue(FACING), pos, hit);
-
-        // 点击有效交互控件（按钮 / 拉杆 / 旋钮）时直接世界中触发；旋钮支持潜行减小步进
-        if (slot >= 0) {
-            ControlConsoleBlockEntity.ConsoleWidget w = console.getWidget(slot);
-            boolean isInteractive = w.type == ControlConsoleBlockEntity.TYPE_BUTTON
-                    || w.type == ControlConsoleBlockEntity.TYPE_LEVER
-                    || w.type == ControlConsoleBlockEntity.TYPE_DIAL;
-            if (isInteractive && (!player.isShiftKeyDown() || w.type == ControlConsoleBlockEntity.TYPE_DIAL)) {
-                if (!level.isClientSide) {
-                    console.interactSlot(slot, player, player.isShiftKeyDown());
+        double[] gridPos = hitToGrid(facing, ctrl.getBlockPos(), hit);
+        if (gridPos != null) {
+            ControlConsoleBlockEntity.ConsoleWidget hitWidget = ctrl.findWidgetAt(gridPos[0], gridPos[1]);
+            if (hitWidget != null) {
+                boolean isInteractive = hitWidget.type == ControlConsoleBlockEntity.TYPE_BUTTON
+                        || hitWidget.type == ControlConsoleBlockEntity.TYPE_LEVER
+                        || hitWidget.type == ControlConsoleBlockEntity.TYPE_SWITCH
+                        || hitWidget.type == ControlConsoleBlockEntity.TYPE_SLIDER
+                        || hitWidget.type == ControlConsoleBlockEntity.TYPE_DIAL;
+                if (isInteractive && (!player.isShiftKeyDown() || hitWidget.type == ControlConsoleBlockEntity.TYPE_DIAL)) {
+                    if (!level.isClientSide) {
+                        ctrl.interactAtGrid(gridPos[0], gridPos[1], player, player.isShiftKeyDown());
+                    }
+                    return InteractionResult.sidedSuccess(level.isClientSide);
                 }
-                return InteractionResult.sidedSuccess(level.isClientSide);
             }
         }
 
-        // 潜行右键或点击空槽/边缘/非交互控件 -> 打开自定义控制台面板编辑器
+        // 潜行右键或点击空白处 -> 俯视打开 32×32 自定义控制台面板编辑器
         if (level.isClientSide) {
-            int initialSlot = slot >= 0 ? slot : 0;
-            DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> () -> ControlConsoleScreen.open(console, initialSlot));
+            DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> () -> ControlConsoleScreen.open(ctrl, facing));
         }
         return InteractionResult.sidedSuccess(level.isClientSide);
     }
 
     /**
-     * 将顶面点击坐标映射到面向玩家的 4 列 × 3 行槽位索引（0..11，左上为 0，右下为 11）。
+     * 将顶面点击坐标转换为合并控制器的 (gx, gy) 32×32 精细网格坐标。
      */
-    public static int getHitSlot(Direction facing, BlockPos pos, BlockHitResult hit) {
+    @Nullable
+    public static double[] hitToGrid(Direction facing, BlockPos ctrlPos, BlockHitResult hit) {
         if (hit.getDirection() != Direction.UP) {
-            return -1;
+            return null;
         }
         Vec3 loc = hit.getLocation();
-        double lx = loc.x - pos.getX(); // 0..1
-        double lz = loc.z - pos.getZ(); // 0..1
-        // 转换到玩家面对控制面板时的本地 UV（u: 左->右 0..1, v: 远/上->近/下 0..1）
+        double dx = loc.x - ctrlPos.getX();
+        double dz = loc.z - ctrlPos.getZ();
         double u;
         double v;
         switch (facing) {
-            case NORTH -> { // 玩家站在北侧面向南看：左=+X, 右=-X, 远=+Z, 近=-Z
-                u = 1.0 - lx;
-                v = 1.0 - lz;
+            case NORTH -> {
+                u = 1.0 - dx;
+                v = 1.0 - dz;
             }
-            case SOUTH -> { // 玩家站在南侧面向北看：左=-X, 右=+X, 远=-Z, 近=+Z
-                u = lx;
-                v = lz;
+            case SOUTH -> {
+                u = dx;
+                v = dz;
             }
-            case EAST -> { // 玩家站在东侧面向西看：左=+Z, 右=-Z, 远=-X, 近=+X
-                u = 1.0 - lz;
-                v = lx;
+            case EAST -> {
+                u = 1.0 - dz;
+                v = dx;
             }
-            case WEST -> { // 玩家站在西侧面向东看：左=-Z, 右=+Z, 远=+X, 近=-X
-                u = lz;
-                v = 1.0 - lx;
+            case WEST -> {
+                u = dz;
+                v = 1.0 - dx;
             }
             default -> {
-                u = lx;
-                v = lz;
+                u = dx;
+                v = dz;
             }
         }
-        // 面板有效区域在边框内 [1/16, 15/16]
-        double margin = 1.0 / 16.0;
-        if (u < margin || u > 1.0 - margin || v < margin || v > 1.0 - margin) {
-            return -1;
-        }
-        double nu = (u - margin) / (1.0 - 2.0 * margin);
-        double nv = (v - margin) / (1.0 - 2.0 * margin);
-        int col = Math.max(0, Math.min(ControlConsoleBlockEntity.COLS - 1, (int) (nu * ControlConsoleBlockEntity.COLS)));
-        int row = Math.max(0, Math.min(ControlConsoleBlockEntity.ROWS - 1, (int) (nv * ControlConsoleBlockEntity.ROWS)));
-        return row * ControlConsoleBlockEntity.COLS + col;
+        return new double[]{u * ControlConsoleBlockEntity.GRID_PER_BLOCK, v * ControlConsoleBlockEntity.GRID_PER_BLOCK};
     }
 }
