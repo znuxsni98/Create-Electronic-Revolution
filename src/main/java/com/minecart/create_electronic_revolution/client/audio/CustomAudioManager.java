@@ -30,7 +30,7 @@ import java.util.concurrent.ConcurrentHashMap;
 /**
  * 客户端自定义音频管理器：
  * 1. 支持从 config/create_electronic_revolution/audio/ 目录导入外部 .wav 音频文件；
- * 2. 内置实录单周期无缝循环防空警报（空袭/核打击/生化）与旋转警报灯专属设施警报（脉冲/双频）；
+ * 2. 内置单周期无缝循环防空警报（空袭/核打击/生化）与旋转警报灯专属设施警报（脉冲/双频）；
  * 3. 全局遵循 Minecraft 「主音量 × 唱片机/音符盒」音量控制，并按玩家与音源距离实时衰减音量。
  */
 public final class CustomAudioManager {
@@ -58,19 +58,15 @@ public final class CustomAudioManager {
     };
 
     public static final String[] SIREN_MODE_NAMES = {
-            "空袭警报 (实录)",
-            "核打击警报 (实录)",
-            "生化警报 (实录)",
-            "预先警报 (合成)",
-            "解除警报 (合成)"
+            "空袭警报",
+            "核打击警报",
+            "生化警报"
     };
 
     public static final String[] SIREN_MODE_DESCS = {
-            "三段起伏防空警报 · 单周期无缝循环",
-            "重型核打击警戒鸣响 · 单周期无缝循环",
-            "低沉生化泄漏警报 · 单周期无缝循环",
-            "鸣3秒停2秒循环 · 缓慢起落",
-            "持续平稳长鸣 · 解除警戒"
+            "三段起伏防空警报 · 单周期循环",
+            "重型核打击警戒鸣响 · 单周期循环",
+            "低沉生化泄漏警报 · 单周期循环"
     };
 
     public static final String[] BEACON_SOUND_NAMES = {
@@ -199,7 +195,7 @@ public final class CustomAudioManager {
         }
         int mode = Math.max(0, Math.min(SIREN_MODE_NAMES.length - 1, sirenMode));
         String trackKey = "siren:" + mode;
-        float speedFactor = Math.max(0.45F, Math.min(1.15F, 0.5F + (Math.abs(speedRpm) / 128.0F) * 0.65F));
+        float speedFactor = Math.max(0.70F, Math.min(1.15F, 0.70F + (Math.abs(speedRpm) / 256.0F) * 0.45F));
         float effectiveVol = Math.max(0.05F, Math.min(1.5F, volume * speedFactor));
 
         ActiveSource existing = ACTIVE_SOURCES.get(key);
@@ -416,6 +412,7 @@ public final class CustomAudioManager {
                         return openClipFromStream(res);
                     }
                 }
+                return null;
             }
 
             byte[] pcm = SYNTH_CACHE.computeIfAbsent(trackKey, CustomAudioManager::synthesizeTrack);
@@ -438,10 +435,7 @@ public final class CustomAudioManager {
         if ("builtin:startup".equals(key)) return genStartup();
         if ("builtin:shutdown".equals(key)) return genShutdown();
         if ("builtin:click_relay".equals(key)) return genClickRelay();
-        if ("siren:3".equals(key)) return genSirenPreWarning();
-        if ("siren:4".equals(key)) return genSirenAllClear();
-        if ("siren:0".equals(key)) return genSirenAirRaid();
-        return genSirenIndustrial();
+        return genChime();
     }
 
     private static byte[] encodePcm(double[] samples) {
@@ -533,88 +527,6 @@ public final class CustomAudioManager {
             double env = Math.exp(-t * 48.0);
             double noise = Math.sin(2 * Math.PI * 1950.0 * t) * 0.5 + Math.sin(2 * Math.PI * 420.0 * t) * 0.5;
             buf[i] = noise * env * 0.8;
-        }
-        return encodePcm(buf);
-    }
-
-    private static double sirenWave(double phase) {
-        return 0.58 * Math.sin(phase)
-                + 0.26 * Math.sin(phase * 2.0)
-                + 0.12 * Math.sin(phase * 3.0)
-                + 0.04 * Math.sin(phase * 5.0);
-    }
-
-    private static byte[] genSirenPreWarning() {
-        int n = (int) (SAMPLE_RATE * 5.0);
-        double[] buf = new double[n];
-        double phase = 0.0;
-        for (int i = 0; i < n; i++) {
-            double t = i / SAMPLE_RATE;
-            double freq;
-            double amp;
-            if (t < 1.5) {
-                double p = t / 1.5;
-                freq = 220.0 + 440.0 * p;
-                amp = 0.35 + 0.55 * p;
-            } else if (t < 3.3) {
-                freq = 660.0 + 12.0 * Math.sin(2 * Math.PI * 2.0 * t);
-                amp = 0.90;
-            } else if (t < 4.5) {
-                double p = (t - 3.3) / 1.2;
-                freq = 660.0 - 440.0 * p;
-                amp = 0.90 * (1.0 - p * 0.82);
-            } else {
-                freq = 220.0;
-                amp = 0.14;
-            }
-            phase += 2 * Math.PI * freq / SAMPLE_RATE;
-            buf[i] = sirenWave(phase) * amp;
-        }
-        return encodePcm(buf);
-    }
-
-    private static byte[] genSirenAirRaid() {
-        int n = (int) (SAMPLE_RATE * 3.0);
-        double[] buf = new double[n];
-        double phase = 0.0;
-        for (int i = 0; i < n; i++) {
-            double t = i / SAMPLE_RATE;
-            double mod = 0.5 - 0.5 * Math.cos(2 * Math.PI * t / 3.0);
-            double freq = 390.0 + 390.0 * mod;
-            double amp = 0.65 + 0.28 * mod;
-            phase += 2 * Math.PI * freq / SAMPLE_RATE;
-            buf[i] = sirenWave(phase) * amp;
-        }
-        return encodePcm(buf);
-    }
-
-    private static byte[] genSirenAllClear() {
-        int n = (int) (SAMPLE_RATE * 2.0);
-        double[] buf = new double[n];
-        double phase = 0.0;
-        for (int i = 0; i < n; i++) {
-            double t = i / SAMPLE_RATE;
-            double freq = 540.0 + 6.0 * Math.sin(2 * Math.PI * 1.5 * t);
-            phase += 2 * Math.PI * freq / SAMPLE_RATE;
-            buf[i] = sirenWave(phase) * 0.78;
-        }
-        return encodePcm(buf);
-    }
-
-    private static byte[] genSirenIndustrial() {
-        int n = (int) (SAMPLE_RATE * 1.6);
-        double[] buf = new double[n];
-        for (int i = 0; i < n; i++) {
-            double t = i / SAMPLE_RATE;
-            boolean on = (t < 0.62) || (t >= 0.80 && t < 1.42);
-            if (!on) {
-                buf[i] = 0.0;
-                continue;
-            }
-            double s = 0.5 * Math.sin(2 * Math.PI * 440.0 * t)
-                    + 0.35 * Math.sin(2 * Math.PI * 554.37 * t)
-                    + 0.15 * Math.sin(2 * Math.PI * 880.0 * t);
-            buf[i] = s * 0.82;
         }
         return encodePcm(buf);
     }

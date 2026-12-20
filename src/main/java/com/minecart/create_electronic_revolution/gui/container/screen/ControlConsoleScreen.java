@@ -168,11 +168,15 @@ public class ControlConsoleScreen extends Screen {
         int[] b = ControlConsoleBlockEntity.getSizeBounds(type);
         int totalW = console.getTotalGridW();
         int totalH = console.getTotalGridH();
-        int placeX = 2;
-        int placeY = 2;
+        int minX = ControlConsoleBlockEntity.MARGIN_SIDE;
+        int maxX = Math.max(minX + 4, totalW - ControlConsoleBlockEntity.MARGIN_SIDE);
+        int minY = ControlConsoleBlockEntity.MARGIN_BACK;
+        int maxY = Math.max(minY + 4, totalH - ControlConsoleBlockEntity.MARGIN_FRONT);
+        int placeX = minX;
+        int placeY = minY;
         outer:
-        for (int y = 1; y <= totalH - b[1]; y += 2) {
-            for (int x = 1; x <= totalW - b[0]; x += 2) {
+        for (int y = minY; y <= maxY - b[1]; y += 2) {
+            for (int x = minX; x <= maxX - b[0]; x += 2) {
                 if (!overlapsAny(-1, x, y, b[0], b[1])) {
                     placeX = x;
                     placeY = y;
@@ -431,9 +435,13 @@ public class ControlConsoleScreen extends Screen {
             int totalH = console.getTotalGridH();
             int[] b = ControlConsoleBlockEntity.getSizeBounds(w.type);
 
+            int minX = ControlConsoleBlockEntity.MARGIN_SIDE;
+            int maxX = Math.max(minX + 4, totalW - ControlConsoleBlockEntity.MARGIN_SIDE);
+            int minY = ControlConsoleBlockEntity.MARGIN_BACK;
+            int maxY = Math.max(minY + 4, totalH - ControlConsoleBlockEntity.MARGIN_FRONT);
             if (dragMode == 1) {
-                int nx = Math.max(0, Math.min(totalW - w.gw, dragStartGX + dgx));
-                int ny = Math.max(0, Math.min(totalH - w.gh, dragStartGY + dgy));
+                int nx = Math.max(minX, Math.min(maxX - w.gw, dragStartGX + dgx));
+                int ny = Math.max(minY, Math.min(maxY - w.gh, dragStartGY + dgy));
                 if (!overlapsAny(selectedIndex, nx, ny, w.gw, w.gh)) {
                     w.gx = nx;
                     w.gy = ny;
@@ -442,10 +450,10 @@ public class ControlConsoleScreen extends Screen {
                 int nw = dragStartGW;
                 int nh = dragStartGH;
                 if (dragMode == 2 || dragMode == 3) {
-                    nw = Math.max(b[2], Math.min(Math.min(b[4], totalW - w.gx), dragStartGW + dgx));
+                    nw = Math.max(b[2], Math.min(Math.min(b[4], maxX - w.gx), dragStartGW + dgx));
                 }
                 if (dragMode == 2 || dragMode == 4) {
-                    nh = Math.max(b[3], Math.min(Math.min(b[5], totalH - w.gy), dragStartGH + dgy));
+                    nh = Math.max(b[3], Math.min(Math.min(b[5], maxY - w.gy), dragStartGH + dgy));
                 }
                 if (!overlapsAny(selectedIndex, w.gx, w.gy, nw, nh)) {
                     w.gw = nw;
@@ -496,6 +504,22 @@ public class ControlConsoleScreen extends Screen {
             int col = (gy % 32 == 0) ? 0x66F2D272 : 0x22FFFFFF;
             gui.fill(gridX, py, gridX + gridPixelW, py + 1, col);
         }
+
+        // 标示外框禁放区（后挡板 / 左右阶梯侧翼 / 前沿压条）与有效台面黄铜内框
+        int safeX1 = gridX + (int) Math.round(ControlConsoleBlockEntity.MARGIN_SIDE * cellPx);
+        int safeX2 = gridX + (int) Math.round((totalW - ControlConsoleBlockEntity.MARGIN_SIDE) * cellPx);
+        int safeY1 = gridY + (int) Math.round(ControlConsoleBlockEntity.MARGIN_BACK * cellPx);
+        int safeY2 = gridY + (int) Math.round((totalH - ControlConsoleBlockEntity.MARGIN_FRONT) * cellPx);
+        int deadCol = 0xAA101318;
+        gui.fill(gridX, gridY, gridX + gridPixelW, safeY1, deadCol);
+        gui.fill(gridX, safeY2, gridX + gridPixelW, gridY + gridPixelH, deadCol);
+        gui.fill(gridX, safeY1, safeX1, safeY2, deadCol);
+        gui.fill(safeX2, safeY1, gridX + gridPixelW, safeY2, deadCol);
+        int safeBorder = 0xCCF2D272;
+        gui.fill(safeX1, safeY1, safeX2, safeY1 + 1, safeBorder);
+        gui.fill(safeX1, safeY2 - 1, safeX2, safeY2, safeBorder);
+        gui.fill(safeX1, safeY1, safeX1 + 1, safeY2, safeBorder);
+        gui.fill(safeX2 - 1, safeY1, safeX2, safeY2, safeBorder);
 
         // 绘制所有已放置的组件
         for (int i = 0; i < draftWidgets.size(); i++) {

@@ -47,6 +47,10 @@ public class ControlConsoleBlockEntity extends BlockEntity implements IHaveGoggl
 
     public static final int GRID_PER_BLOCK = 32;
     public static final int MAX_MERGE_SPAN = 4;
+    /** 控制台外框（后挡板、左右阶梯侧翼、前沿黄铜压条）占用的网格禁放边距 */
+    public static final int MARGIN_SIDE = 3;
+    public static final int MARGIN_BACK = 5;
+    public static final int MARGIN_FRONT = 2;
 
     public static final int TYPE_NONE = 0;
     public static final int TYPE_BUTTON = 1;
@@ -113,7 +117,7 @@ public class ControlConsoleBlockEntity extends BlockEntity implements IHaveGoggl
         public int pulseTicks;
 
         public ConsoleWidget() {
-            this(1, TYPE_BUTTON, 2, 2);
+            this(1, TYPE_BUTTON, MARGIN_SIDE, MARGIN_BACK);
         }
 
         public ConsoleWidget(int id, int type, int gx, int gy) {
@@ -566,14 +570,22 @@ public class ControlConsoleBlockEntity extends BlockEntity implements IHaveGoggl
         ctrl.widgets.clear();
         int maxW = ctrl.getTotalGridW();
         int maxH = ctrl.getTotalGridH();
+        int minX = MARGIN_SIDE;
+        int maxX = Math.max(minX + 4, maxW - MARGIN_SIDE);
+        int minY = MARGIN_BACK;
+        int maxY = Math.max(minY + 4, maxH - MARGIN_FRONT);
+        int usableW = maxX - minX;
+        int usableH = maxY - minY;
         int maxId = 0;
         if (updated != null) {
             for (ConsoleWidget raw : updated) {
                 if (raw == null || raw.type <= TYPE_NONE || raw.type > TYPE_MINI_DISPLAY) continue;
                 ConsoleWidget w = raw.copy();
                 w.clampSize();
-                w.gx = Math.max(0, Math.min(maxW - w.gw, w.gx));
-                w.gy = Math.max(0, Math.min(maxH - w.gh, w.gy));
+                w.gw = Math.min(w.gw, usableW);
+                w.gh = Math.min(w.gh, usableH);
+                w.gx = Math.max(minX, Math.min(maxX - w.gw, w.gx));
+                w.gy = Math.max(minY, Math.min(maxY - w.gh, w.gy));
                 if (w.id <= 0) w.id = maxId + 1;
                 maxId = Math.max(maxId, w.id);
                 ctrl.widgets.add(w);

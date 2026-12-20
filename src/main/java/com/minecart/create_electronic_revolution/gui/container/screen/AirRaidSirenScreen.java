@@ -17,12 +17,12 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 
 /**
  * 旋转防空警报器配置界面：
- * 显示后方传动轴通入的机械转速与运行状态，可选择 5 种实录/合成防空警报声、调节音量、静音及本地试听。
+ * 显示后方传动轴通入的机械转速（需 >= 128 RPM），可选择 3 种防空警报声、调节音量、静音及本地试听。
  */
 public class AirRaidSirenScreen extends Screen {
 
-    private static final int PANEL_W = 336;
-    private static final int PANEL_H = 228;
+    private static final int PANEL_W = 326;
+    private static final int PANEL_H = 186;
 
     private final BlockPos pos;
     private int sirenMode = 0;
@@ -71,11 +71,11 @@ public class AirRaidSirenScreen extends Screen {
                     btn -> {
                         sirenMode = modeIdx;
                         refreshPanelWidgets();
-                    }).bounds(bx, by + i * 22, 126, 19).build());
+                    }).bounds(bx, by + i * 22, 114, 19).build());
         }
 
         // 音量调节
-        int vy = top + 166;
+        int vy = top + 122;
         this.addRenderableWidget(Button.builder(Component.literal("-"), btn -> {
             volume = Math.max(0.1F, Math.round((volume - 0.1F) * 10F) / 10F);
             refreshPanelWidgets();
@@ -92,23 +92,23 @@ public class AirRaidSirenScreen extends Screen {
                 btn -> {
                     muted = !muted;
                     refreshPanelWidgets();
-                }).bounds(bx + 186, vy, 122, 18).build());
+                }).bounds(bx + 186, vy, 112, 18).build());
 
         // 底部按钮行
         int botY = top + PANEL_H - 28;
         this.addRenderableWidget(Button.builder(Component.literal("试听当前警报"),
                 btn -> CustomAudioManager.previewSiren(sirenMode, volume))
-                .bounds(bx, botY, 102, 20).build());
+                .bounds(bx, botY, 98, 20).build());
 
         this.addRenderableWidget(Button.builder(Component.literal("停止试听"),
                 btn -> CustomAudioManager.stopPreview())
-                .bounds(bx + 106, botY, 78, 20).build());
+                .bounds(bx + 102, botY, 74, 20).build());
 
         this.addRenderableWidget(Button.builder(Component.literal("保存设置"), btn -> {
             CustomAudioManager.stopPreview();
             ModMessages.sendToServer(new UpdateAirRaidSirenPacket(pos, sirenMode, volume, muted));
             this.onClose();
-        }).bounds(bx + 190, botY, 118, 20).build());
+        }).bounds(bx + 182, botY, 116, 20).build());
     }
 
     @Override
@@ -118,7 +118,7 @@ public class AirRaidSirenScreen extends Screen {
         CreateLogisticsGuiHelper.drawLogisticsWindow(g, this.font, left, top, PANEL_W, PANEL_H,
                 "旋转防空警报器 · 警报声控制", new ItemStack(ModBlocks.AIR_RAID_SIREN.get()), false);
 
-        String statusText = "等待后方传动轴通入应力 (>= 8 RPM)";
+        String statusText = "等待后方传动轴通入应力 (>= 128 RPM)";
         int statusColor = 0xFF9EA7B3;
         Minecraft mc = Minecraft.getInstance();
         if (mc.level != null && mc.level.getBlockEntity(pos) instanceof AirRaidSirenBlockEntity siren) {
@@ -130,14 +130,14 @@ public class AirRaidSirenScreen extends Screen {
                 statusText = String.format("当前转速: %.0f RPM · %s", rpm, muted ? "已静音" : "警报鸣响中！");
                 statusColor = muted ? 0xFFFFD166 : 0xFF55FF88;
             } else {
-                statusText = String.format("当前转速: %.0f RPM（需后方通入 >= 8 RPM 应力）", rpm);
+                statusText = String.format("当前转速: %.0f RPM（需后方通入 >= 128 RPM）", rpm);
             }
         }
         CreateLogisticsGuiHelper.drawShippingTag(g, left + 10, top + 25, PANEL_W - 20);
         int tagTextCol = statusColor == 0xFFFF5555 ? 0xFFB02222 : (statusColor == 0xFF55FF88 ? 0xFF1D6E36 : 0xFF4A3728);
         g.drawString(this.font, statusText, left + 36, top + 32, tagTextCol, false);
 
-        int dx = left + 144;
+        int dx = left + 132;
         int dy = top + 50;
         for (int i = 0; i < CustomAudioManager.SIREN_MODE_DESCS.length; i++) {
             int y = dy + i * 22;
@@ -150,7 +150,7 @@ public class AirRaidSirenScreen extends Screen {
                     sel ? 0xFFFFE5B4 : 0xFF95A0AC, false);
         }
 
-        int vy = top + 166;
+        int vy = top + 122;
         g.drawString(this.font, "音量:", left + 14, vy + 5, 0xFFC5CFD9, false);
         int barX = left + 84;
         int barW = 82;
@@ -160,7 +160,7 @@ public class AirRaidSirenScreen extends Screen {
         g.drawCenteredString(this.font, Math.round(volume * 100) + "%", barX + barW / 2, vy + 5, 0xFFFFFFFF);
 
         int jukeboxPct = Math.round(CustomAudioManager.getGlobalJukeboxVolume() * 100);
-        g.drawString(this.font, "全局音符盒音量: " + jukeboxPct + "%", left + 14, top + 187, 0xFF8D99AE, false);
+        g.drawString(this.font, "全局音符盒音量: " + jukeboxPct + "%", left + 14, top + 143, 0xFF8D99AE, false);
 
         super.render(g, mouseX, mouseY, partialTick);
     }

@@ -1,9 +1,9 @@
 {
   "parent": "minecraft:block/block",
   "textures": {
-    "particle": "create_electronic_revolution:block/create_andesite_casing",
-    "andesite": "create_electronic_revolution:block/create_andesite_casing",
-    "brass": "create_electronic_revolution:block/create_brass_casing",
+    "particle": "create_electronic_revolution:block/cer_andesite_plate",
+    "andesite": "create_electronic_revolution:block/cer_andesite_plate",
+    "wood": "create_electronic_revolution:block/create_base_wood",
     "side": "create_electronic_revolution:block/rack_side",
     "top": "create_electronic_revolution:block/rack_top"
   },
@@ -25,11 +25,11 @@
       "from": [0, 8, 0],
       "to": [16, 12, 16],
       "faces": {
-        "north": {"uv": [0, 4, 16, 8], "texture": "#brass", "cullface": "north"},
+        "north": {"uv": [0, 4, 16, 8], "texture": "#wood", "cullface": "north"},
         "south": {"uv": [0, 4, 16, 8], "texture": "#andesite", "cullface": "south"},
         "east": {"uv": [0, 4, 16, 8], "texture": "#andesite", "cullface": "east"},
         "west": {"uv": [0, 4, 16, 8], "texture": "#andesite", "cullface": "west"},
-        "up": {"uv": [0, 0, 16, 16], "texture": "#brass"}
+        "up": {"uv": [0, 0, 16, 16], "texture": "#wood"}
       }
     }
   ]

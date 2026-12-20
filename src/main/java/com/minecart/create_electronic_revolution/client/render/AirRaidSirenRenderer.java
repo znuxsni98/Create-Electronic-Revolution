@@ -1,5 +1,6 @@
 package com.minecart.create_electronic_revolution.client.render;
 
+import com.minecart.create_electronic_revolution.CreateElectronicRevolution;
 import com.minecart.create_electronic_revolution.init.block.custom.frontend.AirRaidSirenBlock;
 import com.minecart.create_electronic_revolution.init.blockentity.frontend.AirRaidSirenBlockEntity;
 import com.mojang.blaze3d.vertex.PoseStack;
@@ -9,17 +10,24 @@ import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.blockentity.BlockEntityRenderer;
 import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
 import net.minecraft.core.Direction;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.block.state.BlockState;
 
 /**
  * 机械动力风格单风轮防空警报器 3D 渲染器：
- * - 前段（+Z）：单个正八边形开槽定子风轮鼓，黄铜铆钉镶边 + 内部高速旋转的做旧铜质 8 叶风轮；
- * - 中段：深色安山岩铁壳电机主体 + 黄铜铆钉箍 + 顶部吊环 + 螺栓固定工业底座；
- * - 后段（-Z）：铁质法兰端盖 + 抛光黄铜轴承领 + 水平伸出至方块后边缘的旋转应力传动杆。
+ * - 全部采用机械动力像素风贴图（安山岩金属板、黄铜板、铜线圈），彻底告别纯色塑料感；
+ * - 传动轴严格对齐 y = 0.50F (8/16) 机械动力标准轴心，且旋转方向与连接的 Create 传动杆完全一致；
+ * - 前段正八边形开槽定子鼓室 + 内部高速旋转的铜质 8 叶风轮，中段安山岩机壳 + 黄铜箍 + 螺栓底座。
  */
 public class AirRaidSirenRenderer implements BlockEntityRenderer<AirRaidSirenBlockEntity> {
 
     private static final int OCTAGON = 8;
+    private static final ResourceLocation ANDESITE_TEX =
+            ResourceLocation.fromNamespaceAndPath(CreateElectronicRevolution.MOD_ID, "textures/block/cer_andesite_plate.png");
+    private static final ResourceLocation BRASS_TEX =
+            ResourceLocation.fromNamespaceAndPath(CreateElectronicRevolution.MOD_ID, "textures/block/cer_brass_plate.png");
+    private static final ResourceLocation COPPER_TEX =
+            ResourceLocation.fromNamespaceAndPath(CreateElectronicRevolution.MOD_ID, "textures/block/cer_copper_coil.png");
 
     public AirRaidSirenRenderer(BlockEntityRendererProvider.Context ctx) {
     }
@@ -32,9 +40,10 @@ public class AirRaidSirenRenderer implements BlockEntityRenderer<AirRaidSirenBlo
                 ? state.getValue(AirRaidSirenBlock.HORIZONTAL_FACING)
                 : Direction.SOUTH;
 
-        VertexConsumer vc = Rack3DPrimitives.solidConsumer(bufferSource);
-        float rotorAngle = be.getRotorAngle(partialTick);
-        float shaftAngle = be.getShaftAngle(partialTick);
+        // 修正旋转方向，使其与 Create 水平传动轴旋转方向严格一致
+        float axisSign = (facing == Direction.NORTH || facing == Direction.WEST) ? 1.0F : -1.0F;
+        float shaftAngle = be.getShaftAngle(partialTick) * axisSign;
+        float rotorAngle = be.getRotorAngle(partialTick) * axisSign;
 
         poseStack.pushPose();
         poseStack.translate(0.5, 0.0, 0.5);
@@ -47,174 +56,145 @@ public class AirRaidSirenRenderer implements BlockEntityRenderer<AirRaidSirenBlo
         };
         poseStack.mulPose(Axis.YP.rotationDegrees(yRot));
 
-        // 中心轴线高度 y = 0.54F，前风轮在 +Z，后传动轴在 -Z（伸到 -0.50F 与机械动力传动杆无缝对接）
-        final float axisY = 0.54F;
+        // 严格对齐机械动力标准水平传动轴中心 y = 0.50F (8/16)
+        final float axisY = 0.50F;
 
-        // ==================== 1. 螺栓固定工业底座 ====================
-        // 底板
-        Rack3DPrimitives.drawBox(vc, poseStack,
-                -0.27F, 0.0F, -0.24F,
-                0.27F, 0.06F, 0.14F,
-                0.24F, 0.26F, 0.29F, 1.0F, packedLight, packedOverlay);
-        // 4 颗黄铜地脚螺栓
-        float[][] boltPos = {{-0.21F, -0.18F}, {0.21F, -0.18F}, {-0.21F, 0.08F}, {0.21F, 0.08F}};
-        for (float[] bp : boltPos) {
-            Rack3DPrimitives.drawBox(vc, poseStack,
-                    bp[0] - 0.032F, 0.06F, bp[1] - 0.032F,
-                    bp[0] + 0.032F, 0.092F, bp[1] + 0.032F,
-                    0.78F, 0.62F, 0.28F, 1.0F, packedLight, packedOverlay);
-        }
-        // 梯形支座立柱
-        Rack3DPrimitives.drawBox(vc, poseStack,
-                -0.18F, 0.06F, -0.18F,
-                0.18F, 0.28F, 0.08F,
-                0.28F, 0.30F, 0.33F, 1.0F, packedLight, packedOverlay);
-        // 底座上颈法兰与两侧接线盖板
-        Rack3DPrimitives.drawBox(vc, poseStack,
-                -0.21F, 0.26F, -0.19F,
-                0.21F, 0.34F, 0.09F,
-                0.22F, 0.24F, 0.27F, 1.0F, packedLight, packedOverlay);
-        Rack3DPrimitives.drawBox(vc, poseStack,
-                -0.235F, 0.32F, -0.13F,
-                0.235F, 0.50F, 0.03F,
-                0.32F, 0.34F, 0.37F, 1.0F, packedLight, packedOverlay);
+        // ==================== Pass 1：安山岩铁壳与传动轴贴图 ====================
+        VertexConsumer ironVc = Rack3DPrimitives.texturedSolidConsumer(bufferSource, ANDESITE_TEX);
 
-        // ==================== 2. 中段深色安山岩铁壳电机主体（沿 Z 轴水平正八边形） ====================
+        // 底座底板与立柱
+        drawBoxPropUV(ironVc, poseStack, -0.26F, 0.0F, -0.24F, 0.26F, 0.0625F, 0.14F, 0.78F, 0.80F, 0.84F, packedLight, packedOverlay);
+        drawBoxPropUV(ironVc, poseStack, -0.175F, 0.0625F, -0.18F, 0.175F, 0.26F, 0.08F, 0.84F, 0.86F, 0.90F, packedLight, packedOverlay);
+        drawBoxPropUV(ironVc, poseStack, -0.20F, 0.24F, -0.19F, 0.20F, 0.31F, 0.09F, 0.72F, 0.74F, 0.78F, packedLight, packedOverlay);
+        // 两侧工业接线盖板
+        drawBoxPropUV(ironVc, poseStack, -0.225F, 0.30F, -0.13F, 0.225F, 0.46F, 0.03F, 0.88F, 0.90F, 0.94F, packedLight, packedOverlay);
+        // 机身顶部吊环
+        drawBoxPropUV(ironVc, poseStack, -0.025F, axisY + 0.205F, -0.085F, 0.025F, axisY + 0.275F, -0.040F, 0.82F, 0.84F, 0.88F, packedLight, packedOverlay);
+        drawBoxPropUV(ironVc, poseStack, -0.055F, axisY + 0.260F, -0.080F, 0.055F, axisY + 0.305F, -0.045F, 0.90F, 0.92F, 0.95F, packedLight, packedOverlay);
+
+        // 水平轴系（+Y -> +Z）
         poseStack.pushPose();
         poseStack.translate(0.0, axisY, 0.0);
-        // 将 CylinderY (+Y) 旋转到 +Z 轴
         poseStack.mulPose(Axis.XP.rotationDegrees(90.0F));
 
-        // 电机主铁壳 (z: -0.22 .. +0.10)
-        Rack3DPrimitives.drawCylinderY(vc, poseStack,
+        // 电机主铁壳
+        Rack3DPrimitives.drawCylinderY(ironVc, poseStack,
                 0F, -0.22F, 0.10F, 0F,
-                0.215F, 0.215F, OCTAGON, true,
-                0.31F, 0.33F, 0.36F, 1.0F, packedLight, packedOverlay);
-        // 中段两圈黄铜铆钉加强箍
-        Rack3DPrimitives.drawCylinderY(vc, poseStack,
-                0F, -0.14F, -0.115F, 0F,
-                0.226F, 0.226F, OCTAGON, true,
-                0.76F, 0.60F, 0.26F, 1.0F, packedLight, packedOverlay);
-        Rack3DPrimitives.drawCylinderY(vc, poseStack,
-                0F, 0.015F, 0.040F, 0F,
-                0.226F, 0.226F, OCTAGON, true,
-                0.76F, 0.60F, 0.26F, 1.0F, packedLight, packedOverlay);
+                0.21F, 0.21F, OCTAGON, true,
+                0.85F, 0.87F, 0.90F, 1.0F, packedLight, packedOverlay);
+        // 后段端盖法兰
+        Rack3DPrimitives.drawCylinderY(ironVc, poseStack,
+                0F, -0.265F, -0.20F, 0F,
+                0.25F, 0.24F, OCTAGON, true,
+                0.76F, 0.78F, 0.82F, 1.0F, packedLight, packedOverlay);
+        Rack3DPrimitives.drawCylinderY(ironVc, poseStack,
+                0F, -0.335F, -0.265F, 0F,
+                0.175F, 0.23F, OCTAGON, true,
+                0.84F, 0.86F, 0.90F, 1.0F, packedLight, packedOverlay);
 
-        // 后段重型铁质端盖法兰 (z: -0.32 .. -0.22)
-        Rack3DPrimitives.drawCylinderY(vc, poseStack,
-                0F, -0.26F, -0.20F, 0F,
-                0.255F, 0.245F, OCTAGON, true,
-                0.26F, 0.28F, 0.31F, 1.0F, packedLight, packedOverlay);
-        Rack3DPrimitives.drawCylinderY(vc, poseStack,
-                0F, -0.33F, -0.26F, 0F,
-                0.175F, 0.235F, OCTAGON, true,
-                0.30F, 0.32F, 0.35F, 1.0F, packedLight, packedOverlay);
-
-        // 后置黄铜轴承领 (z: -0.38 .. -0.32)
-        Rack3DPrimitives.drawCylinderY(vc, poseStack,
-                0F, -0.385F, -0.32F, 0F,
-                0.145F, 0.145F, OCTAGON, true,
-                0.80F, 0.63F, 0.28F, 1.0F, packedLight, packedOverlay);
-
-        // ==================== 3. 后段水平旋转应力传动杆 (z: -0.50 .. -0.36) ====================
+        // 后段水平旋转 Create 传动轴（精确对齐 4×4 px = -0.125..+0.125，延伸至 -0.50F）
         poseStack.pushPose();
         poseStack.mulPose(Axis.YP.rotationDegrees(shaftAngle));
-        // Create 4×4 像素标准安山岩传动杆
-        Rack3DPrimitives.drawBox(vc, poseStack,
-                -0.115F, -0.50F, -0.115F,
-                0.115F, -0.35F, 0.115F,
-                0.55F, 0.58F, 0.62F, 1.0F, packedLight, packedOverlay);
-        // 棱线深灰压槽，转动时视觉清晰
-        Rack3DPrimitives.drawBox(vc, poseStack,
-                -0.126F, -0.49F, -0.036F,
-                0.126F, -0.36F, 0.036F,
-                0.36F, 0.39F, 0.42F, 1.0F, packedLight, packedOverlay);
-        Rack3DPrimitives.drawBox(vc, poseStack,
-                -0.036F, -0.49F, -0.126F,
-                0.036F, -0.36F, 0.126F,
-                0.36F, 0.39F, 0.42F, 1.0F, packedLight, packedOverlay);
+        drawBoxPropUV(ironVc, poseStack, -0.125F, -0.50F, -0.125F, 0.125F, -0.34F, 0.125F, 0.96F, 0.97F, 1.0F, packedLight, packedOverlay);
+        drawBoxPropUV(ironVc, poseStack, -0.132F, -0.495F, -0.036F, 0.132F, -0.35F, 0.036F, 0.68F, 0.70F, 0.74F, packedLight, packedOverlay);
+        drawBoxPropUV(ironVc, poseStack, -0.036F, -0.495F, -0.132F, 0.036F, -0.35F, 0.132F, 0.68F, 0.70F, 0.74F, packedLight, packedOverlay);
         poseStack.popPose();
 
-        // ==================== 4. 前段单个正八边形开槽定子鼓室 (z: +0.10 .. +0.44) ====================
-        // 鼓室后壁底盘
-        Rack3DPrimitives.drawCylinderY(vc, poseStack,
+        // 前段鼓室后底盘 + 8 根开槽定子铁肋条
+        Rack3DPrimitives.drawCylinderY(ironVc, poseStack,
                 0F, 0.095F, 0.135F, 0F,
-                0.335F, 0.335F, OCTAGON, true,
-                0.22F, 0.24F, 0.27F, 1.0F, packedLight, packedOverlay);
-        // 鼓室后缘黄铜铆钉外圈
-        Rack3DPrimitives.drawCylinderY(vc, poseStack,
-                0F, 0.105F, 0.145F, 0F,
-                0.350F, 0.350F, OCTAGON, false,
-                0.80F, 0.64F, 0.28F, 1.0F, packedLight, packedOverlay);
-
-        // 8 根周向定子铁肋条 + 前缘正八边形黄铜框（中间留出 8 个大开槽排气窗，可直接看到内部铜叶）
+                0.33F, 0.33F, OCTAGON, true,
+                0.68F, 0.70F, 0.74F, 1.0F, packedLight, packedOverlay);
         for (int i = 0; i < OCTAGON; i++) {
             float deg = i * 45.0F + 22.5F;
             poseStack.pushPose();
             poseStack.mulPose(Axis.YP.rotationDegrees(deg));
-            // 外围铁肋柱（连接前后环，形成 8 个清晰矩形开槽口）
-            Rack3DPrimitives.drawBox(vc, poseStack,
-                    -0.042F, 0.135F, 0.275F,
-                    0.042F, 0.425F, 0.342F,
-                    0.29F, 0.31F, 0.35F, 1.0F, packedLight, packedOverlay);
-            // 前口黄铜八边形镶边段（中空，露出中心进风口与内部风轮）
-            Rack3DPrimitives.drawBox(vc, poseStack,
-                    -0.138F, 0.405F, 0.245F,
-                    0.138F, 0.448F, 0.352F,
-                    0.82F, 0.66F, 0.30F, 1.0F, packedLight, packedOverlay);
-            // 前框深色内衬边
-            Rack3DPrimitives.drawBox(vc, poseStack,
-                    -0.110F, 0.415F, 0.220F,
-                    0.110F, 0.444F, 0.252F,
-                    0.24F, 0.26F, 0.29F, 1.0F, packedLight, packedOverlay);
+            drawBoxPropUV(ironVc, poseStack, -0.042F, 0.135F, 0.270F, 0.042F, 0.425F, 0.338F, 0.82F, 0.84F, 0.88F, packedLight, packedOverlay);
+            drawBoxPropUV(ironVc, poseStack, -0.110F, 0.415F, 0.218F, 0.110F, 0.444F, 0.250F, 0.70F, 0.72F, 0.76F, packedLight, packedOverlay);
             poseStack.popPose();
         }
+        poseStack.popPose();
 
-        // ==================== 5. 内部高速旋转的做旧铜质 8 叶风轮 ====================
+        // ==================== Pass 2：机械动力黄铜镶边、加强箍、轴承领与螺栓 ====================
+        VertexConsumer brassVc = Rack3DPrimitives.texturedSolidConsumer(bufferSource, BRASS_TEX);
+
+        // 底座四角黄铜地脚螺栓
+        float[][] boltPos = {{-0.20F, -0.18F}, {0.20F, -0.18F}, {-0.20F, 0.08F}, {0.20F, 0.08F}};
+        for (float[] bp : boltPos) {
+            drawBoxPropUV(brassVc, poseStack,
+                    bp[0] - 0.032F, 0.0625F, bp[1] - 0.032F,
+                    bp[0] + 0.032F, 0.095F, bp[1] + 0.032F,
+                    1.0F, 0.96F, 0.88F, packedLight, packedOverlay);
+        }
+
         poseStack.pushPose();
+        poseStack.translate(0.0, axisY, 0.0);
+        poseStack.mulPose(Axis.XP.rotationDegrees(90.0F));
+
+        // 中段两圈黄铜加强箍
+        Rack3DPrimitives.drawCylinderY(brassVc, poseStack,
+                0F, -0.145F, -0.115F, 0F,
+                0.222F, 0.222F, OCTAGON, true,
+                1.0F, 0.95F, 0.86F, 1.0F, packedLight, packedOverlay);
+        Rack3DPrimitives.drawCylinderY(brassVc, poseStack,
+                0F, 0.015F, 0.045F, 0F,
+                0.222F, 0.222F, OCTAGON, true,
+                1.0F, 0.95F, 0.86F, 1.0F, packedLight, packedOverlay);
+        // 后置黄铜轴承领
+        Rack3DPrimitives.drawCylinderY(brassVc, poseStack,
+                0F, -0.390F, -0.325F, 0F,
+                0.155F, 0.155F, OCTAGON, true,
+                1.0F, 0.96F, 0.88F, 1.0F, packedLight, packedOverlay);
+        // 鼓室后缘黄铜箍
+        Rack3DPrimitives.drawCylinderY(brassVc, poseStack,
+                0F, 0.105F, 0.145F, 0F,
+                0.346F, 0.346F, OCTAGON, false,
+                1.0F, 0.96F, 0.88F, 1.0F, packedLight, packedOverlay);
+        // 前口正八边形黄铜框
+        for (int i = 0; i < OCTAGON; i++) {
+            float deg = i * 45.0F + 22.5F;
+            poseStack.pushPose();
+            poseStack.mulPose(Axis.YP.rotationDegrees(deg));
+            drawBoxPropUV(brassVc, poseStack, -0.138F, 0.405F, 0.245F, 0.138F, 0.448F, 0.348F, 1.0F, 0.96F, 0.88F, packedLight, packedOverlay);
+            poseStack.popPose();
+        }
+        poseStack.popPose();
+
+        // ==================== Pass 3：内部高速旋转的铜质 8 叶风轮 ====================
+        VertexConsumer copperVc = Rack3DPrimitives.texturedSolidConsumer(bufferSource, COPPER_TEX);
+        poseStack.pushPose();
+        poseStack.translate(0.0, axisY, 0.0);
+        poseStack.mulPose(Axis.XP.rotationDegrees(90.0F));
         poseStack.mulPose(Axis.YP.rotationDegrees(rotorAngle));
-        // 铜质中心轮毂与前轴螺母
-        Rack3DPrimitives.drawCylinderY(vc, poseStack,
+
+        Rack3DPrimitives.drawCylinderY(copperVc, poseStack,
                 0F, 0.135F, 0.365F, 0F,
                 0.085F, 0.068F, OCTAGON, true,
-                0.68F, 0.39F, 0.24F, 1.0F, packedLight, packedOverlay);
-        Rack3DPrimitives.drawCylinderY(vc, poseStack,
-                0F, 0.365F, 0.405F, 0F,
-                0.042F, 0.038F, OCTAGON, true,
-                0.28F, 0.30F, 0.32F, 1.0F, packedLight, packedOverlay);
+                1.0F, 0.92F, 0.84F, 1.0F, packedLight, packedOverlay);
 
-        // 8 片倾斜铜质风轮叶片（带轻微铜绿氧化质感）
         for (int i = 0; i < OCTAGON; i++) {
             float deg = i * 45.0F;
             poseStack.pushPose();
             poseStack.mulPose(Axis.YP.rotationDegrees(deg));
             poseStack.translate(0.0, 0.265F, 0.165F);
             poseStack.mulPose(Axis.ZP.rotationDegrees(22.0F));
-            Rack3DPrimitives.drawBox(vc, poseStack,
-                    -0.016F, -0.115F, -0.095F,
-                    0.016F, 0.115F, 0.095F,
-                    0.72F, 0.41F, 0.25F, 1.0F, packedLight, packedOverlay);
-            // 叶片边缘轻微氧化铜绿高光条
-            Rack3DPrimitives.drawBox(vc, poseStack,
-                    -0.018F, -0.045F, 0.035F,
-                    0.018F, 0.045F, 0.092F,
-                    0.34F, 0.56F, 0.46F, 1.0F, packedLight, packedOverlay);
+            drawBoxPropUV(copperVc, poseStack, -0.016F, -0.115F, -0.092F, 0.016F, 0.115F, 0.092F, 1.0F, 0.92F, 0.84F, packedLight, packedOverlay);
             poseStack.popPose();
         }
         poseStack.popPose();
 
-        poseStack.popPose(); // 结束水平轴系变换
-
-        // ==================== 6. 机身顶部工业吊环 ====================
-        Rack3DPrimitives.drawBox(vc, poseStack,
-                -0.025F, axisY + 0.205F, -0.09F,
-                0.025F, axisY + 0.285F, -0.04F,
-                0.36F, 0.38F, 0.42F, 1.0F, packedLight, packedOverlay);
-        Rack3DPrimitives.drawBox(vc, poseStack,
-                -0.055F, axisY + 0.265F, -0.085F,
-                0.055F, axisY + 0.315F, -0.045F,
-                0.42F, 0.44F, 0.48F, 1.0F, packedLight, packedOverlay);
-
         poseStack.popPose();
+    }
+
+    /** 按物理尺寸等比映射贴图 UV（抗混叠，保持 16×16 机械动力像素密度一致） */
+    private static void drawBoxPropUV(VertexConsumer vc, PoseStack poseStack,
+                                      float x1, float y1, float z1,
+                                      float x2, float y2, float z2,
+                                      float r, float g, float b,
+                                      int light, int overlay) {
+        float uMax = Math.max(0.125F, Math.min(1.0F, Math.max(Math.abs(x2 - x1), Math.abs(z2 - z1))));
+        float vMax = Math.max(0.125F, Math.min(1.0F, Math.max(Math.abs(y2 - y1), Math.abs(z2 - z1))));
+        Rack3DPrimitives.drawTexturedBox(vc, poseStack, x1, y1, z1, x2, y2, z2,
+                0.0F, 0.0F, uMax, vMax, r, g, b, 1.0F, light, overlay);
     }
 }

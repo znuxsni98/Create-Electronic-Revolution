@@ -31,7 +31,9 @@ import java.util.List;
 public class ControlConsoleRenderer implements BlockEntityRenderer<ControlConsoleBlockEntity> {
 
     private static final ResourceLocation ANDESITE_TEX =
-            ResourceLocation.fromNamespaceAndPath(CreateElectronicRevolution.MOD_ID, "textures/block/create_andesite_casing.png");
+            ResourceLocation.fromNamespaceAndPath(CreateElectronicRevolution.MOD_ID, "textures/block/cer_andesite_plate.png");
+    private static final ResourceLocation BRASS_TEX =
+            ResourceLocation.fromNamespaceAndPath(CreateElectronicRevolution.MOD_ID, "textures/block/cer_brass_plate.png");
 
     private final Font font;
 
@@ -84,18 +86,22 @@ public class ControlConsoleRenderer implements BlockEntityRenderer<ControlConsol
         List<ControlConsoleBlockEntity.ConsoleWidget> widgets = be.getWidgets();
         float unit = 1.0F / ControlConsoleBlockEntity.GRID_PER_BLOCK;
 
-        // ==================== Pass 1A：工业阶梯外框（安山岩贴图，无缝包围 W×D 外圈） ====================
+        // ==================== Pass 1A：工业阶梯外框（安山岩/黄铜像素贴图，等比 UV 无拉伸） ====================
         VertexConsumer andesiteVc = Rack3DPrimitives.texturedSolidConsumer(buffer, ANDESITE_TEX);
         float hoodDepth = 0.125F;   // 2 像素厚后挡板
         float hoodTop = 0.50F;      // y = 16
         float cheekThick = 0.0625F; // 1 像素厚侧翼
 
-        // 1. 抬高后挡板（横跨整个合并宽度的后边缘）
-        Rack3DPrimitives.drawTexturedBox(andesiteVc, poseStack,
-                minX, deckY, minZ,
-                maxX, hoodTop, minZ + hoodDepth,
-                0F, 0F, 1F, 1F,
-                0.86F, 0.88F, 0.90F, 1.0F, ambientLight, packedOverlay);
+        // 1. 抬高后挡板（按方块分段绘制，保证每格像素密度 1:1 无拉伸）
+        int widthBlocks = Math.max(1, be.getSpanW());
+        for (int bx = 0; bx < widthBlocks; bx++) {
+            float segX1 = minX + bx;
+            float segX2 = segX1 + 1.0F;
+            drawBoxPropUV(andesiteVc, poseStack,
+                    segX1, deckY, minZ,
+                    segX2, hoodTop, minZ + hoodDepth,
+                    0.94F, 0.96F, 0.98F, 1.0F, ambientLight, packedOverlay);
+        }
 
         // 2. 左右阶梯式侧翼（仅绘制在合并控制台的最左 minX 与最右 maxX 外沿，从后向前分 4 阶递减）
         float slopeLen = Math.max(0.625F, spanD - hoodDepth - 0.125F);
@@ -107,20 +113,34 @@ public class ControlConsoleRenderer implements BlockEntityRenderer<ControlConsol
             float tz2 = tz1 + tierZStep;
             float ty2 = hoodTop - (i + 1) * tierYStep;
             // 左侧翼
-            Rack3DPrimitives.drawTexturedBox(andesiteVc, poseStack,
+            drawBoxPropUV(andesiteVc, poseStack,
                     minX, deckY, tz1,
                     minX + cheekThick, ty2, tz2,
-                    0F, 0F, 1F, 1F,
-                    0.82F, 0.84F, 0.86F, 1.0F, ambientLight, packedOverlay);
+                    0.90F, 0.92F, 0.94F, 1.0F, ambientLight, packedOverlay);
             // 右侧翼
-            Rack3DPrimitives.drawTexturedBox(andesiteVc, poseStack,
+            drawBoxPropUV(andesiteVc, poseStack,
                     maxX - cheekThick, deckY, tz1,
                     maxX, ty2, tz2,
-                    0F, 0F, 1F, 1F,
-                    0.82F, 0.84F, 0.86F, 1.0F, ambientLight, packedOverlay);
+                    0.90F, 0.92F, 0.94F, 1.0F, ambientLight, packedOverlay);
         }
 
-        // ==================== Pass 1B：深色内衬、侧面百叶窗、黄铜嵌边与所有 3D 控件 ====================
+        // 前沿与后内沿细黄铜压条（使用真实黄铜板贴图）
+        float trim = 0.022F;
+        VertexConsumer brassVc = Rack3DPrimitives.texturedSolidConsumer(buffer, BRASS_TEX);
+        for (int bx = 0; bx < widthBlocks; bx++) {
+            float segX1 = (bx == 0) ? (minX + cheekThick) : (minX + bx);
+            float segX2 = (bx == widthBlocks - 1) ? (maxX - cheekThick) : (minX + bx + 1.0F);
+            drawBoxPropUV(brassVc, poseStack,
+                    segX1, deckY, maxZ - trim,
+                    segX2, deckY + 0.015F, maxZ,
+                    1.0F, 0.98F, 0.94F, 1.0F, ambientLight, packedOverlay);
+            drawBoxPropUV(brassVc, poseStack,
+                    segX1, deckY, minZ + hoodDepth + 0.014F,
+                    segX2, deckY + 0.015F, minZ + hoodDepth + 0.014F + trim,
+                    1.0F, 0.98F, 0.94F, 1.0F, ambientLight, packedOverlay);
+        }
+
+        // ==================== Pass 1B：深色内衬、侧面百叶窗与所有 3D 控件 ====================
         VertexConsumer solid = Rack3DPrimitives.solidConsumer(buffer);
 
         // 后挡板内侧深色斜切阴影板（增强纵深层次感）
@@ -149,16 +169,7 @@ public class ControlConsoleRenderer implements BlockEntityRenderer<ControlConsol
             }
         }
 
-        // 前沿与台面内圈细黄铜压条（低矮不遮挡前裙板暖木质感）
-        float trim = 0.022F;
-        Rack3DPrimitives.drawBox(solid, poseStack,
-                minX + cheekThick, deckY, maxZ - trim,
-                maxX - cheekThick, deckY + 0.014F, maxZ,
-                0.68F, 0.52F, 0.24F, 1.0F, ambientLight, packedOverlay);
-        Rack3DPrimitives.drawBox(solid, poseStack,
-                minX + cheekThick, deckY, minZ + hoodDepth + 0.014F,
-                maxX - cheekThick, deckY + 0.014F, minZ + hoodDepth + 0.014F + trim,
-                0.68F, 0.52F, 0.24F, 1.0F, ambientLight, packedOverlay);
+
 
         for (ControlConsoleBlockEntity.ConsoleWidget w : widgets) {
             float x1 = minX + w.gx * unit + 0.008F;
@@ -393,5 +404,21 @@ public class ControlConsoleRenderer implements BlockEntityRenderer<ControlConsol
         }
 
         poseStack.popPose();
+    }
+
+    /** 按 16x16 像素比例裁剪 UV，避免阶梯侧翼与挡板出现贴图拉伸挤压。 */
+    private static void drawBoxPropUV(VertexConsumer vc, PoseStack ps,
+                                      float x1, float y1, float z1,
+                                      float x2, float y2, float z2,
+                                      float r, float g, float b, float a,
+                                      int light, int overlay) {
+        float dx = Math.min(1.0F, Math.max(0.0625F, Math.abs(x2 - x1)));
+        float dy = Math.min(1.0F, Math.max(0.0625F, Math.abs(y2 - y1)));
+        float dz = Math.min(1.0F, Math.max(0.0625F, Math.abs(z2 - z1)));
+        float uMax = Math.max(dx, dz);
+        float vMax = Math.max(dy, Math.min(dx, dz));
+        Rack3DPrimitives.drawTexturedBox(vc, ps, x1, y1, z1, x2, y2, z2,
+                0.0F, 0.0F, uMax, vMax,
+                r, g, b, a, light, overlay);
     }
 }

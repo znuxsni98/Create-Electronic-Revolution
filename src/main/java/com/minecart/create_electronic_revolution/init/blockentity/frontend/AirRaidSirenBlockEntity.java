@@ -15,14 +15,14 @@ import java.util.List;
 
 /**
  * 单风轮旋转防空警报器方块实体（机械动力 KineticBlockEntity）：
- * 后方水平传动轴通入旋转应力驱动前段铜质风轮高速旋转并发出警报声，
- * 可在 GUI 中选择 7 种实录/提取/合成警报声、调节音量或静音，并受全局「唱片机/音符盒」音量控制。
+ * 后方水平传动轴通入 >= 128 RPM 旋转应力驱动前段铜质风轮高速旋转并发出防空警报声，
+ * 可在 GUI 中选择 3 种防空警报声（空袭/核打击/生化）、调节音量或静音，并受全局「唱片机/音符盒」音量控制。
  */
 public class AirRaidSirenBlockEntity extends KineticBlockEntity {
 
-    public static final float MIN_ACTIVE_RPM = 8.0F;
+    public static final float MIN_ACTIVE_RPM = 128.0F;
 
-    private int sirenMode = 0; // 默认空袭警报 (实录)
+    private int sirenMode = 0; // 默认空袭警报
     private float volume = 0.90F;
     private boolean muted = false;
 
@@ -83,19 +83,18 @@ public class AirRaidSirenBlockEntity extends KineticBlockEntity {
             float speed = getSpeed();
             boolean powered = !isOverStressed() && Math.abs(speed) >= MIN_ACTIVE_RPM;
             if (!isOverStressed() && Math.abs(speed) > 0.01F) {
+                // Create 标准转速角速度：speed RPM = speed * 360 / 1200 = speed * 0.3 度/tick
                 float shaftStep = speed * 0.3F;
                 shaftAngle = (shaftAngle + shaftStep) % 360.0F;
                 if (shaftAngle < 0) shaftAngle += 360.0F;
                 if (Math.abs(shaftAngle - prevShaftAngle) > 180.0F) {
                     prevShaftAngle = shaftAngle - shaftStep;
                 }
-            }
-            if (powered) {
-                float degPerTick = Math.signum(speed) * Math.min(36.0F, 6.0F + Math.abs(speed) * 0.25F);
-                rotorAngle = (rotorAngle + degPerTick) % 360.0F;
+                float rotorStep = speed * 0.3F;
+                rotorAngle = (rotorAngle + rotorStep) % 360.0F;
                 if (rotorAngle < 0) rotorAngle += 360.0F;
                 if (Math.abs(rotorAngle - prevRotorAngle) > 180.0F) {
-                    prevRotorAngle = rotorAngle - degPerTick;
+                    prevRotorAngle = rotorAngle - rotorStep;
                 }
             }
             boolean active = powered && !muted;
@@ -141,7 +140,7 @@ public class AirRaidSirenBlockEntity extends KineticBlockEntity {
             status = "应力过载";
             color = ChatFormatting.RED;
         } else if (Math.abs(getSpeed()) < MIN_ACTIVE_RPM) {
-            status = "待机（需后方传动轴通入 >= 8 RPM 应力）";
+            status = "转速不足（需后方传动轴通入 >= 128 RPM）";
             color = ChatFormatting.GRAY;
         } else if (muted) {
             status = "运转中（已静音）";
