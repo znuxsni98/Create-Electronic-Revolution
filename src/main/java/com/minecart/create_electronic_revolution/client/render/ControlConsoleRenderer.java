@@ -1,5 +1,6 @@
 package com.minecart.create_electronic_revolution.client.render;
 
+import com.minecart.create_electronic_revolution.CreateElectronicRevolution;
 import com.minecart.create_electronic_revolution.init.block.custom.frontend.ControlConsoleBlock;
 import com.minecart.create_electronic_revolution.init.blockentity.frontend.ControlConsoleBlockEntity;
 import com.minecart.create_electronic_revolution.init.blockentity.frontend.DisplayMonitorBlockEntity;
@@ -13,19 +14,24 @@ import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.blockentity.BlockEntityRenderer;
 import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
 import net.minecraft.core.Direction;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.block.state.BlockState;
 
 import java.util.List;
 
 /**
  * 模块化控制台 3D 渲染器：
- * 仅由合并控制器的渲染器一次性绘制整个 W×D 无缝外框与所有 32×32 网格上的 3D 控件
+ * 仅由合并控制器的渲染器一次性绘制整个 W×D 无缝阶梯式工业操作台外框
+ * （抬高后挡板、左右阶梯侧翼、侧面散热百叶格栅、台面嵌边）与所有 32×32 网格上的 3D 控件
  * （按钮、拉杆、二态开关、三色刻度滑杆、旋钮、三色刻度机械表盘、指示灯、微型屏）。
  *
- * <p>采用两阶段绘制：Pass 1 批量绘制所有 3D 实心几何体，Pass 2 统一绘制文字，
+ * <p>采用三阶段绘制：Pass 1A 贴图外框，Pass 1B 实心 3D 控件与散热百叶，Pass 2 统一绘制文字，
  * 避免 {@code Font.drawInBatch} 切换缓冲区导致后续控件使用字体图集渲染。</p>
  */
 public class ControlConsoleRenderer implements BlockEntityRenderer<ControlConsoleBlockEntity> {
+
+    private static final ResourceLocation ANDESITE_TEX =
+            ResourceLocation.fromNamespaceAndPath(CreateElectronicRevolution.MOD_ID, "textures/block/create_andesite_casing.png");
 
     private final Font font;
 
@@ -66,7 +72,7 @@ public class ControlConsoleRenderer implements BlockEntityRenderer<ControlConsol
         poseStack.mulPose(Axis.YP.rotationDegrees(yRot));
 
         // 控制器本地坐标系：u ∈ [0, spanW] -> x = u - 0.5；v ∈ [0, spanD] -> z = v - 0.5
-        // deckY 略高于方块顶面 0.25F，彻底避免与控制台面板顶面产生 Z-fighting
+        // minZ (-0.5F) 为后侧，maxZ (-0.5F + spanD) 为面向玩家的前侧
         float deckY = 0.252F;
         float spanW = be.getSpanW();
         float spanD = be.getSpanD();
@@ -74,19 +80,85 @@ public class ControlConsoleRenderer implements BlockEntityRenderer<ControlConsol
         float maxX = -0.5F + spanW;
         float minZ = -0.5F;
         float maxZ = -0.5F + spanD;
-        float rim = 0.032F;
 
         List<ControlConsoleBlockEntity.ConsoleWidget> widgets = be.getWidgets();
         float unit = 1.0F / ControlConsoleBlockEntity.GRID_PER_BLOCK;
 
-        // ==================== Pass 1：所有 3D 实心几何体 ====================
+        // ==================== Pass 1A：工业阶梯外框（安山岩贴图，无缝包围 W×D 外圈） ====================
+        VertexConsumer andesiteVc = Rack3DPrimitives.texturedSolidConsumer(buffer, ANDESITE_TEX);
+        float hoodDepth = 0.125F;   // 2 像素厚后挡板
+        float hoodTop = 0.50F;      // y = 16
+        float cheekThick = 0.0625F; // 1 像素厚侧翼
+
+        // 1. 抬高后挡板（横跨整个合并宽度的后边缘）
+        Rack3DPrimitives.drawTexturedBox(andesiteVc, poseStack,
+                minX, deckY, minZ,
+                maxX, hoodTop, minZ + hoodDepth,
+                0F, 0F, 1F, 1F,
+                0.86F, 0.88F, 0.90F, 1.0F, ambientLight, packedOverlay);
+
+        // 2. 左右阶梯式侧翼（仅绘制在合并控制台的最左 minX 与最右 maxX 外沿，从后向前分 4 阶递减）
+        float slopeLen = Math.max(0.625F, spanD - hoodDepth - 0.125F);
+        int tiers = 4;
+        float tierZStep = slopeLen / tiers;
+        float tierYStep = (hoodTop - deckY) / (tiers + 1);
+        for (int i = 0; i < tiers; i++) {
+            float tz1 = minZ + hoodDepth + i * tierZStep;
+            float tz2 = tz1 + tierZStep;
+            float ty2 = hoodTop - (i + 1) * tierYStep;
+            // 左侧翼
+            Rack3DPrimitives.drawTexturedBox(andesiteVc, poseStack,
+                    minX, deckY, tz1,
+                    minX + cheekThick, ty2, tz2,
+                    0F, 0F, 1F, 1F,
+                    0.82F, 0.84F, 0.86F, 1.0F, ambientLight, packedOverlay);
+            // 右侧翼
+            Rack3DPrimitives.drawTexturedBox(andesiteVc, poseStack,
+                    maxX - cheekThick, deckY, tz1,
+                    maxX, ty2, tz2,
+                    0F, 0F, 1F, 1F,
+                    0.82F, 0.84F, 0.86F, 1.0F, ambientLight, packedOverlay);
+        }
+
+        // ==================== Pass 1B：深色内衬、侧面百叶窗、黄铜嵌边与所有 3D 控件 ====================
         VertexConsumer solid = Rack3DPrimitives.solidConsumer(buffer);
 
-        // 整个合并控制台外围的无缝黄铜镶边
-        Rack3DPrimitives.drawBox(solid, poseStack, minX, deckY, minZ, maxX, deckY + 0.036F, minZ + rim, 0.72F, 0.56F, 0.26F, 1.0F, ambientLight, packedOverlay);
-        Rack3DPrimitives.drawBox(solid, poseStack, minX, deckY, maxZ - rim, maxX, deckY + 0.036F, maxZ, 0.72F, 0.56F, 0.26F, 1.0F, ambientLight, packedOverlay);
-        Rack3DPrimitives.drawBox(solid, poseStack, minX, deckY, minZ + rim, minX + rim, deckY + 0.036F, maxZ - rim, 0.72F, 0.56F, 0.26F, 1.0F, ambientLight, packedOverlay);
-        Rack3DPrimitives.drawBox(solid, poseStack, maxX - rim, deckY, minZ + rim, maxX, deckY + 0.036F, maxZ - rim, 0.72F, 0.56F, 0.26F, 1.0F, ambientLight, packedOverlay);
+        // 后挡板内侧深色斜切阴影板（增强纵深层次感）
+        Rack3DPrimitives.drawBox(solid, poseStack,
+                minX + cheekThick, deckY, minZ + hoodDepth,
+                maxX - cheekThick, hoodTop - 0.035F, minZ + hoodDepth + 0.014F,
+                0.15F, 0.17F, 0.20F, 1.0F, ambientLight, packedOverlay);
+
+        // 左右底座外侧的工业散热百叶格栅（每格 4 条纵向暗槽）
+        int depthBlocks = Math.max(1, be.getSpanD());
+        for (int b = 0; b < depthBlocks; b++) {
+            float bz0 = minZ + b;
+            for (int s = 0; s < 4; s++) {
+                float sz1 = bz0 + 0.20F + s * 0.16F;
+                float sz2 = sz1 + 0.08F;
+                // 左侧外百叶
+                Rack3DPrimitives.drawBox(solid, poseStack,
+                        minX - 0.004F, -0.34F, sz1,
+                        minX + 0.002F, 0.08F, sz2,
+                        0.16F, 0.17F, 0.19F, 1.0F, ambientLight, packedOverlay);
+                // 右侧外百叶
+                Rack3DPrimitives.drawBox(solid, poseStack,
+                        maxX - 0.002F, -0.34F, sz1,
+                        maxX + 0.004F, 0.08F, sz2,
+                        0.16F, 0.17F, 0.19F, 1.0F, ambientLight, packedOverlay);
+            }
+        }
+
+        // 前沿与台面内圈细黄铜压条（低矮不遮挡前裙板暖木质感）
+        float trim = 0.022F;
+        Rack3DPrimitives.drawBox(solid, poseStack,
+                minX + cheekThick, deckY, maxZ - trim,
+                maxX - cheekThick, deckY + 0.014F, maxZ,
+                0.68F, 0.52F, 0.24F, 1.0F, ambientLight, packedOverlay);
+        Rack3DPrimitives.drawBox(solid, poseStack,
+                minX + cheekThick, deckY, minZ + hoodDepth + 0.014F,
+                maxX - cheekThick, deckY + 0.014F, minZ + hoodDepth + 0.014F + trim,
+                0.68F, 0.52F, 0.24F, 1.0F, ambientLight, packedOverlay);
 
         for (ControlConsoleBlockEntity.ConsoleWidget w : widgets) {
             float x1 = minX + w.gx * unit + 0.008F;

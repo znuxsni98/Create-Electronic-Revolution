@@ -20,6 +20,12 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
+import net.minecraftforge.common.capabilities.Capability;
+import net.minecraftforge.common.capabilities.ForgeCapabilities;
+import net.minecraftforge.common.util.LazyOptional;
+import net.minecraftforge.energy.EnergyStorage;
+import net.minecraftforge.energy.IEnergyStorage;
+import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayDeque;
@@ -32,9 +38,10 @@ import java.util.Set;
 
 /**
  * 工业显示器方块实体：
- * - 支持同朝向相邻显示器无缝连接合并为 W×H 矩形大屏（最大 4×4）。
- * - 最多配置 12 行监控条目，支持数值、进度条、状态灯和静态/动态文本四种显示模式，
- *   并响应 DISPLAY_TEXT（动态文本）与 DISPLAY_THEME（动态主题色）节点控制。
+ * - 支持同朝向相邻显示器全六面无缝连接合并为 W×H 矩形大屏（最大 4×4），
+ *   并支持像机械动力动力合成器一样通过 {@code blockedEdges} 逐边断开/重连。
+ * - 需通入 FE 电力（每格 4 FE/t，合并大屏共享控制器供电），无电或收到息屏信号时自动熄灭。
+ * - 由计算机「显示屏配置」及「显示/音频」类节点集中驱动标题、主题色、监控行与动态文本。
  */
 public class DisplayMonitorBlockEntity extends BlockEntity implements IHaveGoggleInformation {
 
@@ -44,6 +51,14 @@ public class DisplayMonitorBlockEntity extends BlockEntity implements IHaveGoggl
     public static final int MODE_BAR = 1;
     public static final int MODE_STATUS = 2;
     public static final int MODE_TEXT = 3;
+
+    public static final int EDGE_UP = 1;
+    public static final int EDGE_DOWN = 2;
+    public static final int EDGE_LEFT = 4;
+    public static final int EDGE_RIGHT = 8;
+
+    public static final int ENERGY_CAPACITY = 10000;
+    public static final int FE_PER_TILE_TICK = 4;
 
     public static final int[] THEME_COLORS = {
             0xFF55FF99, // 磷光绿
@@ -108,35 +123,73 @@ public class DisplayMonitorBlockEntity extends BlockEntity implements IHaveGoggl
         }
     }
 
+    private String monitorChannel = "main";
     private String title = "系统监控";
+    private String dynamicTitleOverride = "";
     private int themeIndex = 0;
     private int dynamicThemeOverride = -1;
+    private boolean displayCleared = false;
+    private boolean powered = false;
     private final List<MonitorRow> rows = new ArrayList<>();
     private int tickCounter = 0;
 
-    // 多方块无缝合并字段（控制器为左下角：最小水平 u、最小垂直 y）
+    // 电力存储（控制器汇总全屏供电）
+    private final EnergyStorage energyStorage = new EnergyStorage(ENERGY_CAPACITY, 500, 0) {
+        @Override
+        public int receiveEnergy(int maxReceive, boolean simulate) {
+            int got = super.receiveEnergy(maxReceive, simulate);
+            if (got > 0 && !simulate) {
+                setChanged();
+            }
+            return got;
+        }
+    };
+    private LazyOptional<IEnergyStorage> energyCap = LazyOptional.of(() -> new IEnergyStorage() {
+        @Override
+        public int receiveEnergy(int maxReceive, boolean simulate) {
+            return resolveController().energyStorage.receiveEnergy(maxReceive, simulate);
+        }
+        @Override
+        public int extractEnergy(int maxExtract, boolean simulate) { return 0; }
+        @Override
+        public int getEnergyStored() { return resolveController().energyStorage.getEnergyStored(); }
+        @Override
+        public int getMaxEnergyStored() { return ENERGY_CAPACITY; }
+        @Override
+        public boolean canExtract() { return false; }
+        @Override
+        public boolean canReceive() { return true; }
+    });
+
+    // 多方块无缝合并字段
     @Nullable
     private BlockPos controllerPos = null;
     private int spanW = 1;
     private int spanH = 1;
+    /** 断开连接的边掩码（EDGE_UP / EDGE_DOWN / EDGE_LEFT / EDGE_RIGHT），仿机械动力动力合成器 */
+    private int blockedEdges = 0;
 
     public DisplayMonitorBlockEntity(BlockPos pos, BlockState state) {
         super(ModBlockEntities.DISPLAY_MONITOR.get(), pos, state);
         rows.add(new MonitorRow("转速", "rpm", MODE_VALUE, "RPM", 256.0));
-        rows.add(new MonitorRow("应力", "link_1", MODE_BAR, "%", 100.0));
+        rows.add(new MonitorRow("应力", "bar_1", MODE_BAR, "%", 100.0));
         rows.add(new MonitorRow("状态", "running", MODE_STATUS, "", 1.0));
     }
 
-    public boolean isController() {
-        return controllerPos == null || controllerPos.equals(this.worldPosition);
-    }
+    public boolean isController() { return controllerPos == null || controllerPos.equals(this.worldPosition); }
+    public int getSpanW() { return Math.max(1, Math.min(MAX_MERGE_SPAN, spanW)); }
+    public int getSpanH() { return Math.max(1, Math.min(MAX_MERGE_SPAN, spanH)); }
+    public boolean isPowered() { return resolveController().powered; }
+    public boolean isDisplayCleared() { return resolveController().displayCleared; }
+    public int getEnergyStored() { return resolveController().energyStorage.getEnergyStored(); }
+    public int getMaxEnergyStored() { return ENERGY_CAPACITY; }
+    public String getMonitorChannel() { return resolveController().monitorChannel; }
 
-    public int getSpanW() {
-        return Math.max(1, Math.min(MAX_MERGE_SPAN, spanW));
-    }
-
-    public int getSpanH() {
-        return Math.max(1, Math.min(MAX_MERGE_SPAN, spanH));
+    public void setMonitorChannel(String ch) {
+        DisplayMonitorBlockEntity ctrl = resolveController();
+        ctrl.monitorChannel = (ch == null || ch.isBlank()) ? "main" : ch.trim();
+        ctrl.setChanged();
+        ctrl.syncToTrackingClients();
     }
 
     public DisplayMonitorBlockEntity resolveController() {
@@ -149,12 +202,14 @@ public class DisplayMonitorBlockEntity extends BlockEntity implements IHaveGoggl
     }
 
     public String getTitle() {
-        return resolveController().title;
+        DisplayMonitorBlockEntity ctrl = resolveController();
+        if (ctrl.dynamicTitleOverride != null && !ctrl.dynamicTitleOverride.isEmpty()) {
+            return ctrl.dynamicTitleOverride;
+        }
+        return ctrl.title;
     }
 
-    public int getThemeIndex() {
-        return resolveController().themeIndex;
-    }
+    public int getThemeIndex() { return resolveController().themeIndex; }
 
     public int getEffectiveThemeIndex() {
         DisplayMonitorBlockEntity ctrl = resolveController();
@@ -164,12 +219,55 @@ public class DisplayMonitorBlockEntity extends BlockEntity implements IHaveGoggl
         return Math.floorMod(ctrl.themeIndex, THEME_COLORS.length);
     }
 
-    public int getThemeColor() {
-        return THEME_COLORS[getEffectiveThemeIndex()];
+    public int getThemeColor() { return THEME_COLORS[getEffectiveThemeIndex()]; }
+    public List<MonitorRow> getRows() { return resolveController().rows; }
+
+    /** 切换本方块与指定边缘相邻显示器的连接状态（同步更新对侧方块的反方向掩码），然后重建合并。 */
+    public boolean toggleEdgeConnection(int edgeBit, Direction facing) {
+        if (level == null || level.isClientSide) return true;
+        boolean wasBlocked = (this.blockedEdges & edgeBit) != 0;
+        if (wasBlocked) {
+            this.blockedEdges &= ~edgeBit;
+        } else {
+            this.blockedEdges |= edgeBit;
+        }
+        this.setChanged();
+
+        Direction rightDir = facing.getCounterClockWise();
+        BlockPos neighborPos = switch (edgeBit) {
+            case EDGE_UP -> worldPosition.above();
+            case EDGE_DOWN -> worldPosition.below();
+            case EDGE_RIGHT -> worldPosition.relative(rightDir);
+            case EDGE_LEFT -> worldPosition.relative(rightDir.getOpposite());
+            default -> worldPosition;
+        };
+        int oppositeBit = switch (edgeBit) {
+            case EDGE_UP -> EDGE_DOWN;
+            case EDGE_DOWN -> EDGE_UP;
+            case EDGE_RIGHT -> EDGE_LEFT;
+            case EDGE_LEFT -> EDGE_RIGHT;
+            default -> 0;
+        };
+        if (oppositeBit != 0 && level.getBlockEntity(neighborPos) instanceof DisplayMonitorBlockEntity nb) {
+            if (wasBlocked) {
+                nb.blockedEdges &= ~oppositeBit;
+            } else {
+                nb.blockedEdges |= oppositeBit;
+            }
+            nb.setChanged();
+        }
+        rebuildMultiblockAround(level, worldPosition, facing);
+        return wasBlocked; // 返回切换后是否处于连接态
     }
 
-    public List<MonitorRow> getRows() {
-        return resolveController().rows;
+    private static boolean canConnectBetween(Level level, BlockPos a, BlockPos b, int edgeFromA, int edgeFromB) {
+        if (level.getBlockEntity(a) instanceof DisplayMonitorBlockEntity beA && (beA.blockedEdges & edgeFromA) != 0) {
+            return false;
+        }
+        if (level.getBlockEntity(b) instanceof DisplayMonitorBlockEntity beB && (beB.blockedEdges & edgeFromB) != 0) {
+            return false;
+        }
+        return true;
     }
 
     public void applyConfig(String newTitle, int newTheme, List<MonitorRow> newRows) {
@@ -190,9 +288,6 @@ public class DisplayMonitorBlockEntity extends BlockEntity implements IHaveGoggl
         ctrl.syncToTrackingClients();
     }
 
-    /**
-     * 当显示器被放置或拆除时，重新扫描同朝向连通平面区域并按最大矩形规则（≤ 4×4）自动合并。
-     */
     public static void rebuildMultiblockAround(Level level, BlockPos origin, Direction facing) {
         if (level.isClientSide) return;
         Direction rightDir = facing.getCounterClockWise();
@@ -215,15 +310,18 @@ public class DisplayMonitorBlockEntity extends BlockEntity implements IHaveGoggl
         }
         if (cluster.isEmpty()) return;
 
-        // 找到已有最多配置行的原控制器以便迁移配置
+        // 汇总区域内现有电量与默认配置
+        int totalEnergy = 0;
         DisplayMonitorBlockEntity donor = null;
         for (BlockPos p : cluster) {
-            if (level.getBlockEntity(p) instanceof DisplayMonitorBlockEntity be && be.isController()) {
-                if (donor == null || be.rows.size() > donor.rows.size()) {
+            if (level.getBlockEntity(p) instanceof DisplayMonitorBlockEntity be) {
+                totalEnergy += be.energyStorage.getEnergyStored();
+                if (be.isController() && (donor == null || be.rows.size() > donor.rows.size())) {
                     donor = be;
                 }
             }
         }
+        String savedChannel = donor != null ? donor.monitorChannel : "main";
         String savedTitle = donor != null ? donor.title : "系统监控";
         int savedTheme = donor != null ? donor.themeIndex : 0;
         List<MonitorRow> savedRows = new ArrayList<>();
@@ -231,7 +329,6 @@ public class DisplayMonitorBlockEntity extends BlockEntity implements IHaveGoggl
             for (MonitorRow r : donor.rows) savedRows.add(r.copy());
         }
 
-        // 先全部重置为 1×1
         for (BlockPos p : cluster) {
             if (level.getBlockEntity(p) instanceof DisplayMonitorBlockEntity be) {
                 be.controllerPos = null;
@@ -240,7 +337,6 @@ public class DisplayMonitorBlockEntity extends BlockEntity implements IHaveGoggl
             }
         }
 
-        // 贪心划分矩形（按 y 升序、再按 rightDir 投影升序选左下角起点）
         List<BlockPos> sorted = new ArrayList<>(cluster);
         sorted.sort((a, b) -> {
             int cmpY = Integer.compare(a.getY(), b.getY());
@@ -260,7 +356,7 @@ public class DisplayMonitorBlockEntity extends BlockEntity implements IHaveGoggl
             for (int w = 1; w <= MAX_MERGE_SPAN; w++) {
                 for (int h = 1; h <= MAX_MERGE_SPAN; h++) {
                     if (w * h <= bestArea) continue;
-                    if (rectAvailable(start, rightDir, w, h, cluster, assigned)) {
+                    if (rectAvailableAndConnected(level, start, rightDir, w, h, cluster, assigned)) {
                         bestW = w;
                         bestH = h;
                         bestArea = w * h;
@@ -271,11 +367,15 @@ public class DisplayMonitorBlockEntity extends BlockEntity implements IHaveGoggl
                 ctrl.controllerPos = null;
                 ctrl.spanW = bestW;
                 ctrl.spanH = bestH;
-                if (!donated && !savedRows.isEmpty()) {
+                if (!donated) {
+                    ctrl.monitorChannel = savedChannel;
                     ctrl.title = savedTitle;
                     ctrl.themeIndex = savedTheme;
-                    ctrl.rows.clear();
-                    for (MonitorRow r : savedRows) ctrl.rows.add(r.copy());
+                    if (!savedRows.isEmpty()) {
+                        ctrl.rows.clear();
+                        for (MonitorRow r : savedRows) ctrl.rows.add(r.copy());
+                    }
+                    ctrl.energyStorage.receiveEnergy(Math.min(ENERGY_CAPACITY, totalEnergy), false);
                     donated = true;
                 }
                 ctrl.setChanged();
@@ -297,12 +397,19 @@ public class DisplayMonitorBlockEntity extends BlockEntity implements IHaveGoggl
         }
     }
 
-    private static boolean rectAvailable(BlockPos start, Direction rightDir, int w, int h,
-                                         Set<BlockPos> cluster, Set<BlockPos> assigned) {
+    private static boolean rectAvailableAndConnected(Level level, BlockPos start, Direction rightDir, int w, int h,
+                                                     Set<BlockPos> cluster, Set<BlockPos> assigned) {
         for (int u = 0; u < w; u++) {
             for (int v = 0; v < h; v++) {
                 BlockPos p = start.relative(rightDir, u).above(v);
                 if (!cluster.contains(p) || assigned.contains(p)) {
+                    return false;
+                }
+                // 校验内部所有相邻边均未被扳手断开
+                if (u + 1 < w && !canConnectBetween(level, p, p.relative(rightDir), EDGE_RIGHT, EDGE_LEFT)) {
+                    return false;
+                }
+                if (v + 1 < h && !canConnectBetween(level, p, p.above(), EDGE_UP, EDGE_DOWN)) {
                     return false;
                 }
             }
@@ -319,28 +426,99 @@ public class DisplayMonitorBlockEntity extends BlockEntity implements IHaveGoggl
         if (level.isClientSide || !isController()) {
             return;
         }
+        int cost = FE_PER_TILE_TICK * getSpanW() * getSpanH();
+        boolean nowPowered = energyStorage.getEnergyStored() >= cost;
+        if (nowPowered) {
+            // 直接消耗内部能量
+            int remaining = energyStorage.getEnergyStored() - cost;
+            CompoundTag tmp = new CompoundTag();
+            energyStorage.deserializeNBT(net.minecraft.nbt.IntTag.valueOf(Math.max(0, remaining)));
+        }
+        boolean powerChanged = (nowPowered != this.powered);
+        this.powered = nowPowered;
+
         tickCounter++;
+        if (powerChanged) {
+            setChanged();
+            syncToTrackingClients();
+        }
         if (tickCounter % 5 != 0) {
             return;
         }
-        if (refreshLiveValues(level)) {
+        if (nowPowered && refreshLiveValues(level)) {
             syncToTrackingClients();
         }
     }
 
     private boolean refreshLiveValues(Level level) {
         boolean changed = false;
-        // 检查 DISPLAY_THEME 动态主题（优先匹配 "theme" 或标题同名频道）
-        Integer dynTheme = SimpleChannelBus.readDisplayTheme(level, "theme");
-        if (dynTheme == null && title != null && !title.isBlank()) {
-            dynTheme = SimpleChannelBus.readDisplayTheme(level, title);
+
+        // 1. 拉取来自计算机 DISPLAY_CONFIG 节点的集中配置
+        CompoundTag remoteCfg = SimpleChannelBus.readDisplayConfig(level, monitorChannel);
+        if (remoteCfg != null) {
+            String rt = remoteCfg.getString("Title");
+            if (!rt.isEmpty() && !rt.equals(this.title)) {
+                this.title = rt;
+                changed = true;
+            }
+            int rTheme = Math.floorMod(remoteCfg.getInt("Theme"), THEME_COLORS.length);
+            if (rTheme != this.themeIndex) {
+                this.themeIndex = rTheme;
+                changed = true;
+            }
+            if (remoteCfg.contains("Rows", Tag.TAG_LIST)) {
+                ListTag list = remoteCfg.getList("Rows", Tag.TAG_COMPOUND);
+                int limit = Math.min(MAX_ROWS, list.size());
+                if (limit != this.rows.size()) {
+                    this.rows.clear();
+                    for (int i = 0; i < limit; i++) {
+                        this.rows.add(MonitorRow.fromNbt(list.getCompound(i)));
+                    }
+                    changed = true;
+                } else {
+                    for (int i = 0; i < limit; i++) {
+                        MonitorRow nr = MonitorRow.fromNbt(list.getCompound(i));
+                        MonitorRow cur = this.rows.get(i);
+                        if (!nr.label.equals(cur.label) || !nr.channel.equals(cur.channel)
+                                || nr.mode != cur.mode || !nr.unit.equals(cur.unit)
+                                || Math.abs(nr.maxValue - cur.maxValue) > 1e-4) {
+                            cur.label = nr.label;
+                            cur.channel = nr.channel;
+                            cur.mode = nr.mode;
+                            cur.unit = nr.unit;
+                            cur.maxValue = nr.maxValue;
+                            changed = true;
+                        }
+                    }
+                }
+            }
         }
+
+        // 2. 检查息屏信号（DISPLAY_CLEAR）
+        boolean nextCleared = SimpleChannelBus.isDisplayCleared(level, monitorChannel);
+        if (nextCleared != this.displayCleared) {
+            this.displayCleared = nextCleared;
+            changed = true;
+        }
+
+        // 3. 检查动态标题（DISPLAY_TITLE）
+        String dynTitle = SimpleChannelBus.readDisplayTitle(level, monitorChannel);
+        String nextDynTitle = dynTitle == null ? "" : dynTitle;
+        if (!nextDynTitle.equals(this.dynamicTitleOverride)) {
+            this.dynamicTitleOverride = nextDynTitle;
+            changed = true;
+        }
+
+        // 4. 检查动态主题（DISPLAY_THEME）
+        Integer dynTheme = SimpleChannelBus.readDisplayTheme(level, monitorChannel);
+        if (dynTheme == null) dynTheme = SimpleChannelBus.readDisplayTheme(level, "theme");
         int nextDyn = dynTheme == null ? -1 : Math.floorMod(dynTheme, THEME_COLORS.length);
         if (nextDyn != dynamicThemeOverride) {
             dynamicThemeOverride = nextDyn;
             changed = true;
         }
 
+        // 5. 拉取每一行的实时数值/文本
         for (MonitorRow row : rows) {
             if (row.channel == null || row.channel.isBlank()) {
                 continue;
@@ -375,6 +553,20 @@ public class DisplayMonitorBlockEntity extends BlockEntity implements IHaveGoggl
     }
 
     @Override
+    public @NotNull <T> LazyOptional<T> getCapability(@NotNull Capability<T> cap, @Nullable Direction side) {
+        if (cap == ForgeCapabilities.ENERGY) {
+            return energyCap.cast();
+        }
+        return super.getCapability(cap, side);
+    }
+
+    @Override
+    public void invalidateCaps() {
+        super.invalidateCaps();
+        energyCap.invalidate();
+    }
+
+    @Override
     public AABB getRenderBoundingBox() {
         if (isController() && (spanW > 1 || spanH > 1)) {
             return new AABB(worldPosition).inflate(MAX_MERGE_SPAN + 1);
@@ -393,9 +585,17 @@ public class DisplayMonitorBlockEntity extends BlockEntity implements IHaveGoggl
     @Override
     public boolean addToGoggleTooltip(List<Component> tooltip, boolean isPlayerSneaking) {
         DisplayMonitorBlockEntity ctrl = resolveController();
-        String sizeTag = (ctrl.spanW > 1 || ctrl.spanH > 1) ? (" (" + ctrl.spanW + "×" + ctrl.spanH + ")") : "";
+        String sizeTag = " (" + ctrl.spanW + "×" + ctrl.spanH + ")";
         tooltip.add(Component.literal("    ").append(
-                Component.literal(ctrl.title + sizeTag).withStyle(ChatFormatting.GOLD)));
+                Component.literal(ctrl.getTitle() + sizeTag + " [" + ctrl.monitorChannel + "]").withStyle(ChatFormatting.GOLD)));
+        int cost = FE_PER_TILE_TICK * ctrl.getSpanW() * ctrl.getSpanH();
+        tooltip.add(Component.literal("    供电: " + ctrl.getEnergyStored() + " / " + ENERGY_CAPACITY
+                + " FE (" + cost + " FE/t)")
+                .withStyle(ctrl.powered ? ChatFormatting.AQUA : ChatFormatting.RED));
+        if (!ctrl.powered) {
+            tooltip.add(Component.literal("    未通电（屏幕已熄灭）").withStyle(ChatFormatting.DARK_RED));
+            return true;
+        }
         for (MonitorRow row : ctrl.rows) {
             if (row.mode == MODE_TEXT) {
                 String shown = (row.liveText != null && !row.liveText.isEmpty()) ? row.liveText : row.label;
@@ -419,11 +619,17 @@ public class DisplayMonitorBlockEntity extends BlockEntity implements IHaveGoggl
     @Override
     protected void saveAdditional(CompoundTag tag) {
         super.saveAdditional(tag);
+        tag.putString("MonCh", monitorChannel);
         tag.putString("Title", title);
+        tag.putString("DynTitle", dynamicTitleOverride);
         tag.putInt("Theme", themeIndex);
         tag.putInt("DynTheme", dynamicThemeOverride);
+        tag.putBoolean("Cleared", displayCleared);
+        tag.putBoolean("Powered", powered);
+        tag.putInt("Energy", energyStorage.getEnergyStored());
         tag.putInt("SpanW", spanW);
         tag.putInt("SpanH", spanH);
+        tag.putInt("BlockedEdges", blockedEdges);
         if (controllerPos != null) {
             tag.putInt("CtrlX", controllerPos.getX());
             tag.putInt("CtrlY", controllerPos.getY());
@@ -439,13 +645,19 @@ public class DisplayMonitorBlockEntity extends BlockEntity implements IHaveGoggl
     @Override
     public void load(CompoundTag tag) {
         super.load(tag);
-        if (tag.contains("Title")) {
-            this.title = tag.getString("Title");
-        }
+        if (tag.contains("MonCh")) this.monitorChannel = tag.getString("MonCh");
+        if (tag.contains("Title")) this.title = tag.getString("Title");
+        this.dynamicTitleOverride = tag.getString("DynTitle");
         this.themeIndex = Math.floorMod(tag.getInt("Theme"), THEME_COLORS.length);
         this.dynamicThemeOverride = tag.contains("DynTheme") ? tag.getInt("DynTheme") : -1;
+        this.displayCleared = tag.getBoolean("Cleared");
+        this.powered = tag.getBoolean("Powered");
+        if (tag.contains("Energy")) {
+            energyStorage.deserializeNBT(net.minecraft.nbt.IntTag.valueOf(Math.max(0, Math.min(ENERGY_CAPACITY, tag.getInt("Energy")))));
+        }
         this.spanW = tag.contains("SpanW") ? Math.max(1, Math.min(MAX_MERGE_SPAN, tag.getInt("SpanW"))) : 1;
         this.spanH = tag.contains("SpanH") ? Math.max(1, Math.min(MAX_MERGE_SPAN, tag.getInt("SpanH"))) : 1;
+        this.blockedEdges = tag.getInt("BlockedEdges");
         if (tag.contains("CtrlX")) {
             this.controllerPos = new BlockPos(tag.getInt("CtrlX"), tag.getInt("CtrlY"), tag.getInt("CtrlZ"));
         } else {
@@ -462,9 +674,7 @@ public class DisplayMonitorBlockEntity extends BlockEntity implements IHaveGoggl
     }
 
     @Override
-    public CompoundTag getUpdateTag() {
-        return saveWithoutMetadata();
-    }
+    public CompoundTag getUpdateTag() { return saveWithoutMetadata(); }
 
     @Nullable
     @Override

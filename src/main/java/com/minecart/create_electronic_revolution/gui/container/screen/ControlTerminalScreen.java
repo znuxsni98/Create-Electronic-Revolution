@@ -1961,7 +1961,7 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
     boolean hasParamRow(NodeType type) {
         return switch (type) {
             case CONSTANT, VAR_GET, VAR_SET, COMPARE, CLAMP, MAP, HYSTERESIS,
-                 DELAY, PULSE, CLOCK, SMOOTH, PID, CHANNEL_IN, CHANNEL_OUT, SPEAKER_BROADCAST, DISPLAY_WRITE, DISPLAY_TEXT, DISPLAY_THEME, CREATE_LINK_OUT, CREATE_LINK_IN,
+                 DELAY, PULSE, CLOCK, SMOOTH, PID, CHANNEL_IN, CHANNEL_OUT, SPEAKER_BROADCAST, SPEAKER_VOLUME, SPEAKER_TRACK, BEACON_CONTROL, DISPLAY_CONFIG, DISPLAY_WRITE, DISPLAY_BAR, DISPLAY_STATUS, DISPLAY_TEXT, DISPLAY_TITLE, DISPLAY_THEME, DISPLAY_CLEAR, CREATE_LINK_OUT, CREATE_LINK_IN,
                  ITEM_PARAM, ITEM_TAG_PARAM, STOCK_ITEM_COUNT,
                  NET_DEVICE_READ, NET_DEVICE_ACTUATE, STOCK_READ, STOCK_REQUEST, TRAIN_STATUS,
                  SUB_INPUT, SUB_OUTPUT, SUBGRAPH -> true;
@@ -2720,7 +2720,8 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
                 closeContextMenu();
             }
             case SPEAKER_BROADCAST -> { if (this.minecraft != null) this.minecraft.setScreen(new SpeakerNodeConfigScreen(this, node, this::syncGraphToServer)); }
-            case CHANNEL_IN, CHANNEL_OUT, DISPLAY_WRITE, DISPLAY_TEXT, DISPLAY_THEME, NET_DEVICE_READ, NET_DEVICE_ACTUATE, TRAIN_STATUS, VAR_GET, VAR_SET, SUB_INPUT, SUB_OUTPUT, SUBGRAPH -> beginTextEdit(node);
+            case DISPLAY_CONFIG -> { if (this.minecraft != null) this.minecraft.setScreen(DisplayMonitorScreen.forComputerNode(this, node, this::syncGraphToServer)); }
+            case CHANNEL_IN, CHANNEL_OUT, SPEAKER_VOLUME, SPEAKER_TRACK, BEACON_CONTROL, DISPLAY_WRITE, DISPLAY_BAR, DISPLAY_STATUS, DISPLAY_TEXT, DISPLAY_TITLE, DISPLAY_THEME, DISPLAY_CLEAR, NET_DEVICE_READ, NET_DEVICE_ACTUATE, TRAIN_STATUS, VAR_GET, VAR_SET, SUB_INPUT, SUB_OUTPUT, SUBGRAPH -> beginTextEdit(node);
             default -> {
             }
         }

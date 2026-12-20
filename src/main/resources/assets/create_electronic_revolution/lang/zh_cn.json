@@ -223,5 +223,13 @@
   "gui.create_electronic_revolution.category.display_audio": "显示/音频",
   "gui.create_electronic_revolution.node.display_write": "显示屏数值",
   "gui.create_electronic_revolution.node.display_text": "显示屏文本",
-  "gui.create_electronic_revolution.node.display_theme": "显示屏主题"
+  "gui.create_electronic_revolution.node.display_theme": "显示屏主题",
+  "gui.create_electronic_revolution.node.speaker_volume": "音响音量",
+  "gui.create_electronic_revolution.node.speaker_track": "音响切歌",
+  "gui.create_electronic_revolution.node.beacon_control": "警报灯控制",
+  "gui.create_electronic_revolution.node.display_config": "显示屏配置",
+  "gui.create_electronic_revolution.node.display_bar": "显示屏进度条",
+  "gui.create_electronic_revolution.node.display_status": "显示屏状态灯",
+  "gui.create_electronic_revolution.node.display_title": "显示屏标题",
+  "gui.create_electronic_revolution.node.display_clear": "显示屏息屏"
 }

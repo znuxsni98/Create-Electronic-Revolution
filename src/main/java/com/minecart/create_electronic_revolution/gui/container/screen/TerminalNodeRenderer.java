@@ -261,12 +261,16 @@ final class TerminalNodeRenderer {
             case COMPARE -> "[ " + node.getCompareSymbol() + " ] (点击切换)";
             case MAP -> node.getMapLabel();
             case CLAMP, HYSTERESIS -> String.format("[%.1f ~ %.1f]", node.paramA, node.paramB);
-            case DISPLAY_WRITE, DISPLAY_THEME -> {
+            case DISPLAY_CONFIG -> {
+                String ch = (node.textParam == null || node.textParam.isEmpty()) ? "main" : node.textParam;
+                yield "配置 @" + (ch.length() > 8 ? ch.substring(0, 8) + ".." : ch);
+            }
+            case SPEAKER_VOLUME, SPEAKER_TRACK, BEACON_CONTROL, DISPLAY_WRITE, DISPLAY_BAR, DISPLAY_STATUS, DISPLAY_THEME, DISPLAY_CLEAR -> {
                 String ch = (node.textParam == null || node.textParam.isEmpty()) ? "(点设频道)" : node.textParam;
                 String lbl = "@" + ch;
                 yield lbl.length() > 12 ? lbl.substring(0, 12) + ".." : lbl;
             }
-            case DISPLAY_TEXT -> {
+            case DISPLAY_TEXT, DISPLAY_TITLE -> {
                 String raw = (node.textParam == null || node.textParam.isEmpty()) ? "频道|文本" : node.textParam;
                 yield raw.length() > 12 ? raw.substring(0, 12) + ".." : raw;
             }

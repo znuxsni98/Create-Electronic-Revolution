@@ -182,6 +182,7 @@ final class TerminalGraphActions {
         copy.speakerTitle = orig.speakerTitle;
         copy.speakerSubtitle = orig.speakerSubtitle;
         copy.speakerTopBar = orig.speakerTopBar;
+        copy.displayConfigNbt = orig.displayConfigNbt == null ? null : orig.displayConfigNbt.copy();
         if (orig.type == NodeType.SUBGRAPH && orig.subGraph != null) {
             copy.moduleId = orig.moduleId;
             copy.subGraph = orig.subGraph.copy();

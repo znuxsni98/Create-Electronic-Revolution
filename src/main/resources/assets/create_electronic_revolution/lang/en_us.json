@@ -208,5 +208,13 @@
   "gui.create_electronic_revolution.category.display_audio": "Display/Audio",
   "gui.create_electronic_revolution.node.display_write": "Display Value",
   "gui.create_electronic_revolution.node.display_text": "Display Text",
-  "gui.create_electronic_revolution.node.display_theme": "Display Theme"
+  "gui.create_electronic_revolution.node.display_theme": "Display Theme",
+  "gui.create_electronic_revolution.node.speaker_volume": "Speaker Volume",
+  "gui.create_electronic_revolution.node.speaker_track": "Speaker Track",
+  "gui.create_electronic_revolution.node.beacon_control": "Beacon Control",
+  "gui.create_electronic_revolution.node.display_config": "Display Config",
+  "gui.create_electronic_revolution.node.display_bar": "Display Bar",
+  "gui.create_electronic_revolution.node.display_status": "Display Status",
+  "gui.create_electronic_revolution.node.display_title": "Display Title",
+  "gui.create_electronic_revolution.node.display_clear": "Display Clear"
 }

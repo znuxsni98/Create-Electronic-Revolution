@@ -1,5 +1,6 @@
 package com.minecart.create_electronic_revolution.computer.graph;
 
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.Item;
@@ -42,7 +43,12 @@ public final class SimpleChannelBus {
     private static final Map<ResourceKey<Level>, Map<String, Map<String, Double>>> STOCK_SNAPSHOTS = new ConcurrentHashMap<>();
     private static final Map<ResourceKey<Level>, Map<String, SpeakerAnnouncement>> SPEAKER_ANNOUNCEMENTS = new ConcurrentHashMap<>();
     private static final Map<ResourceKey<Level>, Map<String, String>> DISPLAY_TEXTS = new ConcurrentHashMap<>();
+    private static final Map<ResourceKey<Level>, Map<String, String>> DISPLAY_TITLES = new ConcurrentHashMap<>();
     private static final Map<ResourceKey<Level>, Map<String, Integer>> DISPLAY_THEMES = new ConcurrentHashMap<>();
+    private static final Map<ResourceKey<Level>, Map<String, Boolean>> DISPLAY_CLEARS = new ConcurrentHashMap<>();
+    private static final Map<ResourceKey<Level>, Map<String, CompoundTag>> DISPLAY_CONFIGS = new ConcurrentHashMap<>();
+    private static final Map<ResourceKey<Level>, Map<String, Float>> SPEAKER_VOLUMES = new ConcurrentHashMap<>();
+    private static final Map<ResourceKey<Level>, Map<String, Integer>> SPEAKER_TRACKS = new ConcurrentHashMap<>();
 
     private SimpleChannelBus() {
     }
@@ -180,11 +186,76 @@ public final class SimpleChannelBus {
         return dimMap == null ? null : dimMap.get(channelName.trim());
     }
 
+    public static void writeDisplayTitle(Level level, String channelName, String title) {
+        if (level == null || channelName == null || channelName.isBlank()) return;
+        DISPLAY_TITLES.computeIfAbsent(level.dimension(), k -> new ConcurrentHashMap<>())
+                .put(channelName.trim(), title == null ? "" : title);
+    }
+
+    public static String readDisplayTitle(Level level, String channelName) {
+        if (level == null || channelName == null || channelName.isBlank()) return null;
+        Map<String, String> dimMap = DISPLAY_TITLES.get(level.dimension());
+        return dimMap == null ? null : dimMap.get(channelName.trim());
+    }
+
+    public static void writeDisplayClear(Level level, String channelName, boolean cleared) {
+        if (level == null || channelName == null || channelName.isBlank()) return;
+        DISPLAY_CLEARS.computeIfAbsent(level.dimension(), k -> new ConcurrentHashMap<>())
+                .put(channelName.trim(), cleared);
+    }
+
+    public static boolean isDisplayCleared(Level level, String channelName) {
+        if (level == null || channelName == null || channelName.isBlank()) return false;
+        Map<String, Boolean> dimMap = DISPLAY_CLEARS.get(level.dimension());
+        return dimMap != null && Boolean.TRUE.equals(dimMap.get(channelName.trim()));
+    }
+
+    public static void writeDisplayConfig(Level level, String channelName, CompoundTag cfg) {
+        if (level == null || channelName == null || channelName.isBlank() || cfg == null) return;
+        DISPLAY_CONFIGS.computeIfAbsent(level.dimension(), k -> new ConcurrentHashMap<>())
+                .put(channelName.trim(), cfg.copy());
+    }
+
+    public static CompoundTag readDisplayConfig(Level level, String channelName) {
+        if (level == null || channelName == null || channelName.isBlank()) return null;
+        Map<String, CompoundTag> dimMap = DISPLAY_CONFIGS.get(level.dimension());
+        return dimMap == null ? null : dimMap.get(channelName.trim());
+    }
+
+    public static void writeSpeakerVolume(Level level, String channelName, float vol) {
+        if (level == null || channelName == null || channelName.isBlank()) return;
+        SPEAKER_VOLUMES.computeIfAbsent(level.dimension(), k -> new ConcurrentHashMap<>())
+                .put(channelName.trim(), Math.max(0.0F, Math.min(2.0F, vol)));
+    }
+
+    public static Float readSpeakerVolume(Level level, String channelName) {
+        if (level == null || channelName == null || channelName.isBlank()) return null;
+        Map<String, Float> dimMap = SPEAKER_VOLUMES.get(level.dimension());
+        return dimMap == null ? null : dimMap.get(channelName.trim());
+    }
+
+    public static void writeSpeakerTrack(Level level, String channelName, int trackIndex) {
+        if (level == null || channelName == null || channelName.isBlank()) return;
+        SPEAKER_TRACKS.computeIfAbsent(level.dimension(), k -> new ConcurrentHashMap<>())
+                .put(channelName.trim(), Math.max(0, trackIndex));
+    }
+
+    public static Integer readSpeakerTrack(Level level, String channelName) {
+        if (level == null || channelName == null || channelName.isBlank()) return null;
+        Map<String, Integer> dimMap = SPEAKER_TRACKS.get(level.dimension());
+        return dimMap == null ? null : dimMap.get(channelName.trim());
+    }
+
     public static void clearAll() {
         BUS.clear();
         STOCK_SNAPSHOTS.clear();
         SPEAKER_ANNOUNCEMENTS.clear();
         DISPLAY_TEXTS.clear();
+        DISPLAY_TITLES.clear();
         DISPLAY_THEMES.clear();
+        DISPLAY_CLEARS.clear();
+        DISPLAY_CONFIGS.clear();
+        SPEAKER_VOLUMES.clear();
+        SPEAKER_TRACKS.clear();
     }
 }

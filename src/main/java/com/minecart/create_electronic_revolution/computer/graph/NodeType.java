@@ -95,9 +95,17 @@ public enum NodeType {
 
     // ===== 4.5 显示 / 音频 (Display & Audio) =====
     SPEAKER_BROADCAST("speaker_broadcast", Category.DISPLAY_AUDIO, false, new String[]{"触发"}, new String[]{}),
+    SPEAKER_VOLUME("speaker_volume", Category.DISPLAY_AUDIO, false, new String[]{"音量"}, new String[]{}),
+    SPEAKER_TRACK("speaker_track", Category.DISPLAY_AUDIO, false, new String[]{"曲目"}, new String[]{}),
+    BEACON_CONTROL("beacon_control", Category.DISPLAY_AUDIO, false, new String[]{"开关"}, new String[]{}),
+    DISPLAY_CONFIG("display_config", Category.DISPLAY_AUDIO, false, new String[]{"启用"}, new String[]{}),
     DISPLAY_WRITE("display_write", Category.DISPLAY_AUDIO, false, new String[]{"数值"}, new String[]{}),
+    DISPLAY_BAR("display_bar", Category.DISPLAY_AUDIO, false, new String[]{"当前", "满值"}, new String[]{"百分比"}),
+    DISPLAY_STATUS("display_status", Category.DISPLAY_AUDIO, false, new String[]{"状态"}, new String[]{}),
     DISPLAY_TEXT("display_text", Category.DISPLAY_AUDIO, false, new String[]{"触发"}, new String[]{}),
+    DISPLAY_TITLE("display_title", Category.DISPLAY_AUDIO, false, new String[]{"触发"}, new String[]{}),
     DISPLAY_THEME("display_theme", Category.DISPLAY_AUDIO, false, new String[]{"告警"}, new String[]{}),
+    DISPLAY_CLEAR("display_clear", Category.DISPLAY_AUDIO, false, new String[]{"息屏"}, new String[]{}),
 
     // ===== 5. 调试 (Debug) =====
     PROBE("probe", Category.DEBUG, false, new String[]{"监测"}, new String[]{"透传"}),
@@ -217,7 +225,15 @@ public enum NodeType {
             case SPEAKER_BROADCAST -> "触发指定频道的工业音响，并可自定义聊天框/标题/副标题/顶部横幅广播内容";
             case DISPLAY_WRITE -> "向指定显示屏频道写入实时数值，驱动工业显示器的数值/进度条/状态灯行";
             case DISPLAY_TEXT -> "当触发信号有效时，向指定显示屏文本频道推送自定义文字（格式：频道|文本）";
+            case SPEAKER_VOLUME -> "动态调节指定频道工业音响的播放音量（输入 0~100 百分比）";
+            case SPEAKER_TRACK -> "按曲目序号动态切换指定频道工业音响的播放音频";
+            case BEACON_CONTROL -> "通过指定频道直接启停旋转警报灯（>= 0.5 开启）";
+            case DISPLAY_CONFIG -> "在计算机中集中配置目标显示屏的标题、主题色与监控行（点击参数栏打开配置）";
+            case DISPLAY_BAR -> "计算当前值/满值百分比并写入指定显示屏进度条频道";
+            case DISPLAY_STATUS -> "将布尔信号转换为 0/1 并写入指定显示屏状态灯频道";
+            case DISPLAY_TITLE -> "当触发信号有效时动态修改目标显示屏的顶部标题（格式：频道|标题）";
             case DISPLAY_THEME -> "控制指定显示屏频道的主题色（0=绿 1=黄 2=蓝 3=红，或逻辑告警自动切红）";
+            case DISPLAY_CLEAR -> "当息屏信号 >= 0.5 时熄灭或清空指定频道工业显示器";
             case CREATE_LINK_OUT -> "向机械动力无线红石网络发射信号";
             case CREATE_LINK_IN -> "监听机械动力无线红石网络信号";
             case STOCK_READ -> "读取机械动力仓储库存（左侧选物品/右侧改名称，未选物品读总量）";

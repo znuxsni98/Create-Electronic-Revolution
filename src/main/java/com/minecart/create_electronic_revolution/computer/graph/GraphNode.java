@@ -35,6 +35,8 @@ public class GraphNode {
     public String speakerTitle = "注意";
     public String speakerSubtitle = "设施状态异常";
     public String speakerTopBar = "设施广播运行中";
+    // ===== 显示屏配置节点（DISPLAY_CONFIG）专属配置 =====
+    public CompoundTag displayConfigNbt = null;
 
     // ===== 封装模块（SUBGRAPH）专属数据 =====
     /** 关联的封装模块库唯一 ID（用于选择栏修改后同步刷新画布上的所有实例）。 */
@@ -75,7 +77,14 @@ public class GraphNode {
             case SPEAKER_BROADCAST -> textParam = "alarm";
             case DISPLAY_WRITE -> textParam = "rpm";
             case DISPLAY_TEXT -> textParam = "status|运行正常";
-            case DISPLAY_THEME -> textParam = "theme";
+            case SPEAKER_VOLUME, SPEAKER_TRACK -> textParam = "alarm";
+            case BEACON_CONTROL -> textParam = "beacon";
+            case DISPLAY_CONFIG -> textParam = "main";
+            case DISPLAY_BAR -> textParam = "bar_1";
+            case DISPLAY_STATUS -> textParam = "running";
+            case DISPLAY_TITLE -> textParam = "main|主控监控";
+            case DISPLAY_THEME -> textParam = "main";
+            case DISPLAY_CLEAR -> textParam = "main";
             case NET_DEVICE_READ, NET_DEVICE_ACTUATE -> textParam = "link_1";
             case CREATE_LINK_OUT -> {
                 itemParamA = "minecraft:redstone";
@@ -282,6 +291,9 @@ public class GraphNode {
         if (moduleId != null && !moduleId.isEmpty()) {
             tag.putString("ModuleId", moduleId);
         }
+        if (type == NodeType.DISPLAY_CONFIG && displayConfigNbt != null) {
+            tag.put("DispCfg", displayConfigNbt.copy());
+        }
         if (type == NodeType.SPEAKER_BROADCAST) {
             tag.putInt("SpkFlags", speakerFlags);
             tag.putString("SpkChat", speakerChat == null ? "" : speakerChat);
@@ -330,6 +342,9 @@ public class GraphNode {
         node.inlineConstB = tag.getBoolean("InlineB");
         node.inlineValB = tag.getDouble("InlineValB");
         node.moduleId = tag.getString("ModuleId");
+        if (type == NodeType.DISPLAY_CONFIG && tag.contains("DispCfg", Tag.TAG_COMPOUND)) {
+            node.displayConfigNbt = tag.getCompound("DispCfg").copy();
+        }
         if (type == NodeType.SPEAKER_BROADCAST) {
             if (tag.contains("SpkFlags")) node.speakerFlags = tag.getInt("SpkFlags");
             if (tag.contains("SpkChat")) node.speakerChat = tag.getString("SpkChat");

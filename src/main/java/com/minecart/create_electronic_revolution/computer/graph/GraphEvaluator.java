@@ -578,6 +578,52 @@ public class GraphEvaluator {
                     }
                     SimpleChannelBus.writeDisplayTheme(level, node.textParam, themeIdx);
                 }
+            } else if (node.type == NodeType.SPEAKER_VOLUME) {
+                boolean hasIn = node.inlineConstA || connectedInputPins.contains(node.id + ":0");
+                if (hasIn && node.textParam != null && !node.textParam.isBlank()) {
+                    SimpleChannelBus.writeSpeakerVolume(level, node.textParam, (float) Math.max(0.0, Math.min(2.0, in[0] / 100.0)));
+                }
+            } else if (node.type == NodeType.SPEAKER_TRACK) {
+                boolean hasIn = node.inlineConstA || connectedInputPins.contains(node.id + ":0");
+                if (hasIn && node.textParam != null && !node.textParam.isBlank()) {
+                    SimpleChannelBus.writeSpeakerTrack(level, node.textParam, Math.max(0, (int) Math.round(in[0])));
+                }
+            } else if (node.type == NodeType.BEACON_CONTROL) {
+                boolean hasIn = node.inlineConstA || connectedInputPins.contains(node.id + ":0");
+                if (hasIn && node.textParam != null && !node.textParam.isBlank()) {
+                    SimpleChannelBus.write(level, node.textParam, in[0] >= 0.5 ? 1.0 : 0.0);
+                }
+            } else if (node.type == NodeType.DISPLAY_CONFIG) {
+                boolean hasIn = node.inlineConstA || connectedInputPins.contains(node.id + ":0");
+                boolean active = !hasIn || in[0] >= 0.5;
+                if (active && node.textParam != null && !node.textParam.isBlank() && node.displayConfigNbt != null) {
+                    SimpleChannelBus.writeDisplayConfig(level, node.textParam, node.displayConfigNbt);
+                }
+            } else if (node.type == NodeType.DISPLAY_BAR) {
+                if (node.textParam != null && !node.textParam.isBlank()) {
+                    double maxV = Math.abs(in[1]) > 1e-6 ? in[1] : 100.0;
+                    double pct = Math.max(0.0, Math.min(100.0, (in[0] / maxV) * 100.0));
+                    SimpleChannelBus.write(level, node.textParam, pct);
+                }
+            } else if (node.type == NodeType.DISPLAY_STATUS) {
+                boolean hasIn = node.inlineConstA || connectedInputPins.contains(node.id + ":0");
+                if (hasIn && node.textParam != null && !node.textParam.isBlank()) {
+                    SimpleChannelBus.write(level, node.textParam, in[0] >= 0.5 ? 1.0 : 0.0);
+                }
+            } else if (node.type == NodeType.DISPLAY_TITLE) {
+                boolean hasIn = node.inlineConstA || connectedInputPins.contains(node.id + ":0");
+                if (hasIn && in[0] >= 0.5 && node.textParam != null && !node.textParam.isBlank()) {
+                    String raw = node.textParam.trim();
+                    int sep = raw.indexOf('|');
+                    String ch = sep >= 0 ? raw.substring(0, sep).trim() : raw;
+                    String title = sep >= 0 ? raw.substring(sep + 1).trim() : raw;
+                    if (!ch.isEmpty()) SimpleChannelBus.writeDisplayTitle(level, ch, title);
+                }
+            } else if (node.type == NodeType.DISPLAY_CLEAR) {
+                boolean hasIn = node.inlineConstA || connectedInputPins.contains(node.id + ":0");
+                if (hasIn && node.textParam != null && !node.textParam.isBlank()) {
+                    SimpleChannelBus.writeDisplayClear(level, node.textParam, in[0] >= 0.5);
+                }
             } else if (node.type == NodeType.CREATE_LINK_OUT) {
                 int strength = 0;
                 if (isTruthy(in[0])) {
@@ -643,7 +689,8 @@ public class GraphEvaluator {
                 yield SimpleChannelBus.readStockItem(level, node.textParam, filter);
             }
             case CHANNEL_IN, NET_DEVICE_READ, TRAIN_STATUS -> lastChannelReads.getOrDefault(node.id, SimpleChannelBus.read(level, node.textParam));
-            case CHANNEL_OUT, SPEAKER_BROADCAST, DISPLAY_WRITE, DISPLAY_TEXT, DISPLAY_THEME, NET_DEVICE_ACTUATE, STOCK_REQUEST -> in[0];
+            case DISPLAY_BAR -> Math.max(0.0, Math.min(100.0, (in[0] / (Math.abs(in[1]) > 1e-6 ? in[1] : 100.0)) * 100.0));
+            case CHANNEL_OUT, SPEAKER_BROADCAST, SPEAKER_VOLUME, SPEAKER_TRACK, BEACON_CONTROL, DISPLAY_CONFIG, DISPLAY_WRITE, DISPLAY_STATUS, DISPLAY_TEXT, DISPLAY_TITLE, DISPLAY_THEME, DISPLAY_CLEAR, NET_DEVICE_ACTUATE, STOCK_REQUEST -> in[0];
             case CREATE_LINK_IN -> readCreateRedstoneLink(node.itemParamA, node.itemParamB);
             case CREATE_LINK_OUT -> isTruthy(in[0]) ? (in[0] > 1.0 ? Math.min(15.0, Math.round(in[0])) : 15.0) : 0.0;
             case ADD -> in[0] + in[1];

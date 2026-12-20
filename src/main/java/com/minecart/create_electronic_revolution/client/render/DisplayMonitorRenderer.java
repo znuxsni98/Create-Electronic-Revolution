@@ -1,5 +1,6 @@
 package com.minecart.create_electronic_revolution.client.render;
 
+import com.minecart.create_electronic_revolution.CreateElectronicRevolution;
 import com.minecart.create_electronic_revolution.init.block.custom.frontend.DisplayMonitorBlock;
 import com.minecart.create_electronic_revolution.init.blockentity.frontend.DisplayMonitorBlockEntity;
 import com.mojang.blaze3d.vertex.PoseStack;
@@ -11,16 +12,20 @@ import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.blockentity.BlockEntityRenderer;
 import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
 import net.minecraft.core.Direction;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.block.state.BlockState;
 
 import java.util.List;
 
 /**
- * 工业显示器 3D 渲染器：
- * - 单格（1×1）在凹陷屏幕表面绘制自发光磷光监控界面。
- * - 多格合并（W×H，最大 4×4）仅由左下角控制器一次性绘制无缝大屏底板、统一外边框与自适应缩放的监控界面，彻底消除拼接缝隙。
+ * 工业显示器 3D 全六面无缝渲染器：
+ * 仅由左下角控制器一次性绘制完整 W×H×1 的无缝工业外壳（前、后、上、下、左、右六面均无内部拼接缝）、
+ * 统一凹陷屏幕外框，以及通电后的自发光磷光监控界面（断电或息屏时呈暗黑熄灭状态）。
  */
 public class DisplayMonitorRenderer implements BlockEntityRenderer<DisplayMonitorBlockEntity> {
+
+    private static final ResourceLocation TEX_SIDE =
+            ResourceLocation.fromNamespaceAndPath(CreateElectronicRevolution.MOD_ID, "textures/block/rack_side.png");
 
     private final Font font;
 
@@ -45,14 +50,14 @@ public class DisplayMonitorRenderer implements BlockEntityRenderer<DisplayMonito
         }
         Direction facing = state.getValue(DisplayMonitorBlock.FACING);
 
+        int spanW = be.getSpanW();
+        int spanH = be.getSpanH();
+        boolean litScreen = be.isPowered() && !be.isDisplayCleared();
+
         int theme = be.getThemeColor();
         float tr = ((theme >> 16) & 0xFF) / 255.0F;
         float tg = ((theme >> 8) & 0xFF) / 255.0F;
         float tb = (theme & 0xFF) / 255.0F;
-
-        int spanW = be.getSpanW();
-        int spanH = be.getSpanH();
-        boolean merged = spanW > 1 || spanH > 1;
 
         poseStack.pushPose();
         poseStack.translate(0.5, 0.5, 0.5);
@@ -65,51 +70,72 @@ public class DisplayMonitorRenderer implements BlockEntityRenderer<DisplayMonito
         };
         poseStack.mulPose(Axis.YP.rotationDegrees(yRot));
 
-        // 控制器本地坐标系：X ∈ [-0.5, -0.5 + spanW]，Y ∈ [-0.5, -0.5 + spanH]
+        // 控制器本地坐标系：X ∈ [-0.5, -0.5 + spanW]，Y ∈ [-0.5, -0.5 + spanH]，Z ∈ [-0.5, +0.5]
         float minX = -0.5F;
         float maxX = -0.5F + spanW;
         float minY = -0.5F;
         float maxY = -0.5F + spanH;
         float cx = (minX + maxX) * 0.5F;
 
-        float margin = merged ? 0.065F : 0.095F;
-        float screenMinX = minX + margin;
-        float screenMaxX = maxX - margin;
-        float screenMinY = minY + margin;
-        float screenMaxY = maxY - margin;
+        // ==================== Pass 0：全六面无缝工业机壳（后壳 + 统一四周边框） ====================
+        VertexConsumer casingVc = Rack3DPrimitives.texturedSolidConsumer(buffer, TEX_SIDE);
+        // 完整无缝主箱体（Z: -0.50 .. +0.40），上/下/左/右/背面六面完全无缝
+        Rack3DPrimitives.drawTexturedBox(casingVc, poseStack,
+                minX, minY, -0.50F,
+                maxX, maxY, 0.40F,
+                0F, 0F, 1F, 1F,
+                0.92F, 0.92F, 0.94F, 1.0F, packedLight, packedOverlay);
+
+        // 统一外圈前凸边框（Z: +0.40 .. +0.50，仅在 W×H 最外围四周，内部彻底无缝）
+        float rim = 0.075F;
+        Rack3DPrimitives.drawTexturedBox(casingVc, poseStack, minX, maxY - rim, 0.40F, maxX, maxY, 0.50F,
+                0F, 0F, 1F, 0.15F, 0.96F, 0.96F, 0.98F, 1.0F, packedLight, packedOverlay);
+        Rack3DPrimitives.drawTexturedBox(casingVc, poseStack, minX, minY, 0.40F, maxX, minY + rim, 0.50F,
+                0F, 0.85F, 1F, 1F, 0.96F, 0.96F, 0.98F, 1.0F, packedLight, packedOverlay);
+        Rack3DPrimitives.drawTexturedBox(casingVc, poseStack, minX, minY + rim, 0.40F, minX + rim, maxY - rim, 0.50F,
+                0F, 0.15F, 0.15F, 0.85F, 0.96F, 0.96F, 0.98F, 1.0F, packedLight, packedOverlay);
+        Rack3DPrimitives.drawTexturedBox(casingVc, poseStack, maxX - rim, minY + rim, 0.40F, maxX, maxY - rim, 0.50F,
+                0.85F, 0.15F, 1F, 0.85F, 0.96F, 0.96F, 0.98F, 1.0F, packedLight, packedOverlay);
+
+        float screenMinX = minX + rim;
+        float screenMaxX = maxX - rim;
+        float screenMinY = minY + rim;
+        float screenMaxY = maxY - rim;
         float screenW = screenMaxX - screenMinX;
         float screenH = screenMaxY - screenMinY;
 
-        // 单格保留凹陷感；合并大屏前移至 z = 0.502F 覆盖中间方块边框实现无缝拼接
-        float baseZ = merged ? 0.502F : 0.372F;
-        float frontZ = baseZ + 0.010F;
+        float baseZ = 0.405F;
+        float frontZ = 0.415F;
 
-        // ==================== Pass 1：所有 3D 实心底板、边框与进度条 ====================
+        // ==================== Pass 1：屏幕底板 + 进度条/状态灯 ====================
         VertexConsumer solid = Rack3DPrimitives.solidConsumer(buffer);
 
-        if (merged) {
-            // 统一无缝外框（深钢灰 + 黄铜内边）
-            float rim = 0.065F;
-            Rack3DPrimitives.drawBox(solid, poseStack, minX, maxY - rim, 0.498F, maxX, maxY, frontZ + 0.008F,
-                    0.24F, 0.26F, 0.30F, 1.0F, packedLight, packedOverlay);
-            Rack3DPrimitives.drawBox(solid, poseStack, minX, minY, 0.498F, maxX, minY + rim, frontZ + 0.008F,
-                    0.24F, 0.26F, 0.30F, 1.0F, packedLight, packedOverlay);
-            Rack3DPrimitives.drawBox(solid, poseStack, minX, minY + rim, 0.498F, minX + rim, maxY - rim, frontZ + 0.008F,
-                    0.24F, 0.26F, 0.30F, 1.0F, packedLight, packedOverlay);
-            Rack3DPrimitives.drawBox(solid, poseStack, maxX - rim, minY + rim, 0.498F, maxX, maxY - rim, frontZ + 0.008F,
-                    0.24F, 0.26F, 0.30F, 1.0F, packedLight, packedOverlay);
-        }
-
-        // 连续暗色磷光屏幕底板
+        // 屏幕玻璃底板（断电时暗黑无自发光，通电时深绿磷光微亮）
         Rack3DPrimitives.drawBox(solid, poseStack,
                 screenMinX, screenMinY, baseZ,
                 screenMaxX, screenMaxY, frontZ,
-                0.05F, 0.07F, 0.08F, 1.0F, LightTexture.FULL_BRIGHT, packedOverlay);
+                litScreen ? 0.05F : 0.025F,
+                litScreen ? 0.07F : 0.028F,
+                litScreen ? 0.08F : 0.032F,
+                1.0F, litScreen ? LightTexture.FULL_BRIGHT : packedLight, packedOverlay);
+
+        // 右下角微小电源指示灯（通电绿 / 断电红）
+        Rack3DPrimitives.drawBox(solid, poseStack,
+                maxX - rim * 0.72F, minY + rim * 0.28F, 0.495F,
+                maxX - rim * 0.28F, minY + rim * 0.72F, 0.506F,
+                be.isPowered() ? 0.22F : 0.75F,
+                be.isPowered() ? 0.95F : 0.16F,
+                be.isPowered() ? 0.42F : 0.16F,
+                1.0F, LightTexture.FULL_BRIGHT, packedOverlay);
+
+        if (!litScreen) {
+            poseStack.popPose();
+            return;
+        }
 
         float headerH = Math.min(0.24F, screenH * 0.16F);
         float dividerY = screenMaxY - headerH;
 
-        // 顶部主题分割线
         Rack3DPrimitives.drawBox(solid, poseStack,
                 screenMinX + 0.02F, dividerY - 0.010F, frontZ,
                 screenMaxX - 0.02F, dividerY, frontZ + 0.004F,
@@ -170,13 +196,11 @@ public class DisplayMonitorRenderer implements BlockEntityRenderer<DisplayMonito
         float halfW = ((screenW * 0.5F) - 0.03F) / rowScale;
         float titleY = -(screenMaxY - headerH * 0.22F) / rowScale;
 
-        // 标题居中
         String title = be.getTitle();
         int tw = font.width(title);
         font.drawInBatch(title, -tw / 2.0F, titleY, theme, false,
                 poseStack.last().pose(), buffer, Font.DisplayMode.NORMAL, 0, LightTexture.FULL_BRIGHT);
 
-        // 监控行文字
         int maxLabelChars = Math.max(8, (int) (spanW * 12));
         for (int i = 0; i < rowCount; i++) {
             DisplayMonitorBlockEntity.MonitorRow row = rows.get(i);

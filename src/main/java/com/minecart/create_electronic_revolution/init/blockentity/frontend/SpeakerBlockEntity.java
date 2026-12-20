@@ -39,13 +39,21 @@ import java.util.List;
  * 工业音响方块实体：
  * - 支持设置传播范围（8~128 格），范围越大工作时耗电越高；
  * - 接入 Forge Energy 供电（兼容电缆直供与自动吸取相邻供电器电力）；
- * - 触发时向范围内玩家广播音频，并执行计算机【音响广播】节点配置的聊天框/标题/副标题/顶部横幅提示。
+ * - 触发时向范围内玩家广播音频，并执行计算机【音响广播/音响音量/音响切歌】节点的动态控制。
  */
 public class SpeakerBlockEntity extends BlockEntity implements IHaveGoggleInformation {
 
     public static final int ENERGY_CAPACITY = 20000;
     public static final int MIN_RANGE = 8;
     public static final int MAX_RANGE = 128;
+
+    private static final String[] BUILTIN_TRACKS = {
+            "builtin:chime",
+            "builtin:beep",
+            "builtin:alarm",
+            "builtin:siren",
+            "builtin:radar"
+    };
 
     private String channel = "alarm";
     private String trackId = "builtin:chime";
@@ -164,6 +172,14 @@ public class SpeakerBlockEntity extends BlockEntity implements IHaveGoggleInform
         }
     }
 
+    private static String resolveEffectiveTrack(String fallbackTrack, @Nullable Integer dynIndex) {
+        if (dynIndex == null) {
+            return fallbackTrack;
+        }
+        int idx = Math.floorMod(dynIndex, BUILTIN_TRACKS.length);
+        return BUILTIN_TRACKS[idx];
+    }
+
     private void consumeEnergyInternal(int amount) {
         int next = Math.max(0, energyStorage.getEnergyStored() - Math.max(0, amount));
         energyStorage.deserializeNBT(net.minecraft.nbt.IntTag.valueOf(next));
@@ -228,6 +244,11 @@ public class SpeakerBlockEntity extends BlockEntity implements IHaveGoggleInform
         be.pullAdjacentEnergy(serverLevel);
 
         double val = be.channel.isEmpty() ? 0.0 : SimpleChannelBus.read(serverLevel, be.channel);
+        Float dynVol = be.channel.isEmpty() ? null : SimpleChannelBus.readSpeakerVolume(serverLevel, be.channel);
+        Integer dynTrack = be.channel.isEmpty() ? null : SimpleChannelBus.readSpeakerTrack(serverLevel, be.channel);
+        float effVolume = (dynVol != null) ? Math.max(0.05F, Math.min(2.0F, dynVol)) : be.volume;
+        String effTrack = resolveEffectiveTrack(be.trackId, dynTrack);
+
         boolean redstone = level.hasNeighborSignal(pos);
         boolean triggered = redstone || (val >= be.threshold);
         int tickCost4 = be.getPowerCostPerTick() * 4;
@@ -250,7 +271,7 @@ public class SpeakerBlockEntity extends BlockEntity implements IHaveGoggleInform
                             }
                         }
                         ModMessages.sendToAll(new PlaySpeakerAudioPacket(
-                                pos, be.trackId, be.volume, true, true, be.range, topBanner));
+                                pos, effTrack, effVolume, true, true, be.range, topBanner));
                         be.syncToClient();
                     }
                 } else {
@@ -258,7 +279,7 @@ public class SpeakerBlockEntity extends BlockEntity implements IHaveGoggleInform
                         be.activePlaying = false;
                         be.lowPower = true;
                         ModMessages.sendToAll(new PlaySpeakerAudioPacket(
-                                pos, be.trackId, be.volume, false, false, be.range, ""));
+                                pos, effTrack, effVolume, false, false, be.range, ""));
                         be.syncToClient();
                     }
                 }
@@ -278,7 +299,7 @@ public class SpeakerBlockEntity extends BlockEntity implements IHaveGoggleInform
                         }
                     }
                     ModMessages.sendToAll(new PlaySpeakerAudioPacket(
-                            pos, be.trackId, be.volume, false, true, be.range, topBanner));
+                            pos, effTrack, effVolume, false, true, be.range, topBanner));
                     be.syncToClient();
                 } else {
                     be.lowPower = true;
@@ -292,7 +313,7 @@ public class SpeakerBlockEntity extends BlockEntity implements IHaveGoggleInform
                 dirty = true;
                 if (be.loop) {
                     ModMessages.sendToAll(new PlaySpeakerAudioPacket(
-                            pos, be.trackId, be.volume, false, false, be.range, ""));
+                            pos, effTrack, effVolume, false, false, be.range, ""));
                 }
             }
             if (be.lowPower && be.energyStorage.getEnergyStored() >= tickCost4) {
