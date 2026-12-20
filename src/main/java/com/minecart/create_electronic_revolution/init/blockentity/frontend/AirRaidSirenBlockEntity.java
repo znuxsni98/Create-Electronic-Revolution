@@ -14,19 +14,19 @@ import net.minecraftforge.fml.DistExecutor;
 import java.util.List;
 
 /**
- * 旋转防空警报器方块实体（机械动力 KineticBlockEntity）：
- * 底部传动轴通入旋转应力驱动正八边形圆柱警报头 360° 旋转并发出防空警报，
- * 可在 GUI 中选择 4 种警报声（预先警报 / 空袭警报 / 解除警报 / 工业警报）、调节音量或静音。
+ * 单风轮旋转防空警报器方块实体（机械动力 KineticBlockEntity）：
+ * 后方水平传动轴通入旋转应力驱动前段铜质风轮高速旋转并发出警报声，
+ * 可在 GUI 中选择 7 种实录/提取/合成警报声、调节音量或静音，并受全局「唱片机/音符盒」音量控制。
  */
 public class AirRaidSirenBlockEntity extends KineticBlockEntity {
 
     public static final float MIN_ACTIVE_RPM = 8.0F;
 
-    private int sirenMode = 1; // 默认空袭警报
+    private int sirenMode = 0; // 默认空袭警报 (实录)
     private float volume = 0.90F;
     private boolean muted = false;
 
-    // 客户端旋转头与底部应力杆角度（度）
+    // 客户端内部铜质风轮与后方应力杆角度（度）
     private float rotorAngle = 0.0F;
     private float prevRotorAngle = 0.0F;
     private float shaftAngle = 0.0F;
@@ -61,7 +61,8 @@ public class AirRaidSirenBlockEntity extends KineticBlockEntity {
     }
 
     public void applyConfig(int mode, float volume, boolean muted) {
-        this.sirenMode = Math.max(0, Math.min(3, mode));
+        int maxMode = CustomAudioManager.SIREN_MODE_NAMES.length - 1;
+        this.sirenMode = Math.max(0, Math.min(maxMode, mode));
         this.volume = Math.max(0.05F, Math.min(1.5F, volume));
         this.muted = muted;
         setChanged();
@@ -90,7 +91,7 @@ public class AirRaidSirenBlockEntity extends KineticBlockEntity {
                 }
             }
             if (powered) {
-                float degPerTick = Math.signum(speed) * Math.min(18.0F, 2.5F + Math.abs(speed) * 0.12F);
+                float degPerTick = Math.signum(speed) * Math.min(36.0F, 6.0F + Math.abs(speed) * 0.25F);
                 rotorAngle = (rotorAngle + degPerTick) % 360.0F;
                 if (rotorAngle < 0) rotorAngle += 360.0F;
                 if (Math.abs(rotorAngle - prevRotorAngle) > 180.0F) {
@@ -130,12 +131,8 @@ public class AirRaidSirenBlockEntity extends KineticBlockEntity {
     public boolean addToGoggleTooltip(List<Component> tooltip, boolean isPlayerSneaking) {
         super.addToGoggleTooltip(tooltip, isPlayerSneaking);
         tooltip.add(Component.literal("    旋转防空警报器").withStyle(ChatFormatting.GOLD));
-        String modeName = switch (sirenMode) {
-            case 0 -> "预先警报";
-            case 1 -> "空袭警报";
-            case 2 -> "解除警报";
-            default -> "工业警报";
-        };
+        int idx = Math.max(0, Math.min(CustomAudioManager.SIREN_MODE_NAMES.length - 1, sirenMode));
+        String modeName = CustomAudioManager.SIREN_MODE_NAMES[idx];
         tooltip.add(Component.literal("    警报声: " + modeName + " | 音量 " + Math.round(volume * 100) + "%")
                 .withStyle(ChatFormatting.AQUA));
         String status;
@@ -144,10 +141,10 @@ public class AirRaidSirenBlockEntity extends KineticBlockEntity {
             status = "应力过载";
             color = ChatFormatting.RED;
         } else if (Math.abs(getSpeed()) < MIN_ACTIVE_RPM) {
-            status = "待机（需底部通入 >= 8 RPM 应力）";
+            status = "待机（需后方传动轴通入 >= 8 RPM 应力）";
             color = ChatFormatting.GRAY;
         } else if (muted) {
-            status = "旋转中（已静音）";
+            status = "运转中（已静音）";
             color = ChatFormatting.YELLOW;
         } else {
             status = "警报鸣响中！";
@@ -168,7 +165,9 @@ public class AirRaidSirenBlockEntity extends KineticBlockEntity {
     @Override
     protected void read(CompoundTag compound, boolean clientPacket) {
         super.read(compound, clientPacket);
-        if (compound.contains("SirenMode")) sirenMode = compound.getInt("SirenMode");
+        if (compound.contains("SirenMode")) {
+            sirenMode = Math.max(0, Math.min(CustomAudioManager.SIREN_MODE_NAMES.length - 1, compound.getInt("SirenMode")));
+        }
         if (compound.contains("Volume")) volume = compound.getFloat("Volume");
         muted = compound.getBoolean("Muted");
     }

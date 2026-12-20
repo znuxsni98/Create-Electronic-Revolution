@@ -3,19 +3,20 @@ package com.minecart.create_electronic_revolution.init.block.custom.frontend;
 import com.minecart.create_electronic_revolution.gui.container.screen.AirRaidSirenScreen;
 import com.minecart.create_electronic_revolution.init.ModBlockEntities;
 import com.minecart.create_electronic_revolution.init.blockentity.frontend.AirRaidSirenBlockEntity;
-import com.simibubi.create.content.kinetics.base.KineticBlock;
+import com.simibubi.create.content.kinetics.base.HorizontalKineticBlock;
 import com.simibubi.create.foundation.block.IBE;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.LevelReader;
+import net.minecraft.world.level.block.RenderShape;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntityType;
-import org.jetbrains.annotations.Nullable;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.shapes.CollisionContext;
@@ -23,21 +24,35 @@ import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.fml.DistExecutor;
+import org.jetbrains.annotations.Nullable;
 
 /**
- * 旋转防空警报器方块（机械动力 KineticBlock）：
- * 底部接入竖向传动轴获取应力，右键打开警报声选择界面。
+ * 单风轮旋转防空警报器方块（机械动力 HorizontalKineticBlock）：
+ * 前段为正八边形开槽定子风轮鼓，后段水平伸出传动轴接收旋转应力，右键打开警报声选择界面。
  */
-public class AirRaidSirenBlock extends KineticBlock implements IBE<AirRaidSirenBlockEntity> {
+public class AirRaidSirenBlock extends HorizontalKineticBlock implements IBE<AirRaidSirenBlockEntity> {
 
     private static final VoxelShape SHAPE = Shapes.or(
-            box(2, 0, 2, 14, 5, 14),
-            box(5, 5, 5, 11, 10, 11),
-            box(2, 10, 2, 14, 16, 14)
+            box(3, 0, 3, 13, 4, 13),
+            box(2, 4, 1, 14, 15, 15)
     );
 
     public AirRaidSirenBlock(Properties properties) {
         super(properties);
+    }
+
+    @Override
+    public BlockState getStateForPlacement(BlockPlaceContext context) {
+        Direction preferred = getPreferredHorizontalFacing(context);
+        if (preferred != null && !context.getPlayer().isShiftKeyDown()) {
+            return this.defaultBlockState().setValue(HORIZONTAL_FACING, preferred.getOpposite());
+        }
+        return this.defaultBlockState().setValue(HORIZONTAL_FACING, context.getHorizontalDirection().getOpposite());
+    }
+
+    @Override
+    public RenderShape getRenderShape(BlockState state) {
+        return RenderShape.ENTITYBLOCK_ANIMATED;
     }
 
     @Override
@@ -47,12 +62,12 @@ public class AirRaidSirenBlock extends KineticBlock implements IBE<AirRaidSirenB
 
     @Override
     public Direction.Axis getRotationAxis(BlockState state) {
-        return Direction.Axis.Y;
+        return state.getValue(HORIZONTAL_FACING).getAxis();
     }
 
     @Override
     public boolean hasShaftTowards(LevelReader world, BlockPos pos, BlockState state, Direction face) {
-        return face == Direction.DOWN;
+        return face == state.getValue(HORIZONTAL_FACING).getOpposite();
     }
 
     @Override

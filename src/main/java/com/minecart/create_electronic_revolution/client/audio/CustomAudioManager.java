@@ -3,6 +3,7 @@ package com.minecart.create_electronic_revolution.client.audio;
 import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
+import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.entity.player.Player;
 import net.minecraftforge.fml.loading.FMLPaths;
 
@@ -11,9 +12,11 @@ import javax.sound.sampled.AudioInputStream;
 import javax.sound.sampled.AudioSystem;
 import javax.sound.sampled.Clip;
 import javax.sound.sampled.FloatControl;
+import java.io.BufferedInputStream;
 import java.io.ByteArrayInputStream;
 import java.io.File;
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -27,13 +30,14 @@ import java.util.concurrent.ConcurrentHashMap;
 /**
  * 客户端自定义音频管理器：
  * 1. 支持从 config/create_electronic_revolution/audio/ 目录导入外部 .wav 音频文件；
- * 2. 内置合成工业音响提示音与 4 种现实防空警报声（预先/空袭/解除/工业警报）；
- * 3. 按玩家与音源方块的距离实时衰减音量，并在方块破坏或停机时自动停止释放资源。
+ * 2. 内置实录单周期无缝循环防空警报（空袭/核打击/生化/设施脉冲/设施双频）与工业音响提示音；
+ * 3. 全局遵循 Minecraft 「主音量 × 唱片机/音符盒」音量控制，并按玩家与音源距离实时衰减音量。
  */
 public final class CustomAudioManager {
 
     private static final float SAMPLE_RATE = 22050.0F;
     private static final AudioFormat PCM_FORMAT = new AudioFormat(SAMPLE_RATE, 16, 1, true, false);
+    private static final String RESOURCE_AUDIO_ROOT = "/assets/create_electronic_revolution/audio/";
 
     public static final String[] BUILTIN_SPEAKER_IDS = {
             "builtin:chime",
@@ -41,7 +45,8 @@ public final class CustomAudioManager {
             "builtin:alarm_pulse",
             "builtin:startup",
             "builtin:shutdown",
-            "builtin:click_relay"
+            "builtin:click_relay",
+            "builtin:game_bgm_alarm"
     };
 
     public static final String[] BUILTIN_SPEAKER_LABELS = {
@@ -50,22 +55,38 @@ public final class CustomAudioManager {
             "[内置] 故障双音警报",
             "[内置] 主机开机自检音",
             "[内置] 停机泄压音",
-            "[内置] 继电器吸合声"
+            "[内置] 继电器吸合声",
+            "[内置] 游戏警报含BGM (单循环)"
     };
 
     public static final String[] SIREN_MODE_NAMES = {
-            "预先警报",
-            "空袭警报",
-            "解除警报",
-            "工业警报"
+            "空袭警报 (实录)",
+            "核打击警报 (实录)",
+            "生化警报 (实录)",
+            "设施脉冲警报",
+            "设施双频警报",
+            "预先警报 (合成)",
+            "解除警报 (合成)"
     };
 
     public static final String[] SIREN_MODE_DESCS = {
+            "三段起伏防空警报 · 单周期无缝循环",
+            "重型核打击警戒鸣响 · 单周期无缝循环",
+            "低沉生化泄漏警报 · 单周期无缝循环",
+            "游戏提取高频脉冲 · 已降噪单循环",
+            "游戏提取双频警报 · 已降噪单循环",
             "鸣3秒停2秒循环 · 缓慢起落",
-            "急促高低起伏鸣响 · 强穿透",
-            "持续平稳长鸣 · 解除警戒",
-            "工厂重型双频汽笛 · 节奏警示"
+            "持续平稳长鸣 · 解除警戒"
     };
+
+    private static final Map<String, String> RESOURCE_WAV_MAP = Map.of(
+            "siren:0", "siren_air_raid.wav",
+            "siren:1", "siren_nuclear.wav",
+            "siren:2", "siren_biohazard.wav",
+            "siren:3", "siren_facility_pulse.wav",
+            "siren:4", "siren_facility_horn.wav",
+            "builtin:game_bgm_alarm", "speaker_game_bgm_alarm.wav"
+    );
 
     private static final Map<String, byte[]> SYNTH_CACHE = new ConcurrentHashMap<>();
     private static final Map<BlockPos, ActiveSource> ACTIVE_SOURCES = new ConcurrentHashMap<>();
@@ -258,6 +279,19 @@ public final class CustomAudioManager {
         }
     }
 
+    /**
+     * 读取 Minecraft 全局「主音量 × 唱片机/音符盒」音量倍率（0.0 ~ 1.0）。
+     */
+    public static float getGlobalJukeboxVolume() {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc == null || mc.options == null) {
+            return 1.0F;
+        }
+        float master = mc.options.getSoundSourceVolume(SoundSource.MASTER);
+        float records = mc.options.getSoundSourceVolume(SoundSource.RECORDS);
+        return Math.max(0.0F, Math.min(1.0F, master * records));
+    }
+
     private static void applyDistanceGain(Clip clip, BlockPos pos, float baseVolume, float maxRange) {
         Minecraft mc = Minecraft.getInstance();
         Player player = mc.player;
@@ -265,7 +299,7 @@ public final class CustomAudioManager {
         if (player != null) {
             double dist = Math.sqrt(player.distanceToSqr(pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5));
             if (dist >= maxRange) {
-                gain = 0.0001F;
+                gain = 0.0F;
             } else {
                 float ratio = (float) (1.0 - dist / maxRange);
                 gain = baseVolume * ratio * ratio;
@@ -278,12 +312,38 @@ public final class CustomAudioManager {
         try {
             if (clip.isControlSupported(FloatControl.Type.MASTER_GAIN)) {
                 FloatControl ctrl = (FloatControl) clip.getControl(FloatControl.Type.MASTER_GAIN);
-                float clamped = Math.max(0.0001F, Math.min(1.5F, linearVolume));
+                float globalScale = getGlobalJukeboxVolume();
+                float effective = linearVolume * globalScale;
+                if (effective <= 0.0005F) {
+                    ctrl.setValue(ctrl.getMinimum());
+                    return;
+                }
+                float clamped = Math.max(0.0005F, Math.min(1.5F, effective));
                 float db = (float) (20.0 * Math.log10(clamped));
                 db = Math.max(ctrl.getMinimum(), Math.min(ctrl.getMaximum(), db));
                 ctrl.setValue(db);
             }
         } catch (Exception ignored) {
+        }
+    }
+
+    private static Clip openClipFromStream(InputStream rawStream) throws Exception {
+        try (AudioInputStream raw = AudioSystem.getAudioInputStream(new BufferedInputStream(rawStream))) {
+            AudioFormat baseFmt = raw.getFormat();
+            AudioFormat decodedFmt = new AudioFormat(
+                    AudioFormat.Encoding.PCM_SIGNED,
+                    baseFmt.getSampleRate(),
+                    16,
+                    baseFmt.getChannels(),
+                    baseFmt.getChannels() * 2,
+                    baseFmt.getSampleRate(),
+                    false
+            );
+            try (AudioInputStream decoded = AudioSystem.getAudioInputStream(decodedFmt, raw)) {
+                Clip clip = AudioSystem.getClip();
+                clip.open(decoded);
+                return clip;
+            }
         }
     }
 
@@ -296,21 +356,16 @@ public final class CustomAudioManager {
                 }
                 Path path = getAudioDirectory().resolve(fileName);
                 if (!Files.exists(path)) return null;
-                try (AudioInputStream raw = AudioSystem.getAudioInputStream(path.toFile())) {
-                    AudioFormat baseFmt = raw.getFormat();
-                    AudioFormat decodedFmt = new AudioFormat(
-                            AudioFormat.Encoding.PCM_SIGNED,
-                            baseFmt.getSampleRate(),
-                            16,
-                            baseFmt.getChannels(),
-                            baseFmt.getChannels() * 2,
-                            baseFmt.getSampleRate(),
-                            false
-                    );
-                    try (AudioInputStream decoded = AudioSystem.getAudioInputStream(decodedFmt, raw)) {
-                        Clip clip = AudioSystem.getClip();
-                        clip.open(decoded);
-                        return clip;
+                try (InputStream fis = Files.newInputStream(path)) {
+                    return openClipFromStream(fis);
+                }
+            }
+
+            if (trackKey != null && RESOURCE_WAV_MAP.containsKey(trackKey)) {
+                String resPath = RESOURCE_AUDIO_ROOT + RESOURCE_WAV_MAP.get(trackKey);
+                try (InputStream res = CustomAudioManager.class.getResourceAsStream(resPath)) {
+                    if (res != null) {
+                        return openClipFromStream(res);
                     }
                 }
             }
@@ -335,11 +390,10 @@ public final class CustomAudioManager {
         if ("builtin:startup".equals(key)) return genStartup();
         if ("builtin:shutdown".equals(key)) return genShutdown();
         if ("builtin:click_relay".equals(key)) return genClickRelay();
-        if ("siren:0".equals(key)) return genSirenPreWarning();
-        if ("siren:1".equals(key)) return genSirenAirRaid();
-        if ("siren:2".equals(key)) return genSirenAllClear();
-        if ("siren:3".equals(key)) return genSirenIndustrial();
-        return genChime();
+        if ("siren:5".equals(key)) return genSirenPreWarning();
+        if ("siren:6".equals(key)) return genSirenAllClear();
+        if ("siren:0".equals(key)) return genSirenAirRaid();
+        return genSirenIndustrial();
     }
 
     private static byte[] encodePcm(double[] samples) {
@@ -436,7 +490,6 @@ public final class CustomAudioManager {
     }
 
     private static double sirenWave(double phase) {
-        // 模拟现实防空警报器双转子多谐波浑厚音色
         return 0.58 * Math.sin(phase)
                 + 0.26 * Math.sin(phase * 2.0)
                 + 0.12 * Math.sin(phase * 3.0)
@@ -444,7 +497,6 @@ public final class CustomAudioManager {
     }
 
     private static byte[] genSirenPreWarning() {
-        // 预先警报：5 秒周期（1.5s 爬升 -> 1.8s 高音保持 -> 1.2s 回落 -> 0.5s 低谷停顿）
         int n = (int) (SAMPLE_RATE * 5.0);
         double[] buf = new double[n];
         double phase = 0.0;
@@ -474,7 +526,6 @@ public final class CustomAudioManager {
     }
 
     private static byte[] genSirenAirRaid() {
-        // 空袭警报：急促 3 秒循环，高频尖锐起伏
         int n = (int) (SAMPLE_RATE * 3.0);
         double[] buf = new double[n];
         double phase = 0.0;
@@ -490,7 +541,6 @@ public final class CustomAudioManager {
     }
 
     private static byte[] genSirenAllClear() {
-        // 解除警报：平稳 540Hz 持续长鸣，带轻微转子周期抖动
         int n = (int) (SAMPLE_RATE * 2.0);
         double[] buf = new double[n];
         double phase = 0.0;
@@ -504,7 +554,6 @@ public final class CustomAudioManager {
     }
 
     private static byte[] genSirenIndustrial() {
-        // 工业警报：重型双频工厂汽笛
         int n = (int) (SAMPLE_RATE * 1.6);
         double[] buf = new double[n];
         for (int i = 0; i < n; i++) {

@@ -1,5 +1,8 @@
 {
   "variants": {
-    "": { "model": "create_electronic_revolution:block/air_raid_siren" }
+    "facing=north": { "model": "create_electronic_revolution:block/air_raid_siren" },
+    "facing=east":  { "model": "create_electronic_revolution:block/air_raid_siren", "y": 90 },
+    "facing=south": { "model": "create_electronic_revolution:block/air_raid_siren", "y": 180 },
+    "facing=west":  { "model": "create_electronic_revolution:block/air_raid_siren", "y": 270 }
   }
 }
