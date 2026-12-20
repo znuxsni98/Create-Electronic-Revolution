@@ -30,7 +30,7 @@ import java.util.concurrent.ConcurrentHashMap;
 /**
  * 客户端自定义音频管理器：
  * 1. 支持从 config/create_electronic_revolution/audio/ 目录导入外部 .wav 音频文件；
- * 2. 内置实录单周期无缝循环防空警报（空袭/核打击/生化/设施脉冲/设施双频）与工业音响提示音；
+ * 2. 内置实录单周期无缝循环防空警报（空袭/核打击/生化）与旋转警报灯专属设施警报（脉冲/双频）；
  * 3. 全局遵循 Minecraft 「主音量 × 唱片机/音符盒」音量控制，并按玩家与音源距离实时衰减音量。
  */
 public final class CustomAudioManager {
@@ -45,8 +45,7 @@ public final class CustomAudioManager {
             "builtin:alarm_pulse",
             "builtin:startup",
             "builtin:shutdown",
-            "builtin:click_relay",
-            "builtin:game_bgm_alarm"
+            "builtin:click_relay"
     };
 
     public static final String[] BUILTIN_SPEAKER_LABELS = {
@@ -55,16 +54,13 @@ public final class CustomAudioManager {
             "[内置] 故障双音警报",
             "[内置] 主机开机自检音",
             "[内置] 停机泄压音",
-            "[内置] 继电器吸合声",
-            "[内置] 游戏警报含BGM (单循环)"
+            "[内置] 继电器吸合声"
     };
 
     public static final String[] SIREN_MODE_NAMES = {
             "空袭警报 (实录)",
             "核打击警报 (实录)",
             "生化警报 (实录)",
-            "设施脉冲警报",
-            "设施双频警报",
             "预先警报 (合成)",
             "解除警报 (合成)"
     };
@@ -73,19 +69,22 @@ public final class CustomAudioManager {
             "三段起伏防空警报 · 单周期无缝循环",
             "重型核打击警戒鸣响 · 单周期无缝循环",
             "低沉生化泄漏警报 · 单周期无缝循环",
-            "游戏提取高频脉冲 · 已降噪单循环",
-            "游戏提取双频警报 · 已降噪单循环",
             "鸣3秒停2秒循环 · 缓慢起落",
             "持续平稳长鸣 · 解除警戒"
+    };
+
+    public static final String[] BEACON_SOUND_NAMES = {
+            "静音 (仅灯光)",
+            "设施脉冲警报",
+            "设施双频警报"
     };
 
     private static final Map<String, String> RESOURCE_WAV_MAP = Map.of(
             "siren:0", "siren_air_raid.wav",
             "siren:1", "siren_nuclear.wav",
             "siren:2", "siren_biohazard.wav",
-            "siren:3", "siren_facility_pulse.wav",
-            "siren:4", "siren_facility_horn.wav",
-            "builtin:game_bgm_alarm", "speaker_game_bgm_alarm.wav"
+            "beacon:1", "siren_facility_pulse.wav",
+            "beacon:2", "siren_facility_horn.wav"
     );
 
     private static final Map<String, byte[]> SYNTH_CACHE = new ConcurrentHashMap<>();
@@ -228,6 +227,44 @@ public final class CustomAudioManager {
         clip.loop(Clip.LOOP_CONTINUOUSLY);
     }
 
+    /**
+     * 更新旋转警报灯的配套设施警报声（模式 0=静音，1=设施脉冲警报，2=设施双频警报）。
+     */
+    public static synchronized void updateBeacon(BlockPos pos, boolean active, int soundMode, float volume) {
+        BlockPos key = pos.immutable();
+        if (!active || soundMode <= 0) {
+            stopAt(key);
+            return;
+        }
+        int mode = Math.max(1, Math.min(BEACON_SOUND_NAMES.length - 1, soundMode));
+        String trackKey = "beacon:" + mode;
+        float clampedVol = Math.max(0.05F, Math.min(1.5F, volume));
+
+        ActiveSource existing = ACTIVE_SOURCES.get(key);
+        if (existing != null && trackKey.equals(existing.trackKey) && existing.clip != null && existing.clip.isOpen()) {
+            existing.baseVolume = clampedVol;
+            applyDistanceGain(existing.clip, key, clampedVol, 48.0F);
+            if (!existing.clip.isRunning()) {
+                existing.clip.loop(Clip.LOOP_CONTINUOUSLY);
+            }
+            return;
+        }
+
+        stopAt(key);
+        Clip clip = openClipForTrack(trackKey);
+        if (clip == null) return;
+
+        applyDistanceGain(clip, key, clampedVol, 48.0F);
+        ActiveSource src = new ActiveSource();
+        src.clip = clip;
+        src.trackKey = trackKey;
+        src.loop = true;
+        src.baseVolume = clampedVol;
+        src.maxRange = 48.0F;
+        ACTIVE_SOURCES.put(key, src);
+        clip.loop(Clip.LOOP_CONTINUOUSLY);
+    }
+
     public static synchronized void tickAttenuation(BlockPos pos) {
         ActiveSource src = ACTIVE_SOURCES.get(pos);
         if (src == null || src.clip == null) return;
@@ -262,6 +299,17 @@ public final class CustomAudioManager {
         stopPreview();
         int mode = Math.max(0, Math.min(SIREN_MODE_NAMES.length - 1, sirenMode));
         Clip clip = openClipForTrack("siren:" + mode);
+        if (clip == null) return;
+        setClipGain(clip, Math.max(0.05F, Math.min(1.0F, volume)));
+        previewClip = clip;
+        clip.start();
+    }
+
+    public static synchronized void previewBeacon(int soundMode, float volume) {
+        stopPreview();
+        if (soundMode <= 0) return;
+        int mode = Math.max(1, Math.min(BEACON_SOUND_NAMES.length - 1, soundMode));
+        Clip clip = openClipForTrack("beacon:" + mode);
         if (clip == null) return;
         setClipGain(clip, Math.max(0.05F, Math.min(1.0F, volume)));
         previewClip = clip;
@@ -390,8 +438,8 @@ public final class CustomAudioManager {
         if ("builtin:startup".equals(key)) return genStartup();
         if ("builtin:shutdown".equals(key)) return genShutdown();
         if ("builtin:click_relay".equals(key)) return genClickRelay();
-        if ("siren:5".equals(key)) return genSirenPreWarning();
-        if ("siren:6".equals(key)) return genSirenAllClear();
+        if ("siren:3".equals(key)) return genSirenPreWarning();
+        if ("siren:4".equals(key)) return genSirenAllClear();
         if ("siren:0".equals(key)) return genSirenAirRaid();
         return genSirenIndustrial();
     }

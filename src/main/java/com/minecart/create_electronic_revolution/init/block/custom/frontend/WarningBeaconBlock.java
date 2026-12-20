@@ -13,6 +13,7 @@ import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.EntityBlock;
+import net.minecraft.world.level.block.RenderShape;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntityTicker;
 import net.minecraft.world.level.block.entity.BlockEntityType;
@@ -29,19 +30,21 @@ import net.minecraftforge.fml.DistExecutor;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * 旋转警报灯方块（预制设施警报）：支持地面、天花板与四面墙壁 6 方向贴附安装，激活时发出 14 级光照。
+ * 旋转警报灯方块（预制设施警报）：
+ * 参考 FIB-mod 阶梯方形工业警报灯比例并融入机械动力黄铜/铁框细节，
+ * 支持地面、天花板与四面墙壁 6 方向贴附安装，激活时旋转扫光、发光并播放设施警报声。
  */
 public class WarningBeaconBlock extends Block implements EntityBlock {
 
     public static final DirectionProperty FACING = BlockStateProperties.FACING;
     public static final BooleanProperty ACTIVE = BooleanProperty.create("active");
 
-    private static final VoxelShape SHAPE_UP = box(4, 0, 4, 12, 9, 12);
-    private static final VoxelShape SHAPE_DOWN = box(4, 7, 4, 12, 16, 12);
-    private static final VoxelShape SHAPE_NORTH = box(4, 4, 7, 12, 12, 16);
-    private static final VoxelShape SHAPE_SOUTH = box(4, 4, 0, 12, 12, 9);
-    private static final VoxelShape SHAPE_WEST = box(7, 4, 4, 16, 12, 12);
-    private static final VoxelShape SHAPE_EAST = box(0, 4, 4, 9, 12, 12);
+    private static final VoxelShape SHAPE_UP = box(4, 0, 4, 12, 10.5, 12);
+    private static final VoxelShape SHAPE_DOWN = box(4, 5.5, 4, 12, 16, 12);
+    private static final VoxelShape SHAPE_NORTH = box(4, 4, 5.5, 12, 12, 16);
+    private static final VoxelShape SHAPE_SOUTH = box(4, 4, 0, 12, 12, 10.5);
+    private static final VoxelShape SHAPE_WEST = box(5.5, 4, 4, 16, 12, 12);
+    private static final VoxelShape SHAPE_EAST = box(0, 4, 4, 10.5, 12, 12);
 
     public WarningBeaconBlock(Properties properties) {
         super(properties);
@@ -59,6 +62,11 @@ public class WarningBeaconBlock extends Block implements EntityBlock {
     @Override
     public BlockState getStateForPlacement(BlockPlaceContext context) {
         return defaultBlockState().setValue(FACING, context.getClickedFace());
+    }
+
+    @Override
+    public RenderShape getRenderShape(BlockState state) {
+        return RenderShape.ENTITYBLOCK_ANIMATED;
     }
 
     @Override

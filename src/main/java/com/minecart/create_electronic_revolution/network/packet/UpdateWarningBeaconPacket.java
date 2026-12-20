@@ -10,7 +10,7 @@ import net.minecraftforge.network.NetworkEvent;
 import java.util.function.Supplier;
 
 /**
- * 客户端 -> 服务端：保存旋转警报灯（预制设施警报）配置。
+ * 客户端 -> 服务端：保存旋转警报灯（预制设施警报）配置与伴随警报声。
  */
 public class UpdateWarningBeaconPacket {
 
@@ -22,9 +22,12 @@ public class UpdateWarningBeaconPacket {
     private final float spinSpeed;
     private final boolean strobe;
     private final boolean forceOn;
+    private final int soundMode;
+    private final float soundVolume;
 
     public UpdateWarningBeaconPacket(BlockPos pos, String channel, double threshold, int presetIndex,
-                                     int colorIndex, float spinSpeed, boolean strobe, boolean forceOn) {
+                                     int colorIndex, float spinSpeed, boolean strobe, boolean forceOn,
+                                     int soundMode, float soundVolume) {
         this.pos = pos;
         this.channel = channel == null ? "" : channel;
         this.threshold = threshold;
@@ -33,6 +36,8 @@ public class UpdateWarningBeaconPacket {
         this.spinSpeed = spinSpeed;
         this.strobe = strobe;
         this.forceOn = forceOn;
+        this.soundMode = soundMode;
+        this.soundVolume = soundVolume;
     }
 
     public UpdateWarningBeaconPacket(FriendlyByteBuf buf) {
@@ -44,6 +49,8 @@ public class UpdateWarningBeaconPacket {
         this.spinSpeed = buf.readFloat();
         this.strobe = buf.readBoolean();
         this.forceOn = buf.readBoolean();
+        this.soundMode = buf.readVarInt();
+        this.soundVolume = buf.readFloat();
     }
 
     public void toBytes(FriendlyByteBuf buf) {
@@ -55,6 +62,8 @@ public class UpdateWarningBeaconPacket {
         buf.writeFloat(spinSpeed);
         buf.writeBoolean(strobe);
         buf.writeBoolean(forceOn);
+        buf.writeVarInt(soundMode);
+        buf.writeFloat(soundVolume);
     }
 
     public void handle(Supplier<NetworkEvent.Context> ctxSupplier) {
@@ -65,7 +74,8 @@ public class UpdateWarningBeaconPacket {
             if (player.distanceToSqr(pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5) > 100.0) return;
             BlockEntity be = player.level().getBlockEntity(pos);
             if (be instanceof WarningBeaconBlockEntity beacon) {
-                beacon.applyConfig(channel, threshold, presetIndex, colorIndex, spinSpeed, strobe, forceOn);
+                beacon.applyConfig(channel, threshold, presetIndex, colorIndex,
+                        spinSpeed, strobe, forceOn, soundMode, soundVolume);
             }
         });
         ctx.setPacketHandled(true);
