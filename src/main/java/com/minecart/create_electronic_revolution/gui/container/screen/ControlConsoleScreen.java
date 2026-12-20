@@ -1,5 +1,6 @@
 package com.minecart.create_electronic_revolution.gui.container.screen;
 
+import com.minecart.create_electronic_revolution.gui.widget.CreateLogisticsGuiHelper;
 import com.minecart.create_electronic_revolution.gui.widget.CreateStyleButton;
 import com.minecart.create_electronic_revolution.init.blockentity.frontend.ControlConsoleBlockEntity;
 import com.minecart.create_electronic_revolution.init.blockentity.frontend.DisplayMonitorBlockEntity;
@@ -531,12 +532,13 @@ public class ControlConsoleScreen extends Screen {
             }
         }
 
-        // 右侧属性栏背景
+        // 右侧属性栏（机械动力物流木板 + 蓝钢顶条 + 凹陷木槽）
         int sideW = 166;
         int rx = this.width - sideW - 6;
         int ry = 22;
-        gui.fill(rx - 2, ry - 2, rx + sideW + 2, this.height - 6, ControlTerminalScreen.COL_WOOD_OUTER);
-        gui.fill(rx, ry, rx + sideW, this.height - 8, 0xEE3B2B20);
+        int sideH = Math.max(60, this.height - 8 - ry);
+        CreateLogisticsGuiHelper.drawWoodPlankBody(gui, rx - 2, ry - 2, sideW + 4, sideH + 4);
+        CreateLogisticsGuiHelper.drawRecessedTray(gui, rx + 2, ry + 22, sideW - 4, Math.max(24, sideH - 54));
         gui.drawString(this.font, "面板:", rx + 6, ry + 8, 0xFFF2E6D0, false);
 
         if (selectedIndex >= 0 && selectedIndex < draftWidgets.size()) {

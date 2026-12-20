@@ -1,6 +1,9 @@
 package com.minecart.create_electronic_revolution.gui.container.screen;
 
+import com.minecart.create_electronic_revolution.gui.widget.CreateLogisticsGuiHelper;
 import com.minecart.create_electronic_revolution.gui.widget.CreateStyleButton;
+import com.minecart.create_electronic_revolution.init.block.ModBlocks;
+import net.minecraft.world.item.ItemStack;
 import com.minecart.create_electronic_revolution.init.blockentity.frontend.DisplayMonitorBlockEntity;
 import com.minecart.create_electronic_revolution.network.ModMessages;
 import com.minecart.create_electronic_revolution.network.packet.UpdateDisplayMonitorPacket;
@@ -203,18 +206,14 @@ public class DisplayMonitorScreen extends Screen {
         int sx = leftPos;
         int sy = topPos;
 
-        gui.fill(sx - 2, sy - 2, sx + PANEL_W + 2, sy + PANEL_H + 2, ControlTerminalScreen.COL_WOOD_OUTER);
-        gui.fill(sx - 1, sy - 1, sx + PANEL_W + 1, sy + PANEL_H + 1, ControlTerminalScreen.COL_WOOD_LIGHT);
-        gui.fill(sx, sy, sx + PANEL_W, sy + PANEL_H, ControlTerminalScreen.COL_WOOD_PANEL);
-        gui.fill(sx, sy, sx + PANEL_W, sy + 20, ControlTerminalScreen.COL_PARCHMENT_MID);
-        gui.fill(sx, sy + 19, sx + PANEL_W, sy + 20, ControlTerminalScreen.COL_WOOD_OUTER);
         String sz = (monitor.getSpanW() > 1 || monitor.getSpanH() > 1) ? (" (" + monitor.getSpanW() + "×" + monitor.getSpanH() + " 合并屏)") : "";
-        gui.drawString(this.font, "工业显示器配置" + sz, sx + 10, sy + 6, 0xFF3A2618, false);
+        CreateLogisticsGuiHelper.drawLogisticsWindow(gui, this.font, sx, sy, PANEL_W, PANEL_H,
+                "工业显示器配置" + sz, new ItemStack(ModBlocks.DISPLAY_MONITOR.get()), false);
 
-        gui.drawString(this.font, "标题:", sx + 12, sy + 30, 0xFFF2E6D0, false);
+        gui.drawString(this.font, "标题:", sx + 12, sy + 30, 0xFFF2E6D0, true);
 
         int rx = sx + 138;
-        gui.fill(rx - 4, sy + 48, sx + PANEL_W - 8, sy + 202, ControlTerminalScreen.COL_WOOD_WELL);
+        CreateLogisticsGuiHelper.drawRecessedTray(gui, rx - 4, sy + 48, (sx + PANEL_W - 8) - (rx - 4), 154);
         gui.drawString(this.font, "类型:", rx + 4, sy + 57, 0xFFF2E6D0, false);
         gui.drawString(this.font, "名称:", rx + 4, sy + 82, 0xFFF2E6D0, false);
         gui.drawString(this.font, "频道:", rx + 4, sy + 108, 0xFFF2E6D0, false);

@@ -1,6 +1,9 @@
 package com.minecart.create_electronic_revolution.gui.container.screen;
 
+import com.minecart.create_electronic_revolution.gui.widget.CreateLogisticsGuiHelper;
+import com.minecart.create_electronic_revolution.init.block.ModBlocks;
 import com.minecart.create_electronic_revolution.init.blockentity.frontend.WarningBeaconBlockEntity;
+import net.minecraft.world.item.ItemStack;
 import com.minecart.create_electronic_revolution.network.ModMessages;
 import com.minecart.create_electronic_revolution.network.packet.UpdateWarningBeaconPacket;
 import net.minecraft.client.Minecraft;
@@ -149,10 +152,9 @@ public class WarningBeaconScreen extends Screen {
     public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
         this.renderBackground(g);
         int accent = WarningBeaconBlockEntity.COLOR_PALETTE[colorIndex];
-        g.fill(left, top, left + PANEL_W, top + PANEL_H, 0xEE181B20);
-        g.renderOutline(left, top, PANEL_W, PANEL_H, accent);
-        g.fill(left + 1, top + 1, left + PANEL_W - 1, top + 22, 0xFF232730);
-        g.drawString(this.font, "旋转警报灯 · 预制设施警报配置", left + 10, top + 7, 0xFFFFE082, false);
+        CreateLogisticsGuiHelper.drawLogisticsWindow(g, this.font, left, top, PANEL_W, PANEL_H,
+                "旋转警报灯 · 预制设施警报配置", new ItemStack(ModBlocks.WARNING_BEACON.get()), false);
+        CreateLogisticsGuiHelper.drawRecessedTray(g, left + 10, top + 24, PANEL_W - 20, 178);
 
         g.drawString(this.font, "预制设施警报模式:", left + 14, top + 25, 0xFFB0BCC8, false);
         g.drawString(this.font, "触发频道:", left + 14, top + 94, 0xFFB0BCC8, false);

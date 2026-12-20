@@ -1,6 +1,7 @@
 package com.minecart.create_electronic_revolution.gui.container.screen;
 
 import com.minecart.create_electronic_revolution.computer.graph.GraphNode;
+import com.minecart.create_electronic_revolution.gui.widget.CreateLogisticsGuiHelper;
 import com.minecart.create_electronic_revolution.computer.graph.SimpleChannelBus;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
@@ -131,10 +132,9 @@ public class SpeakerNodeConfigScreen extends Screen {
     @Override
     public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
         this.renderBackground(g);
-        g.fill(left, top, left + PANEL_W, top + PANEL_H, 0xEE181C22);
-        g.renderOutline(left, top, PANEL_W, PANEL_H, 0xFFE5A93C);
-        g.fill(left + 1, top + 1, left + PANEL_W - 1, top + 22, 0xFF232933);
-        g.drawString(this.font, "音响广播节点 · 显示位置与播报内容", left + 10, top + 7, 0xFFF2D07A, false);
+        CreateLogisticsGuiHelper.drawLogisticsWindow(g, this.font, left, top, PANEL_W, PANEL_H,
+                "音响广播节点 · 显示位置与播报内容", null, true);
+        CreateLogisticsGuiHelper.drawRecessedTray(g, left + 10, top + 26, PANEL_W - 20, PANEL_H - 60);
 
         g.drawString(this.font, "目标音响频道:", left + 14, top + 35, 0xFFC5D0DC, false);
         g.drawString(this.font, "提示: 勾选位置后填写播报文本，可用 {val} 插入当前输入值", left + 14, top + PANEL_H - 48, 0xFF8C9AA8, false);

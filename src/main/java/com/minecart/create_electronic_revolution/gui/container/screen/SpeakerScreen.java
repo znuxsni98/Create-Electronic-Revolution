@@ -1,6 +1,9 @@
 package com.minecart.create_electronic_revolution.gui.container.screen;
 
 import com.minecart.create_electronic_revolution.client.audio.CustomAudioManager;
+import com.minecart.create_electronic_revolution.gui.widget.CreateLogisticsGuiHelper;
+import com.minecart.create_electronic_revolution.init.block.ModBlocks;
+import net.minecraft.world.item.ItemStack;
 import com.minecart.create_electronic_revolution.init.blockentity.frontend.SpeakerBlockEntity;
 import com.minecart.create_electronic_revolution.network.ModMessages;
 import com.minecart.create_electronic_revolution.network.packet.UpdateSpeakerPacket;
@@ -198,17 +201,16 @@ public class SpeakerScreen extends Screen {
     public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
         this.renderBackground(g);
 
-        g.fill(left, top, left + PANEL_W, top + PANEL_H, 0xEE181C22);
-        g.renderOutline(left, top, PANEL_W, PANEL_H, 0xFFD4A03E);
-        g.fill(left + 1, top + 1, left + PANEL_W - 1, top + 22, 0xFF232933);
-        g.drawString(this.font, "工业音响 · 音频导入与范围广播", left + 10, top + 7, 0xFFF2D07A, false);
+        CreateLogisticsGuiHelper.drawLogisticsWindow(g, this.font, left, top, PANEL_W, PANEL_H,
+                "工业音响 · 音频导入与范围广播", new ItemStack(ModBlocks.SPEAKER.get()), false);
 
-        // 左侧音频列表
+        // 左侧音频列表凹陷木槽
         int listX = left + 12;
         int listY = top + 30;
         int listW = 164;
         int rowH = 20;
-        g.fill(listX - 1, listY - 1, listX + listW + 1, listY + VISIBLE_TRACKS * rowH + 1, 0xFF0E1217);
+        CreateLogisticsGuiHelper.drawRecessedTray(g, listX - 2, listY - 2, listW + 4, VISIBLE_TRACKS * rowH + 4);
+        CreateLogisticsGuiHelper.drawRecessedTray(g, left + 183, top + 28, 185, 178);
         for (int i = 0; i < VISIBLE_TRACKS; i++) {
             int idx = scrollOffset + i;
             if (idx >= trackIds.size()) break;

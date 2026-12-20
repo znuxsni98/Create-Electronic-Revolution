@@ -1,6 +1,9 @@
 package com.minecart.create_electronic_revolution.gui.container.screen;
 
 import com.minecart.create_electronic_revolution.client.audio.CustomAudioManager;
+import com.minecart.create_electronic_revolution.gui.widget.CreateLogisticsGuiHelper;
+import com.minecart.create_electronic_revolution.init.block.ModBlocks;
+import net.minecraft.world.item.ItemStack;
 import com.minecart.create_electronic_revolution.init.blockentity.frontend.AirRaidSirenBlockEntity;
 import com.minecart.create_electronic_revolution.network.ModMessages;
 import com.minecart.create_electronic_revolution.network.packet.UpdateAirRaidSirenPacket;
@@ -112,10 +115,8 @@ public class AirRaidSirenScreen extends Screen {
     public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
         this.renderBackground(g);
 
-        g.fill(left, top, left + PANEL_W, top + PANEL_H, 0xEE1A1B1E);
-        g.renderOutline(left, top, PANEL_W, PANEL_H, 0xFFD9534F);
-        g.fill(left + 1, top + 1, left + PANEL_W - 1, top + 22, 0xFF2B1C1E);
-        g.drawString(this.font, "旋转防空警报器 · 警报声控制", left + 10, top + 7, 0xFFFFB86C, false);
+        CreateLogisticsGuiHelper.drawLogisticsWindow(g, this.font, left, top, PANEL_W, PANEL_H,
+                "旋转防空警报器 · 警报声控制", new ItemStack(ModBlocks.AIR_RAID_SIREN.get()), false);
 
         // 实时转速状态条
         String statusText = "等待底部传动轴通入应力 (>= 8 RPM)";
@@ -133,8 +134,9 @@ public class AirRaidSirenScreen extends Screen {
                 statusText = String.format("当前转速: %.0f RPM（需底部通入 >= 8 RPM 应力）", rpm);
             }
         }
-        g.fill(left + 14, top + 28, left + PANEL_W - 14, top + 45, 0xFF101216);
-        g.drawString(this.font, statusText, left + 20, top + 33, statusColor, false);
+        CreateLogisticsGuiHelper.drawShippingTag(g, left + 10, top + 25, PANEL_W - 20);
+        int tagTextCol = statusColor == 0xFFFF5555 ? 0xFFB02222 : (statusColor == 0xFF55FF88 ? 0xFF1D6E36 : 0xFF4A3728);
+        g.drawString(this.font, statusText, left + 36, top + 32, tagTextCol, false);
 
         // 右侧各模式说明
         int dx = left + 132;
