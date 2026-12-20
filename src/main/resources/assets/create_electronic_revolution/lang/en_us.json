@@ -198,5 +198,7 @@
   "gui.create_electronic_revolution.node.integrator": "Integrator",
   "gui.create_electronic_revolution.node.item_param": "Item Parameter",
   "gui.create_electronic_revolution.node.item_tag_param": "Item Tag / Type",
-  "gui.create_electronic_revolution.node.stock_item_count": "Stock Item Count"
+  "gui.create_electronic_revolution.node.stock_item_count": "Stock Item Count",
+  "block.create_electronic_revolution.display_monitor": "Industrial Monitor",
+  "block.create_electronic_revolution.control_console": "Modular Control Console"
 }

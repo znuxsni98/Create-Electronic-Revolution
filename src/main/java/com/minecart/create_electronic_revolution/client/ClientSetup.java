@@ -3,7 +3,9 @@ package com.minecart.create_electronic_revolution.client;
 import com.minecart.create_electronic_revolution.CreateElectronicRevolution;
 import com.minecart.create_electronic_revolution.client.ct.ModSpriteShifts;
 import com.minecart.create_electronic_revolution.client.ct.RackCTBehaviour;
+import com.minecart.create_electronic_revolution.client.render.ControlConsoleRenderer;
 import com.minecart.create_electronic_revolution.client.render.DiskWriterRenderer;
+import com.minecart.create_electronic_revolution.client.render.DisplayMonitorRenderer;
 import com.minecart.create_electronic_revolution.client.render.ProcessorRackRenderer;
 import com.minecart.create_electronic_revolution.client.render.StorageRackRenderer;
 import com.minecart.create_electronic_revolution.gui.container.screen.ControlTerminalScreen;
@@ -44,6 +46,8 @@ public class ClientSetup {
         event.registerBlockEntityRenderer(ModBlockEntities.PROCESSOR_RACK.get(), ProcessorRackRenderer::new);
         event.registerBlockEntityRenderer(ModBlockEntities.STORAGE_RACK.get(), StorageRackRenderer::new);
         event.registerBlockEntityRenderer(ModBlockEntities.DISK_WRITER.get(), DiskWriterRenderer::new);
+        event.registerBlockEntityRenderer(ModBlockEntities.DISPLAY_MONITOR.get(), DisplayMonitorRenderer::new);
+        event.registerBlockEntityRenderer(ModBlockEntities.CONTROL_CONSOLE.get(), ControlConsoleRenderer::new);
     }
 
     @SubscribeEvent

@@ -1,6 +1,9 @@
 package com.minecart.create_electronic_revolution.init;
 
 import com.minecart.create_electronic_revolution.CreateElectronicRevolution;
+import com.minecart.create_electronic_revolution.init.block.ModBlocks;
+import com.minecart.create_electronic_revolution.init.blockentity.frontend.ControlConsoleBlockEntity;
+import com.minecart.create_electronic_revolution.init.blockentity.frontend.DisplayMonitorBlockEntity;
 import com.minecart.create_electronic_revolution.init.blockentity.rack.ControlTerminalBlockEntity;
 import com.minecart.create_electronic_revolution.init.blockentity.rack.DiskWriterBlockEntity;
 import com.minecart.create_electronic_revolution.init.blockentity.rack.PowerSupplyBlockEntity;
@@ -11,7 +14,6 @@ import com.minecart.create_electronic_revolution.init.blockentity.wireless.Netwo
 import com.minecart.create_electronic_revolution.init.blockentity.wireless.RadioHubBlockEntity;
 import com.minecart.create_electronic_revolution.init.blockentity.wireless.WirelessRelayBlockEntity;
 import com.minecart.create_electronic_revolution.init.blockentity.wireless.WirelessTerminalBlockEntity;
-import com.minecart.create_electronic_revolution.init.block.ModBlocks;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraftforge.eventbus.api.IEventBus;
 import net.minecraftforge.registries.DeferredRegister;
@@ -45,6 +47,14 @@ public class ModBlockEntities {
     public static final RegistryObject<BlockEntityType<DiskWriterBlockEntity>> DISK_WRITER =
             BLOCK_ENTITIES.register("disk_writer", () -> BlockEntityType.Builder
                     .of(DiskWriterBlockEntity::new, ModBlocks.DISK_WRITER.get()).build(null));
+
+    public static final RegistryObject<BlockEntityType<DisplayMonitorBlockEntity>> DISPLAY_MONITOR =
+            BLOCK_ENTITIES.register("display_monitor", () -> BlockEntityType.Builder
+                    .of(DisplayMonitorBlockEntity::new, ModBlocks.DISPLAY_MONITOR.get()).build(null));
+
+    public static final RegistryObject<BlockEntityType<ControlConsoleBlockEntity>> CONTROL_CONSOLE =
+            BLOCK_ENTITIES.register("control_console", () -> BlockEntityType.Builder
+                    .of(ControlConsoleBlockEntity::new, ModBlocks.CONTROL_CONSOLE.get()).build(null));
 
     public static final RegistryObject<BlockEntityType<RadioHubBlockEntity>> RADIO_HUB =
             BLOCK_ENTITIES.register("radio_hub", () -> BlockEntityType.Builder

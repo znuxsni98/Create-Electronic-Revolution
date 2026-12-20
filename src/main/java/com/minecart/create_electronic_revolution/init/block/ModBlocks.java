@@ -2,6 +2,8 @@ package com.minecart.create_electronic_revolution.init.block;
 
 import com.minecart.create_electronic_revolution.CreateElectronicRevolution;
 import com.minecart.create_electronic_revolution.init.block.custom.base.AbstractRackBlock;
+import com.minecart.create_electronic_revolution.init.block.custom.frontend.ControlConsoleBlock;
+import com.minecart.create_electronic_revolution.init.block.custom.frontend.DisplayMonitorBlock;
 import com.minecart.create_electronic_revolution.init.block.custom.rack.ControlTerminalBlock;
 import com.minecart.create_electronic_revolution.init.block.custom.rack.DiskWriterBlock;
 import com.minecart.create_electronic_revolution.init.block.custom.rack.PowerSupplyBlock;
@@ -53,6 +55,14 @@ public class ModBlocks {
             "disk_writer",
             () -> new DiskWriterBlock(rackProperties(5)));
 
+    public static final RegistryObject<Block> DISPLAY_MONITOR = registryBlock(
+            "display_monitor",
+            () -> new DisplayMonitorBlock(frontendProperties(8)));
+
+    public static final RegistryObject<Block> CONTROL_CONSOLE = registryBlock(
+            "control_console",
+            () -> new ControlConsoleBlock(frontendProperties(4)));
+
     public static final RegistryObject<Block> RADIO_HUB = registryBlock(
             "radio_hub",
             () -> new RadioHubBlock(wirelessProperties(9)));
@@ -72,6 +82,16 @@ public class ModBlocks {
     public static final RegistryObject<Block> NETWORK_CONNECTOR = BLOCKS.register(
             "network_connector",
             () -> new NetworkConnectorBlock(wirelessProperties(6)));
+
+    private static BlockBehaviour.Properties frontendProperties(int lightLevel) {
+        return BlockBehaviour.Properties.of()
+                .mapColor(MapColor.METAL)
+                .strength(3.0F, 6.0F)
+                .sound(SoundType.METAL)
+                .requiresCorrectToolForDrops()
+                .noOcclusion()
+                .lightLevel(state -> lightLevel);
+    }
 
     private static BlockBehaviour.Properties rackProperties(int activeLightLevel) {
         return BlockBehaviour.Properties.of()

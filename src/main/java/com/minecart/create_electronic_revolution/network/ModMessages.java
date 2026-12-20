@@ -1,11 +1,13 @@
 package com.minecart.create_electronic_revolution.network;
 
 import com.minecart.create_electronic_revolution.CreateElectronicRevolution;
-import com.minecart.create_electronic_revolution.network.packet.SaveGraphPacket;
-import com.minecart.create_electronic_revolution.network.packet.UpdateNetworkConnectorPacket;
 import com.minecart.create_electronic_revolution.network.packet.RefreshRadioHubPacket;
-import com.minecart.create_electronic_revolution.network.packet.UpdateWirelessTerminalPacket;
+import com.minecart.create_electronic_revolution.network.packet.SaveGraphPacket;
 import com.minecart.create_electronic_revolution.network.packet.TerminalActionPacket;
+import com.minecart.create_electronic_revolution.network.packet.UpdateControlConsolePacket;
+import com.minecart.create_electronic_revolution.network.packet.UpdateDisplayMonitorPacket;
+import com.minecart.create_electronic_revolution.network.packet.UpdateNetworkConnectorPacket;
+import com.minecart.create_electronic_revolution.network.packet.UpdateWirelessTerminalPacket;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraftforge.network.NetworkDirection;
@@ -62,6 +64,18 @@ public class ModMessages {
                 .decoder(RefreshRadioHubPacket::new)
                 .encoder(RefreshRadioHubPacket::toBytes)
                 .consumerMainThread(RefreshRadioHubPacket::handle)
+                .add();
+
+        INSTANCE.messageBuilder(UpdateDisplayMonitorPacket.class, nextId(), NetworkDirection.PLAY_TO_SERVER)
+                .decoder(UpdateDisplayMonitorPacket::new)
+                .encoder(UpdateDisplayMonitorPacket::toBytes)
+                .consumerMainThread(UpdateDisplayMonitorPacket::handle)
+                .add();
+
+        INSTANCE.messageBuilder(UpdateControlConsolePacket.class, nextId(), NetworkDirection.PLAY_TO_SERVER)
+                .decoder(UpdateControlConsolePacket::new)
+                .encoder(UpdateControlConsolePacket::toBytes)
+                .consumerMainThread(UpdateControlConsolePacket::handle)
                 .add();
     }
 

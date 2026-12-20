@@ -1,0 +1,68 @@
+{
+  "parent": "minecraft:block/block",
+  "textures": {
+    "particle": "create_electronic_revolution:block/rack_side",
+    "top": "create_electronic_revolution:block/rack_top",
+    "side": "create_electronic_revolution:block/rack_side",
+    "inner": "create_electronic_revolution:block/rack_inner"
+  },
+  "elements": [
+    {
+      "name": "casing_back",
+      "from": [0, 0, 2],
+      "to": [16, 16, 16],
+      "faces": {
+        "north": {"uv": [0, 0, 16, 16], "texture": "#inner"},
+        "south": {"uv": [0, 0, 16, 16], "texture": "#side", "cullface": "south"},
+        "east": {"uv": [0, 0, 14, 16], "texture": "#side", "cullface": "east"},
+        "west": {"uv": [2, 0, 16, 16], "texture": "#side", "cullface": "west"},
+        "up": {"uv": [0, 2, 16, 16], "texture": "#top", "cullface": "up"},
+        "down": {"uv": [0, 0, 16, 14], "texture": "#top", "cullface": "down"}
+      }
+    },
+    {
+      "name": "bezel_top",
+      "from": [0, 14.5, 0],
+      "to": [16, 16, 2],
+      "faces": {
+        "north": {"uv": [0, 0, 16, 1.5], "texture": "#side", "cullface": "north"},
+        "east": {"uv": [14, 0, 16, 1.5], "texture": "#side", "cullface": "east"},
+        "west": {"uv": [0, 0, 2, 1.5], "texture": "#side", "cullface": "west"},
+        "up": {"uv": [0, 0, 16, 2], "texture": "#top", "cullface": "up"},
+        "down": {"uv": [0, 0, 16, 2], "texture": "#inner"}
+      }
+    },
+    {
+      "name": "bezel_bottom",
+      "from": [0, 0, 0],
+      "to": [16, 1.5, 2],
+      "faces": {
+        "north": {"uv": [0, 14.5, 16, 16], "texture": "#side", "cullface": "north"},
+        "east": {"uv": [14, 14.5, 16, 16], "texture": "#side", "cullface": "east"},
+        "west": {"uv": [0, 14.5, 2, 16], "texture": "#side", "cullface": "west"},
+        "up": {"uv": [0, 0, 16, 2], "texture": "#inner"},
+        "down": {"uv": [0, 14, 16, 16], "texture": "#top", "cullface": "down"}
+      }
+    },
+    {
+      "name": "bezel_left",
+      "from": [0, 1.5, 0],
+      "to": [1.5, 14.5, 2],
+      "faces": {
+        "north": {"uv": [14.5, 1.5, 16, 14.5], "texture": "#side", "cullface": "north"},
+        "east": {"uv": [0, 1.5, 2, 14.5], "texture": "#inner"},
+        "west": {"uv": [0, 1.5, 2, 14.5], "texture": "#side", "cullface": "west"}
+      }
+    },
+    {
+      "name": "bezel_right",
+      "from": [14.5, 1.5, 0],
+      "to": [16, 14.5, 2],
+      "faces": {
+        "north": {"uv": [0, 1.5, 1.5, 14.5], "texture": "#side", "cullface": "north"},
+        "east": {"uv": [14, 1.5, 16, 14.5], "texture": "#side", "cullface": "east"},
+        "west": {"uv": [14, 1.5, 16, 14.5], "texture": "#inner"}
+      }
+    }
+  ]
+}
