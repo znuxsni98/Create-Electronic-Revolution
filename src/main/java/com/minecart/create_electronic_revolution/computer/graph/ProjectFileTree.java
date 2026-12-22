@@ -317,4 +317,56 @@ public class ProjectFileTree {
         copy.ensureInitialized();
         return copy;
     }
+
+    /**
+     * 快速克隆电路文件模板，并自动递增文件名序号与替换节点频道/总线前缀（例如 net_1.cer -> net_4.cer，net1. -> net4.）。
+     */
+    @Nullable
+    public Entry cloneFileWithSmartPrefix(NodeGraph activeGraph, String sourceId) {
+        if (activeGraph == null || sourceId == null) return null;
+        Entry src = findById(sourceId);
+        if (src == null || src.folder) return null;
+        // 先将当前活动画布回写到对应条目，保证克隆的是最新内容
+        Entry active = findById(activeFileId);
+        if (active != null && !active.folder) {
+            active.graphNbt = activeGraph.toWorkingCanvasNbt();
+        }
+        String srcName = src.name;
+        String stem = srcName.endsWith(".cer") ? srcName.substring(0, srcName.length() - 4) : srcName;
+        // 提取尾部数字（例如 net_1 -> base="net_", num=1）
+        int digitStart = stem.length();
+        while (digitStart > 0 && Character.isDigit(stem.charAt(digitStart - 1))) {
+            digitStart--;
+        }
+        String baseStem = digitStart < stem.length() ? stem.substring(0, digitStart) : (stem + "_");
+        int oldNum = digitStart < stem.length() ? Integer.parseInt(stem.substring(digitStart)) : 1;
+        int nextNum = oldNum + 1;
+        while (findFileByName(baseStem + nextNum + ".cer") != null && nextNum < 99) {
+            nextNum++;
+        }
+        String newName = baseStem + nextNum + ".cer";
+        Entry cloned = createFile(src.parentId, newName);
+        if (src.graphNbt != null && !src.graphNbt.isEmpty()) {
+            NodeGraph copyGraph = NodeGraph.fromNbt(src.graphNbt);
+            String compactBase = baseStem.replace("_", "");
+            String oldP1 = compactBase + oldNum + ".";
+            String newP1 = compactBase + nextNum + ".";
+            String oldP2 = baseStem + oldNum + ".";
+            String newP2 = baseStem + nextNum + ".";
+            String oldP3 = compactBase + oldNum + "_";
+            String newP3 = compactBase + nextNum + "_";
+            for (GraphNode n : copyGraph.getNodes()) {
+                if (n.textParam != null && !n.textParam.isEmpty()) {
+                    String tp = n.textParam;
+                    if (!compactBase.isEmpty()) {
+                        tp = tp.replace(oldP1, newP1).replace(oldP3, newP3);
+                    }
+                    tp = tp.replace(oldP2, newP2);
+                    n.textParam = tp;
+                }
+            }
+            cloned.graphNbt = copyGraph.toWorkingCanvasNbt();
+        }
+        return cloned;
+    }
 }

@@ -33,6 +33,11 @@ public class WirelessRelayBlockEntity extends BlockEntity implements NetworkConn
     private int tickCounter = 0;
     private int blinkTicks = 0;
     private int pulseCycle = 0;
+    private boolean autoGroupEnabled = true;
+
+    public boolean isAutoGroupEnabled() { return autoGroupEnabled; }
+    public void setAutoGroupEnabled(boolean enabled) { this.autoGroupEnabled = enabled; setChanged(); syncToClients(); }
+    public boolean toggleAutoGroup() { this.autoGroupEnabled = !this.autoGroupEnabled; setChanged(); syncToClients(); return this.autoGroupEnabled; }
 
     public WirelessRelayBlockEntity(BlockPos pos, BlockState state) {
         super(ModBlockEntities.WIRELESS_RELAY.get(), pos, state);
@@ -138,6 +143,8 @@ public class WirelessRelayBlockEntity extends BlockEntity implements NetworkConn
         tooltip.add(Component.literal("    ").append(
                 Component.translatable("gui.create_electronic_revolution.wireless.range", range)
                         .withStyle(ChatFormatting.AQUA)));
+        tooltip.add(Component.literal("    自动分组: " + (autoGroupEnabled ? "开启" : "关闭") + "（潜行空手右键切换）")
+                .withStyle(autoGroupEnabled ? ChatFormatting.GREEN : ChatFormatting.DARK_GRAY));
         return true;
     }
 
@@ -148,6 +155,7 @@ public class WirelessRelayBlockEntity extends BlockEntity implements NetworkConn
             tag.putLong("BoundTerminal", boundTerminal.asLong());
         }
         tag.putBoolean("Online", signalOnline);
+        tag.putBoolean("AutoGroup", autoGroupEnabled);
         tag.putInt("Hops", linkHops);
     }
 
@@ -156,6 +164,7 @@ public class WirelessRelayBlockEntity extends BlockEntity implements NetworkConn
         super.load(tag);
         this.boundTerminal = tag.contains("BoundTerminal") ? BlockPos.of(tag.getLong("BoundTerminal")) : null;
         this.signalOnline = tag.getBoolean("Online");
+        this.autoGroupEnabled = !tag.contains("AutoGroup") || tag.getBoolean("AutoGroup");
         this.linkHops = tag.getInt("Hops");
     }
 

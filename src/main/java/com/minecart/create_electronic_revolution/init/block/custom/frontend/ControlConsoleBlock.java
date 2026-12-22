@@ -140,6 +140,17 @@ public class ControlConsoleBlock extends HorizontalDirectionalBlock implements E
         Direction facing = state.getValue(FACING);
         ItemStack held = player.getItemInHand(hand);
 
+        // 0. 机械动力扳手：按共享边断开/重连相邻控制台（仿动力合成器）
+        if (held.is(com.simibubi.create.AllItems.WRENCH.get())) {
+            Direction edgeDir = pickNearestSharedEdge(facing, isVertical(), pos, hit);
+            if (edgeDir != null) {
+                if (!level.isClientSide) {
+                    ControlConsoleBlockEntity.toggleCrafterConnection(level, pos, edgeDir, player);
+                }
+                return InteractionResult.sidedSuccess(level.isClientSide);
+            }
+        }
+
         // 1. 蜜脾涂蜡锁定
         if (held.is(Items.HONEYCOMB)) {
             if (!ctrl.isWaxed()) {
@@ -254,5 +265,27 @@ public class ControlConsoleBlock extends HorizontalDirectionalBlock implements E
             }
         }
         return new double[]{u * ControlConsoleBlockEntity.GRID_PER_BLOCK, v * ControlConsoleBlockEntity.GRID_PER_BLOCK};
+    }
+
+    @Nullable
+    private static Direction pickNearestSharedEdge(Direction facing, boolean vertical, BlockPos pos, BlockHitResult hit) {
+        Vec3 loc = hit.getLocation();
+        double lx = loc.x - pos.getX() - 0.5;
+        double ly = loc.y - pos.getY() - 0.5;
+        double lz = loc.z - pos.getZ() - 0.5;
+        Direction right = ControlConsoleBlockEntity.rightDirection(facing);
+        if (vertical) {
+            double u = lx * right.getStepX() + lz * right.getStepZ();
+            double v = ly;
+            if (Math.abs(u) >= Math.abs(v)) {
+                return u >= 0 ? right : right.getOpposite();
+            }
+            return v >= 0 ? Direction.UP : Direction.DOWN;
+        } else {
+            if (Math.abs(lx) >= Math.abs(lz)) {
+                return lx >= 0 ? Direction.EAST : Direction.WEST;
+            }
+            return lz >= 0 ? Direction.SOUTH : Direction.NORTH;
+        }
     }
 }

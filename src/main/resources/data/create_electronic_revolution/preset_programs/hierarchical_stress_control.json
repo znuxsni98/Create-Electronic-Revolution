@@ -1,0 +1,2614 @@
+{
+  "title": "分层多应力源优先级控制系统（多文件协作版）",
+  "description": "支持多应力源与备用源自动启停、可调应力冗余%、多变速降速分摊与最低转速熔断置0、子网顺序自动去重后排（有顺序>无顺序）及主网显示屏总览；可在项目树中一键「克隆」子网模板快速扩展新子网",
+  "files": [
+    {
+      "folder": "lib",
+      "name": "order_resolver.cer",
+      "variables": {},
+      "nodes": [
+        {
+          "id": 1,
+          "type": "file_input",
+          "x": 20,
+          "y": 140
+        },
+        {
+          "id": 2,
+          "type": "constant",
+          "x": 20,
+          "y": 40,
+          "paramA": 1.0,
+          "textParam": "有序门槛"
+        },
+        {
+          "id": 3,
+          "type": "gte",
+          "x": 210,
+          "y": 60
+        },
+        {
+          "id": 4,
+          "type": "eq",
+          "x": 210,
+          "y": 160
+        },
+        {
+          "id": 5,
+          "type": "eq",
+          "x": 210,
+          "y": 240
+        },
+        {
+          "id": 6,
+          "type": "or",
+          "x": 380,
+          "y": 200
+        },
+        {
+          "id": 7,
+          "type": "add",
+          "x": 380,
+          "y": 310
+        },
+        {
+          "id": 8,
+          "type": "switch",
+          "x": 560,
+          "y": 200
+        },
+        {
+          "id": 9,
+          "type": "constant",
+          "x": 560,
+          "y": 320,
+          "paramA": 0.0,
+          "textParam": "无顺序"
+        },
+        {
+          "id": 10,
+          "type": "switch",
+          "x": 740,
+          "y": 140
+        },
+        {
+          "id": 11,
+          "type": "max",
+          "x": 920,
+          "y": 220
+        },
+        {
+          "id": 12,
+          "type": "and",
+          "x": 740,
+          "y": 300
+        },
+        {
+          "id": 13,
+          "type": "file_output",
+          "x": 1100,
+          "y": 180
+        }
+      ],
+      "wires": [
+        {
+          "from": 1,
+          "fromPin": 0,
+          "to": 3,
+          "toPin": 0
+        },
+        {
+          "from": 2,
+          "fromPin": 0,
+          "to": 3,
+          "toPin": 1
+        },
+        {
+          "from": 1,
+          "fromPin": 0,
+          "to": 4,
+          "toPin": 0
+        },
+        {
+          "from": 1,
+          "fromPin": 1,
+          "to": 4,
+          "toPin": 1
+        },
+        {
+          "from": 1,
+          "fromPin": 0,
+          "to": 5,
+          "toPin": 0
+        },
+        {
+          "from": 1,
+          "fromPin": 2,
+          "to": 5,
+          "toPin": 1
+        },
+        {
+          "from": 4,
+          "fromPin": 0,
+          "to": 6,
+          "toPin": 0
+        },
+        {
+          "from": 5,
+          "fromPin": 0,
+          "to": 6,
+          "toPin": 1
+        },
+        {
+          "from": 1,
+          "fromPin": 3,
+          "to": 7,
+          "toPin": 0
+        },
+        {
+          "from": 2,
+          "fromPin": 0,
+          "to": 7,
+          "toPin": 1
+        },
+        {
+          "from": 6,
+          "fromPin": 0,
+          "to": 8,
+          "toPin": 0
+        },
+        {
+          "from": 7,
+          "fromPin": 0,
+          "to": 8,
+          "toPin": 1
+        },
+        {
+          "from": 1,
+          "fromPin": 0,
+          "to": 8,
+          "toPin": 2
+        },
+        {
+          "from": 3,
+          "fromPin": 0,
+          "to": 10,
+          "toPin": 0
+        },
+        {
+          "from": 8,
+          "fromPin": 0,
+          "to": 10,
+          "toPin": 1
+        },
+        {
+          "from": 9,
+          "fromPin": 0,
+          "to": 10,
+          "toPin": 2
+        },
+        {
+          "from": 1,
+          "fromPin": 3,
+          "to": 11,
+          "toPin": 0
+        },
+        {
+          "from": 10,
+          "fromPin": 0,
+          "to": 11,
+          "toPin": 1
+        },
+        {
+          "from": 3,
+          "fromPin": 0,
+          "to": 12,
+          "toPin": 0
+        },
+        {
+          "from": 6,
+          "fromPin": 0,
+          "to": 12,
+          "toPin": 1
+        },
+        {
+          "from": 10,
+          "fromPin": 0,
+          "to": 13,
+          "toPin": 0
+        },
+        {
+          "from": 11,
+          "fromPin": 0,
+          "to": 13,
+          "toPin": 1
+        },
+        {
+          "from": 12,
+          "fromPin": 0,
+          "to": 13,
+          "toPin": 2
+        }
+      ]
+    },
+    {
+      "folder": "lib",
+      "name": "speed_calc.cer",
+      "variables": {},
+      "nodes": [
+        {
+          "id": 1,
+          "type": "file_input",
+          "x": 20,
+          "y": 140
+        },
+        {
+          "id": 2,
+          "type": "clamp",
+          "x": 200,
+          "y": 200,
+          "paramA": 0.0,
+          "paramB": 1.0
+        },
+        {
+          "id": 3,
+          "type": "mul",
+          "x": 370,
+          "y": 120
+        },
+        {
+          "id": 4,
+          "type": "floor",
+          "x": 530,
+          "y": 120
+        },
+        {
+          "id": 5,
+          "type": "gte",
+          "x": 700,
+          "y": 160
+        },
+        {
+          "id": 6,
+          "type": "and",
+          "x": 870,
+          "y": 200
+        },
+        {
+          "id": 7,
+          "type": "constant",
+          "x": 700,
+          "y": 280,
+          "paramA": 0.0,
+          "textParam": "停机置0"
+        },
+        {
+          "id": 8,
+          "type": "switch",
+          "x": 1040,
+          "y": 140
+        },
+        {
+          "id": 9,
+          "type": "constant",
+          "x": 1040,
+          "y": 260,
+          "paramA": 0.5,
+          "textParam": "副变速倍率"
+        },
+        {
+          "id": 10,
+          "type": "mul",
+          "x": 1210,
+          "y": 220
+        },
+        {
+          "id": 11,
+          "type": "floor",
+          "x": 1370,
+          "y": 220
+        },
+        {
+          "id": 12,
+          "type": "gt",
+          "x": 1210,
+          "y": 320
+        },
+        {
+          "id": 13,
+          "type": "file_output",
+          "x": 1550,
+          "y": 180
+        }
+      ],
+      "wires": [
+        {
+          "from": 1,
+          "fromPin": 2,
+          "to": 2,
+          "toPin": 0
+        },
+        {
+          "from": 1,
+          "fromPin": 0,
+          "to": 3,
+          "toPin": 0
+        },
+        {
+          "from": 2,
+          "fromPin": 0,
+          "to": 3,
+          "toPin": 1
+        },
+        {
+          "from": 3,
+          "fromPin": 0,
+          "to": 4,
+          "toPin": 0
+        },
+        {
+          "from": 4,
+          "fromPin": 0,
+          "to": 5,
+          "toPin": 0
+        },
+        {
+          "from": 1,
+          "fromPin": 1,
+          "to": 5,
+          "toPin": 1
+        },
+        {
+          "from": 5,
+          "fromPin": 0,
+          "to": 6,
+          "toPin": 0
+        },
+        {
+          "from": 1,
+          "fromPin": 3,
+          "to": 6,
+          "toPin": 1
+        },
+        {
+          "from": 6,
+          "fromPin": 0,
+          "to": 8,
+          "toPin": 0
+        },
+        {
+          "from": 4,
+          "fromPin": 0,
+          "to": 8,
+          "toPin": 1
+        },
+        {
+          "from": 7,
+          "fromPin": 0,
+          "to": 8,
+          "toPin": 2
+        },
+        {
+          "from": 8,
+          "fromPin": 0,
+          "to": 10,
+          "toPin": 0
+        },
+        {
+          "from": 9,
+          "fromPin": 0,
+          "to": 10,
+          "toPin": 1
+        },
+        {
+          "from": 10,
+          "fromPin": 0,
+          "to": 11,
+          "toPin": 0
+        },
+        {
+          "from": 8,
+          "fromPin": 0,
+          "to": 12,
+          "toPin": 0
+        },
+        {
+          "from": 7,
+          "fromPin": 0,
+          "to": 12,
+          "toPin": 1
+        },
+        {
+          "from": 8,
+          "fromPin": 0,
+          "to": 13,
+          "toPin": 0
+        },
+        {
+          "from": 11,
+          "fromPin": 0,
+          "to": 13,
+          "toPin": 1
+        },
+        {
+          "from": 12,
+          "fromPin": 0,
+          "to": 13,
+          "toPin": 2
+        }
+      ]
+    },
+    {
+      "folder": "lib",
+      "name": "source_manager.cer",
+      "variables": {},
+      "nodes": [
+        {
+          "id": 1,
+          "type": "file_input",
+          "x": 20,
+          "y": 140
+        },
+        {
+          "id": 2,
+          "type": "add",
+          "x": 210,
+          "y": 80
+        },
+        {
+          "id": 3,
+          "type": "constant",
+          "x": 20,
+          "y": 300,
+          "paramA": 100.0
+        },
+        {
+          "id": 4,
+          "type": "clamp",
+          "x": 210,
+          "y": 240,
+          "paramA": 0.0,
+          "paramB": 50.0
+        },
+        {
+          "id": 5,
+          "type": "sub",
+          "x": 380,
+          "y": 240
+        },
+        {
+          "id": 6,
+          "type": "div",
+          "x": 540,
+          "y": 240
+        },
+        {
+          "id": 7,
+          "type": "mul",
+          "x": 710,
+          "y": 120
+        },
+        {
+          "id": 8,
+          "type": "constant",
+          "x": 210,
+          "y": 380,
+          "paramA": 1.0
+        },
+        {
+          "id": 9,
+          "type": "max",
+          "x": 380,
+          "y": 380
+        },
+        {
+          "id": 10,
+          "type": "mul",
+          "x": 380,
+          "y": 460
+        },
+        {
+          "id": 11,
+          "type": "div",
+          "x": 550,
+          "y": 420
+        },
+        {
+          "id": 12,
+          "type": "mul",
+          "x": 710,
+          "y": 260
+        },
+        {
+          "id": 13,
+          "type": "max",
+          "x": 870,
+          "y": 260
+        },
+        {
+          "id": 14,
+          "type": "div",
+          "x": 1030,
+          "y": 300
+        },
+        {
+          "id": 15,
+          "type": "mul",
+          "x": 1190,
+          "y": 300
+        },
+        {
+          "id": 16,
+          "type": "hysteresis",
+          "x": 1360,
+          "y": 300,
+          "paramA": 70.0,
+          "paramB": 95.0
+        },
+        {
+          "id": 17,
+          "type": "file_output",
+          "x": 1560,
+          "y": 180
+        }
+      ],
+      "wires": [
+        {
+          "from": 1,
+          "fromPin": 0,
+          "to": 2,
+          "toPin": 0
+        },
+        {
+          "from": 1,
+          "fromPin": 1,
+          "to": 2,
+          "toPin": 1
+        },
+        {
+          "from": 1,
+          "fromPin": 3,
+          "to": 4,
+          "toPin": 0
+        },
+        {
+          "from": 3,
+          "fromPin": 0,
+          "to": 5,
+          "toPin": 0
+        },
+        {
+          "from": 4,
+          "fromPin": 0,
+          "to": 5,
+          "toPin": 1
+        },
+        {
+          "from": 5,
+          "fromPin": 0,
+          "to": 6,
+          "toPin": 0
+        },
+        {
+          "from": 3,
+          "fromPin": 0,
+          "to": 6,
+          "toPin": 1
+        },
+        {
+          "from": 2,
+          "fromPin": 0,
+          "to": 7,
+          "toPin": 0
+        },
+        {
+          "from": 6,
+          "fromPin": 0,
+          "to": 7,
+          "toPin": 1
+        },
+        {
+          "from": 2,
+          "fromPin": 0,
+          "to": 9,
+          "toPin": 0
+        },
+        {
+          "from": 8,
+          "fromPin": 0,
+          "to": 9,
+          "toPin": 1
+        },
+        {
+          "from": 1,
+          "fromPin": 2,
+          "to": 10,
+          "toPin": 0
+        },
+        {
+          "from": 3,
+          "fromPin": 0,
+          "to": 10,
+          "toPin": 1
+        },
+        {
+          "from": 10,
+          "fromPin": 0,
+          "to": 11,
+          "toPin": 0
+        },
+        {
+          "from": 9,
+          "fromPin": 0,
+          "to": 11,
+          "toPin": 1
+        },
+        {
+          "from": 1,
+          "fromPin": 0,
+          "to": 12,
+          "toPin": 0
+        },
+        {
+          "from": 6,
+          "fromPin": 0,
+          "to": 12,
+          "toPin": 1
+        },
+        {
+          "from": 12,
+          "fromPin": 0,
+          "to": 13,
+          "toPin": 0
+        },
+        {
+          "from": 8,
+          "fromPin": 0,
+          "to": 13,
+          "toPin": 1
+        },
+        {
+          "from": 1,
+          "fromPin": 2,
+          "to": 14,
+          "toPin": 0
+        },
+        {
+          "from": 13,
+          "fromPin": 0,
+          "to": 14,
+          "toPin": 1
+        },
+        {
+          "from": 14,
+          "fromPin": 0,
+          "to": 15,
+          "toPin": 0
+        },
+        {
+          "from": 3,
+          "fromPin": 0,
+          "to": 15,
+          "toPin": 1
+        },
+        {
+          "from": 15,
+          "fromPin": 0,
+          "to": 16,
+          "toPin": 0
+        },
+        {
+          "from": 7,
+          "fromPin": 0,
+          "to": 17,
+          "toPin": 0
+        },
+        {
+          "from": 16,
+          "fromPin": 0,
+          "to": 17,
+          "toPin": 1
+        },
+        {
+          "from": 11,
+          "fromPin": 0,
+          "to": 17,
+          "toPin": 2
+        }
+      ]
+    },
+    {
+      "folder": "subnets",
+      "name": "net_1.cer",
+      "variables": {
+        "net1_默认目标转速": 256.0,
+        "net1_默认最低转速": 32.0,
+        "net1_每转应力": 8.0
+      },
+      "nodes": [
+        {
+          "id": 1,
+          "type": "file_input",
+          "x": 20,
+          "y": 140
+        },
+        {
+          "id": 2,
+          "type": "channel_in",
+          "x": 20,
+          "y": 300,
+          "textParam": "net1.enable"
+        },
+        {
+          "id": 3,
+          "type": "channel_in",
+          "x": 20,
+          "y": 380,
+          "textParam": "net1.target_rpm"
+        },
+        {
+          "id": 4,
+          "type": "channel_in",
+          "x": 20,
+          "y": 460,
+          "textParam": "net1.min_rpm"
+        },
+        {
+          "id": 5,
+          "type": "var_get",
+          "x": 20,
+          "y": 540,
+          "textParam": "net1_默认目标转速"
+        },
+        {
+          "id": 6,
+          "type": "var_get",
+          "x": 20,
+          "y": 620,
+          "textParam": "net1_默认最低转速"
+        },
+        {
+          "id": 7,
+          "type": "var_get",
+          "x": 20,
+          "y": 700,
+          "textParam": "net1_每转应力"
+        },
+        {
+          "id": 8,
+          "type": "switch",
+          "x": 210,
+          "y": 380
+        },
+        {
+          "id": 9,
+          "type": "switch",
+          "x": 210,
+          "y": 480
+        },
+        {
+          "id": 10,
+          "type": "and",
+          "x": 210,
+          "y": 280
+        },
+        {
+          "id": 11,
+          "type": "mul",
+          "x": 380,
+          "y": 420
+        },
+        {
+          "id": 12,
+          "type": "constant",
+          "x": 210,
+          "y": 620,
+          "paramA": 1.0,
+          "textParam": "防除零"
+        },
+        {
+          "id": 13,
+          "type": "max",
+          "x": 540,
+          "y": 440
+        },
+        {
+          "id": 14,
+          "type": "div",
+          "x": 700,
+          "y": 220
+        },
+        {
+          "id": 15,
+          "type": "clamp",
+          "x": 860,
+          "y": 220,
+          "paramA": 0.0,
+          "paramB": 1.0
+        },
+        {
+          "id": 16,
+          "type": "constant",
+          "x": 210,
+          "y": 80,
+          "paramA": 1.0,
+          "textParam": "有序阈值"
+        },
+        {
+          "id": 17,
+          "type": "gte",
+          "x": 380,
+          "y": 80
+        },
+        {
+          "id": 18,
+          "type": "switch",
+          "x": 1030,
+          "y": 180
+        },
+        {
+          "id": 19,
+          "type": "file_call",
+          "x": 1210,
+          "y": 260,
+          "textParam": "speed_calc.cer"
+        },
+        {
+          "id": 20,
+          "type": "mul",
+          "x": 1400,
+          "y": 420
+        },
+        {
+          "id": 21,
+          "type": "sub",
+          "x": 1560,
+          "y": 360
+        },
+        {
+          "id": 22,
+          "type": "constant",
+          "x": 1400,
+          "y": 500,
+          "paramA": 0.0
+        },
+        {
+          "id": 23,
+          "type": "max",
+          "x": 1720,
+          "y": 360
+        },
+        {
+          "id": 24,
+          "type": "net_device_actuate",
+          "x": 1420,
+          "y": 80,
+          "textParam": "net1.speed_main"
+        },
+        {
+          "id": 25,
+          "type": "net_device_actuate",
+          "x": 1420,
+          "y": 160,
+          "textParam": "net1.speed_aux"
+        },
+        {
+          "id": 26,
+          "type": "channel_out",
+          "x": 1420,
+          "y": 240,
+          "textParam": "net1.clutch"
+        },
+        {
+          "id": 27,
+          "type": "display_write",
+          "x": 1420,
+          "y": 600,
+          "textParam": "net1.final_order"
+        },
+        {
+          "id": 28,
+          "type": "display_write",
+          "x": 1420,
+          "y": 680,
+          "textParam": "net1.actual_rpm"
+        },
+        {
+          "id": 29,
+          "type": "file_output",
+          "x": 1900,
+          "y": 360
+        }
+      ],
+      "wires": [
+        {
+          "from": 3,
+          "fromPin": 0,
+          "to": 8,
+          "toPin": 0
+        },
+        {
+          "from": 3,
+          "fromPin": 0,
+          "to": 8,
+          "toPin": 1
+        },
+        {
+          "from": 5,
+          "fromPin": 0,
+          "to": 8,
+          "toPin": 2
+        },
+        {
+          "from": 4,
+          "fromPin": 0,
+          "to": 9,
+          "toPin": 0
+        },
+        {
+          "from": 4,
+          "fromPin": 0,
+          "to": 9,
+          "toPin": 1
+        },
+        {
+          "from": 6,
+          "fromPin": 0,
+          "to": 9,
+          "toPin": 2
+        },
+        {
+          "from": 1,
+          "fromPin": 3,
+          "to": 10,
+          "toPin": 0
+        },
+        {
+          "from": 2,
+          "fromPin": 0,
+          "to": 10,
+          "toPin": 1
+        },
+        {
+          "from": 8,
+          "fromPin": 0,
+          "to": 11,
+          "toPin": 0
+        },
+        {
+          "from": 7,
+          "fromPin": 0,
+          "to": 11,
+          "toPin": 1
+        },
+        {
+          "from": 11,
+          "fromPin": 0,
+          "to": 13,
+          "toPin": 0
+        },
+        {
+          "from": 12,
+          "fromPin": 0,
+          "to": 13,
+          "toPin": 1
+        },
+        {
+          "from": 1,
+          "fromPin": 1,
+          "to": 14,
+          "toPin": 0
+        },
+        {
+          "from": 13,
+          "fromPin": 0,
+          "to": 14,
+          "toPin": 1
+        },
+        {
+          "from": 14,
+          "fromPin": 0,
+          "to": 15,
+          "toPin": 0
+        },
+        {
+          "from": 1,
+          "fromPin": 0,
+          "to": 17,
+          "toPin": 0
+        },
+        {
+          "from": 16,
+          "fromPin": 0,
+          "to": 17,
+          "toPin": 1
+        },
+        {
+          "from": 17,
+          "fromPin": 0,
+          "to": 18,
+          "toPin": 0
+        },
+        {
+          "from": 15,
+          "fromPin": 0,
+          "to": 18,
+          "toPin": 1
+        },
+        {
+          "from": 1,
+          "fromPin": 2,
+          "to": 18,
+          "toPin": 2
+        },
+        {
+          "from": 8,
+          "fromPin": 0,
+          "to": 19,
+          "toPin": 0
+        },
+        {
+          "from": 9,
+          "fromPin": 0,
+          "to": 19,
+          "toPin": 1
+        },
+        {
+          "from": 18,
+          "fromPin": 0,
+          "to": 19,
+          "toPin": 2
+        },
+        {
+          "from": 10,
+          "fromPin": 0,
+          "to": 19,
+          "toPin": 3
+        },
+        {
+          "from": 19,
+          "fromPin": 0,
+          "to": 20,
+          "toPin": 0
+        },
+        {
+          "from": 7,
+          "fromPin": 0,
+          "to": 20,
+          "toPin": 1
+        },
+        {
+          "from": 1,
+          "fromPin": 1,
+          "to": 21,
+          "toPin": 0
+        },
+        {
+          "from": 20,
+          "fromPin": 0,
+          "to": 21,
+          "toPin": 1
+        },
+        {
+          "from": 21,
+          "fromPin": 0,
+          "to": 23,
+          "toPin": 0
+        },
+        {
+          "from": 22,
+          "fromPin": 0,
+          "to": 23,
+          "toPin": 1
+        },
+        {
+          "from": 19,
+          "fromPin": 0,
+          "to": 24,
+          "toPin": 0
+        },
+        {
+          "from": 19,
+          "fromPin": 1,
+          "to": 25,
+          "toPin": 0
+        },
+        {
+          "from": 19,
+          "fromPin": 2,
+          "to": 26,
+          "toPin": 0
+        },
+        {
+          "from": 1,
+          "fromPin": 0,
+          "to": 27,
+          "toPin": 0
+        },
+        {
+          "from": 19,
+          "fromPin": 0,
+          "to": 28,
+          "toPin": 0
+        },
+        {
+          "from": 23,
+          "fromPin": 0,
+          "to": 29,
+          "toPin": 0
+        },
+        {
+          "from": 19,
+          "fromPin": 0,
+          "to": 29,
+          "toPin": 1
+        },
+        {
+          "from": 11,
+          "fromPin": 0,
+          "to": 29,
+          "toPin": 2
+        }
+      ]
+    },
+    {
+      "folder": "subnets",
+      "name": "net_2.cer",
+      "variables": {
+        "net2_默认目标转速": 128.0,
+        "net2_默认最低转速": 16.0,
+        "net2_每转应力": 8.0
+      },
+      "nodes": [
+        {
+          "id": 1,
+          "type": "file_input",
+          "x": 20,
+          "y": 140
+        },
+        {
+          "id": 2,
+          "type": "channel_in",
+          "x": 20,
+          "y": 300,
+          "textParam": "net2.enable"
+        },
+        {
+          "id": 3,
+          "type": "channel_in",
+          "x": 20,
+          "y": 380,
+          "textParam": "net2.target_rpm"
+        },
+        {
+          "id": 4,
+          "type": "channel_in",
+          "x": 20,
+          "y": 460,
+          "textParam": "net2.min_rpm"
+        },
+        {
+          "id": 5,
+          "type": "var_get",
+          "x": 20,
+          "y": 540,
+          "textParam": "net2_默认目标转速"
+        },
+        {
+          "id": 6,
+          "type": "var_get",
+          "x": 20,
+          "y": 620,
+          "textParam": "net2_默认最低转速"
+        },
+        {
+          "id": 7,
+          "type": "var_get",
+          "x": 20,
+          "y": 700,
+          "textParam": "net2_每转应力"
+        },
+        {
+          "id": 8,
+          "type": "switch",
+          "x": 210,
+          "y": 380
+        },
+        {
+          "id": 9,
+          "type": "switch",
+          "x": 210,
+          "y": 480
+        },
+        {
+          "id": 10,
+          "type": "and",
+          "x": 210,
+          "y": 280
+        },
+        {
+          "id": 11,
+          "type": "mul",
+          "x": 380,
+          "y": 420
+        },
+        {
+          "id": 12,
+          "type": "constant",
+          "x": 210,
+          "y": 620,
+          "paramA": 1.0,
+          "textParam": "防除零"
+        },
+        {
+          "id": 13,
+          "type": "max",
+          "x": 540,
+          "y": 440
+        },
+        {
+          "id": 14,
+          "type": "div",
+          "x": 700,
+          "y": 220
+        },
+        {
+          "id": 15,
+          "type": "clamp",
+          "x": 860,
+          "y": 220,
+          "paramA": 0.0,
+          "paramB": 1.0
+        },
+        {
+          "id": 16,
+          "type": "constant",
+          "x": 210,
+          "y": 80,
+          "paramA": 1.0,
+          "textParam": "有序阈值"
+        },
+        {
+          "id": 17,
+          "type": "gte",
+          "x": 380,
+          "y": 80
+        },
+        {
+          "id": 18,
+          "type": "switch",
+          "x": 1030,
+          "y": 180
+        },
+        {
+          "id": 19,
+          "type": "file_call",
+          "x": 1210,
+          "y": 260,
+          "textParam": "speed_calc.cer"
+        },
+        {
+          "id": 20,
+          "type": "mul",
+          "x": 1400,
+          "y": 420
+        },
+        {
+          "id": 21,
+          "type": "sub",
+          "x": 1560,
+          "y": 360
+        },
+        {
+          "id": 22,
+          "type": "constant",
+          "x": 1400,
+          "y": 500,
+          "paramA": 0.0
+        },
+        {
+          "id": 23,
+          "type": "max",
+          "x": 1720,
+          "y": 360
+        },
+        {
+          "id": 24,
+          "type": "net_device_actuate",
+          "x": 1420,
+          "y": 80,
+          "textParam": "net2.speed_main"
+        },
+        {
+          "id": 25,
+          "type": "net_device_actuate",
+          "x": 1420,
+          "y": 160,
+          "textParam": "net2.speed_aux"
+        },
+        {
+          "id": 26,
+          "type": "channel_out",
+          "x": 1420,
+          "y": 240,
+          "textParam": "net2.clutch"
+        },
+        {
+          "id": 27,
+          "type": "display_write",
+          "x": 1420,
+          "y": 600,
+          "textParam": "net2.final_order"
+        },
+        {
+          "id": 28,
+          "type": "display_write",
+          "x": 1420,
+          "y": 680,
+          "textParam": "net2.actual_rpm"
+        },
+        {
+          "id": 29,
+          "type": "file_output",
+          "x": 1900,
+          "y": 360
+        }
+      ],
+      "wires": [
+        {
+          "from": 3,
+          "fromPin": 0,
+          "to": 8,
+          "toPin": 0
+        },
+        {
+          "from": 3,
+          "fromPin": 0,
+          "to": 8,
+          "toPin": 1
+        },
+        {
+          "from": 5,
+          "fromPin": 0,
+          "to": 8,
+          "toPin": 2
+        },
+        {
+          "from": 4,
+          "fromPin": 0,
+          "to": 9,
+          "toPin": 0
+        },
+        {
+          "from": 4,
+          "fromPin": 0,
+          "to": 9,
+          "toPin": 1
+        },
+        {
+          "from": 6,
+          "fromPin": 0,
+          "to": 9,
+          "toPin": 2
+        },
+        {
+          "from": 1,
+          "fromPin": 3,
+          "to": 10,
+          "toPin": 0
+        },
+        {
+          "from": 2,
+          "fromPin": 0,
+          "to": 10,
+          "toPin": 1
+        },
+        {
+          "from": 8,
+          "fromPin": 0,
+          "to": 11,
+          "toPin": 0
+        },
+        {
+          "from": 7,
+          "fromPin": 0,
+          "to": 11,
+          "toPin": 1
+        },
+        {
+          "from": 11,
+          "fromPin": 0,
+          "to": 13,
+          "toPin": 0
+        },
+        {
+          "from": 12,
+          "fromPin": 0,
+          "to": 13,
+          "toPin": 1
+        },
+        {
+          "from": 1,
+          "fromPin": 1,
+          "to": 14,
+          "toPin": 0
+        },
+        {
+          "from": 13,
+          "fromPin": 0,
+          "to": 14,
+          "toPin": 1
+        },
+        {
+          "from": 14,
+          "fromPin": 0,
+          "to": 15,
+          "toPin": 0
+        },
+        {
+          "from": 1,
+          "fromPin": 0,
+          "to": 17,
+          "toPin": 0
+        },
+        {
+          "from": 16,
+          "fromPin": 0,
+          "to": 17,
+          "toPin": 1
+        },
+        {
+          "from": 17,
+          "fromPin": 0,
+          "to": 18,
+          "toPin": 0
+        },
+        {
+          "from": 15,
+          "fromPin": 0,
+          "to": 18,
+          "toPin": 1
+        },
+        {
+          "from": 1,
+          "fromPin": 2,
+          "to": 18,
+          "toPin": 2
+        },
+        {
+          "from": 8,
+          "fromPin": 0,
+          "to": 19,
+          "toPin": 0
+        },
+        {
+          "from": 9,
+          "fromPin": 0,
+          "to": 19,
+          "toPin": 1
+        },
+        {
+          "from": 18,
+          "fromPin": 0,
+          "to": 19,
+          "toPin": 2
+        },
+        {
+          "from": 10,
+          "fromPin": 0,
+          "to": 19,
+          "toPin": 3
+        },
+        {
+          "from": 19,
+          "fromPin": 0,
+          "to": 20,
+          "toPin": 0
+        },
+        {
+          "from": 7,
+          "fromPin": 0,
+          "to": 20,
+          "toPin": 1
+        },
+        {
+          "from": 1,
+          "fromPin": 1,
+          "to": 21,
+          "toPin": 0
+        },
+        {
+          "from": 20,
+          "fromPin": 0,
+          "to": 21,
+          "toPin": 1
+        },
+        {
+          "from": 21,
+          "fromPin": 0,
+          "to": 23,
+          "toPin": 0
+        },
+        {
+          "from": 22,
+          "fromPin": 0,
+          "to": 23,
+          "toPin": 1
+        },
+        {
+          "from": 19,
+          "fromPin": 0,
+          "to": 24,
+          "toPin": 0
+        },
+        {
+          "from": 19,
+          "fromPin": 1,
+          "to": 25,
+          "toPin": 0
+        },
+        {
+          "from": 19,
+          "fromPin": 2,
+          "to": 26,
+          "toPin": 0
+        },
+        {
+          "from": 1,
+          "fromPin": 0,
+          "to": 27,
+          "toPin": 0
+        },
+        {
+          "from": 19,
+          "fromPin": 0,
+          "to": 28,
+          "toPin": 0
+        },
+        {
+          "from": 23,
+          "fromPin": 0,
+          "to": 29,
+          "toPin": 0
+        },
+        {
+          "from": 19,
+          "fromPin": 0,
+          "to": 29,
+          "toPin": 1
+        },
+        {
+          "from": 11,
+          "fromPin": 0,
+          "to": 29,
+          "toPin": 2
+        }
+      ]
+    },
+    {
+      "folder": "subnets",
+      "name": "net_3.cer",
+      "variables": {
+        "net3_默认目标转速": 64.0,
+        "net3_默认最低转速": 16.0,
+        "net3_每转应力": 6.0
+      },
+      "nodes": [
+        {
+          "id": 1,
+          "type": "file_input",
+          "x": 20,
+          "y": 140
+        },
+        {
+          "id": 2,
+          "type": "channel_in",
+          "x": 20,
+          "y": 300,
+          "textParam": "net3.enable"
+        },
+        {
+          "id": 3,
+          "type": "channel_in",
+          "x": 20,
+          "y": 380,
+          "textParam": "net3.target_rpm"
+        },
+        {
+          "id": 4,
+          "type": "channel_in",
+          "x": 20,
+          "y": 460,
+          "textParam": "net3.min_rpm"
+        },
+        {
+          "id": 5,
+          "type": "var_get",
+          "x": 20,
+          "y": 540,
+          "textParam": "net3_默认目标转速"
+        },
+        {
+          "id": 6,
+          "type": "var_get",
+          "x": 20,
+          "y": 620,
+          "textParam": "net3_默认最低转速"
+        },
+        {
+          "id": 7,
+          "type": "var_get",
+          "x": 20,
+          "y": 700,
+          "textParam": "net3_每转应力"
+        },
+        {
+          "id": 8,
+          "type": "switch",
+          "x": 210,
+          "y": 380
+        },
+        {
+          "id": 9,
+          "type": "switch",
+          "x": 210,
+          "y": 480
+        },
+        {
+          "id": 10,
+          "type": "and",
+          "x": 210,
+          "y": 280
+        },
+        {
+          "id": 11,
+          "type": "mul",
+          "x": 380,
+          "y": 420
+        },
+        {
+          "id": 12,
+          "type": "constant",
+          "x": 210,
+          "y": 620,
+          "paramA": 1.0,
+          "textParam": "防除零"
+        },
+        {
+          "id": 13,
+          "type": "max",
+          "x": 540,
+          "y": 440
+        },
+        {
+          "id": 14,
+          "type": "div",
+          "x": 700,
+          "y": 220
+        },
+        {
+          "id": 15,
+          "type": "clamp",
+          "x": 860,
+          "y": 220,
+          "paramA": 0.0,
+          "paramB": 1.0
+        },
+        {
+          "id": 16,
+          "type": "constant",
+          "x": 210,
+          "y": 80,
+          "paramA": 1.0,
+          "textParam": "有序阈值"
+        },
+        {
+          "id": 17,
+          "type": "gte",
+          "x": 380,
+          "y": 80
+        },
+        {
+          "id": 18,
+          "type": "switch",
+          "x": 1030,
+          "y": 180
+        },
+        {
+          "id": 19,
+          "type": "file_call",
+          "x": 1210,
+          "y": 260,
+          "textParam": "speed_calc.cer"
+        },
+        {
+          "id": 20,
+          "type": "mul",
+          "x": 1400,
+          "y": 420
+        },
+        {
+          "id": 21,
+          "type": "sub",
+          "x": 1560,
+          "y": 360
+        },
+        {
+          "id": 22,
+          "type": "constant",
+          "x": 1400,
+          "y": 500,
+          "paramA": 0.0
+        },
+        {
+          "id": 23,
+          "type": "max",
+          "x": 1720,
+          "y": 360
+        },
+        {
+          "id": 24,
+          "type": "net_device_actuate",
+          "x": 1420,
+          "y": 80,
+          "textParam": "net3.speed_main"
+        },
+        {
+          "id": 25,
+          "type": "net_device_actuate",
+          "x": 1420,
+          "y": 160,
+          "textParam": "net3.speed_aux"
+        },
+        {
+          "id": 26,
+          "type": "channel_out",
+          "x": 1420,
+          "y": 240,
+          "textParam": "net3.clutch"
+        },
+        {
+          "id": 27,
+          "type": "display_write",
+          "x": 1420,
+          "y": 600,
+          "textParam": "net3.final_order"
+        },
+        {
+          "id": 28,
+          "type": "display_write",
+          "x": 1420,
+          "y": 680,
+          "textParam": "net3.actual_rpm"
+        },
+        {
+          "id": 29,
+          "type": "file_output",
+          "x": 1900,
+          "y": 360
+        }
+      ],
+      "wires": [
+        {
+          "from": 3,
+          "fromPin": 0,
+          "to": 8,
+          "toPin": 0
+        },
+        {
+          "from": 3,
+          "fromPin": 0,
+          "to": 8,
+          "toPin": 1
+        },
+        {
+          "from": 5,
+          "fromPin": 0,
+          "to": 8,
+          "toPin": 2
+        },
+        {
+          "from": 4,
+          "fromPin": 0,
+          "to": 9,
+          "toPin": 0
+        },
+        {
+          "from": 4,
+          "fromPin": 0,
+          "to": 9,
+          "toPin": 1
+        },
+        {
+          "from": 6,
+          "fromPin": 0,
+          "to": 9,
+          "toPin": 2
+        },
+        {
+          "from": 1,
+          "fromPin": 3,
+          "to": 10,
+          "toPin": 0
+        },
+        {
+          "from": 2,
+          "fromPin": 0,
+          "to": 10,
+          "toPin": 1
+        },
+        {
+          "from": 8,
+          "fromPin": 0,
+          "to": 11,
+          "toPin": 0
+        },
+        {
+          "from": 7,
+          "fromPin": 0,
+          "to": 11,
+          "toPin": 1
+        },
+        {
+          "from": 11,
+          "fromPin": 0,
+          "to": 13,
+          "toPin": 0
+        },
+        {
+          "from": 12,
+          "fromPin": 0,
+          "to": 13,
+          "toPin": 1
+        },
+        {
+          "from": 1,
+          "fromPin": 1,
+          "to": 14,
+          "toPin": 0
+        },
+        {
+          "from": 13,
+          "fromPin": 0,
+          "to": 14,
+          "toPin": 1
+        },
+        {
+          "from": 14,
+          "fromPin": 0,
+          "to": 15,
+          "toPin": 0
+        },
+        {
+          "from": 1,
+          "fromPin": 0,
+          "to": 17,
+          "toPin": 0
+        },
+        {
+          "from": 16,
+          "fromPin": 0,
+          "to": 17,
+          "toPin": 1
+        },
+        {
+          "from": 17,
+          "fromPin": 0,
+          "to": 18,
+          "toPin": 0
+        },
+        {
+          "from": 15,
+          "fromPin": 0,
+          "to": 18,
+          "toPin": 1
+        },
+        {
+          "from": 1,
+          "fromPin": 2,
+          "to": 18,
+          "toPin": 2
+        },
+        {
+          "from": 8,
+          "fromPin": 0,
+          "to": 19,
+          "toPin": 0
+        },
+        {
+          "from": 9,
+          "fromPin": 0,
+          "to": 19,
+          "toPin": 1
+        },
+        {
+          "from": 18,
+          "fromPin": 0,
+          "to": 19,
+          "toPin": 2
+        },
+        {
+          "from": 10,
+          "fromPin": 0,
+          "to": 19,
+          "toPin": 3
+        },
+        {
+          "from": 19,
+          "fromPin": 0,
+          "to": 20,
+          "toPin": 0
+        },
+        {
+          "from": 7,
+          "fromPin": 0,
+          "to": 20,
+          "toPin": 1
+        },
+        {
+          "from": 1,
+          "fromPin": 1,
+          "to": 21,
+          "toPin": 0
+        },
+        {
+          "from": 20,
+          "fromPin": 0,
+          "to": 21,
+          "toPin": 1
+        },
+        {
+          "from": 21,
+          "fromPin": 0,
+          "to": 23,
+          "toPin": 0
+        },
+        {
+          "from": 22,
+          "fromPin": 0,
+          "to": 23,
+          "toPin": 1
+        },
+        {
+          "from": 19,
+          "fromPin": 0,
+          "to": 24,
+          "toPin": 0
+        },
+        {
+          "from": 19,
+          "fromPin": 1,
+          "to": 25,
+          "toPin": 0
+        },
+        {
+          "from": 19,
+          "fromPin": 2,
+          "to": 26,
+          "toPin": 0
+        },
+        {
+          "from": 1,
+          "fromPin": 0,
+          "to": 27,
+          "toPin": 0
+        },
+        {
+          "from": 19,
+          "fromPin": 0,
+          "to": 28,
+          "toPin": 0
+        },
+        {
+          "from": 23,
+          "fromPin": 0,
+          "to": 29,
+          "toPin": 0
+        },
+        {
+          "from": 19,
+          "fromPin": 0,
+          "to": 29,
+          "toPin": 1
+        },
+        {
+          "from": 11,
+          "fromPin": 0,
+          "to": 29,
+          "toPin": 2
+        }
+      ]
+    },
+    {
+      "folder": "src",
+      "name": "main.cer",
+      "variables": {
+        "默认冗余百分比": 10.0,
+        "主网总开关": 1.0
+      },
+      "nodes": [
+        {
+          "id": 1,
+          "type": "net_device_read",
+          "x": 20,
+          "y": 40,
+          "textParam": "src_main.cap"
+        },
+        {
+          "id": 2,
+          "type": "net_device_read",
+          "x": 20,
+          "y": 110,
+          "textParam": "src_backup.cap"
+        },
+        {
+          "id": 3,
+          "type": "net_device_read",
+          "x": 20,
+          "y": 180,
+          "textParam": "src_total.used"
+        },
+        {
+          "id": 4,
+          "type": "channel_in",
+          "x": 20,
+          "y": 250,
+          "textParam": "main.reserve_pct"
+        },
+        {
+          "id": 5,
+          "type": "var_get",
+          "x": 20,
+          "y": 320,
+          "textParam": "默认冗余百分比"
+        },
+        {
+          "id": 6,
+          "type": "switch",
+          "x": 210,
+          "y": 260
+        },
+        {
+          "id": 7,
+          "type": "file_call",
+          "x": 400,
+          "y": 120,
+          "textParam": "source_manager.cer"
+        },
+        {
+          "id": 8,
+          "type": "channel_out",
+          "x": 620,
+          "y": 60,
+          "textParam": "backup_src.enable"
+        },
+        {
+          "id": 9,
+          "type": "display_write",
+          "x": 620,
+          "y": 130,
+          "textParam": "main.disp_budget"
+        },
+        {
+          "id": 10,
+          "type": "display_write",
+          "x": 620,
+          "y": 200,
+          "textParam": "main.disp_load"
+        },
+        {
+          "id": 11,
+          "type": "channel_in",
+          "x": 20,
+          "y": 430,
+          "textParam": "net1.order"
+        },
+        {
+          "id": 12,
+          "type": "channel_in",
+          "x": 20,
+          "y": 500,
+          "textParam": "main.net1_order"
+        },
+        {
+          "id": 13,
+          "type": "switch",
+          "x": 210,
+          "y": 460
+        },
+        {
+          "id": 14,
+          "type": "channel_in",
+          "x": 20,
+          "y": 590,
+          "textParam": "net2.order"
+        },
+        {
+          "id": 15,
+          "type": "channel_in",
+          "x": 20,
+          "y": 660,
+          "textParam": "main.net2_order"
+        },
+        {
+          "id": 16,
+          "type": "switch",
+          "x": 210,
+          "y": 620
+        },
+        {
+          "id": 17,
+          "type": "channel_in",
+          "x": 20,
+          "y": 750,
+          "textParam": "net3.order"
+        },
+        {
+          "id": 18,
+          "type": "channel_in",
+          "x": 20,
+          "y": 820,
+          "textParam": "main.net3_order"
+        },
+        {
+          "id": 19,
+          "type": "switch",
+          "x": 210,
+          "y": 780
+        },
+        {
+          "id": 20,
+          "type": "constant",
+          "x": 210,
+          "y": 380,
+          "paramA": 0.0,
+          "textParam": "初始空位"
+        },
+        {
+          "id": 21,
+          "type": "file_call",
+          "x": 420,
+          "y": 440,
+          "textParam": "order_resolver.cer"
+        },
+        {
+          "id": 22,
+          "type": "file_call",
+          "x": 640,
+          "y": 580,
+          "textParam": "order_resolver.cer"
+        },
+        {
+          "id": 23,
+          "type": "file_call",
+          "x": 860,
+          "y": 720,
+          "textParam": "order_resolver.cer"
+        },
+        {
+          "id": 24,
+          "type": "constant",
+          "x": 860,
+          "y": 240,
+          "paramA": 100.0
+        },
+        {
+          "id": 25,
+          "type": "sub",
+          "x": 1030,
+          "y": 200
+        },
+        {
+          "id": 26,
+          "type": "div",
+          "x": 1190,
+          "y": 200
+        },
+        {
+          "id": 27,
+          "type": "clamp",
+          "x": 1350,
+          "y": 200,
+          "paramA": 0.0,
+          "paramB": 1.0
+        },
+        {
+          "id": 28,
+          "type": "var_get",
+          "x": 860,
+          "y": 330,
+          "textParam": "主网总开关"
+        },
+        {
+          "id": 29,
+          "type": "file_call",
+          "x": 1540,
+          "y": 320,
+          "textParam": "net_1.cer"
+        },
+        {
+          "id": 30,
+          "type": "file_call",
+          "x": 1760,
+          "y": 460,
+          "textParam": "net_2.cer"
+        },
+        {
+          "id": 31,
+          "type": "file_call",
+          "x": 1980,
+          "y": 600,
+          "textParam": "net_3.cer"
+        },
+        {
+          "id": 32,
+          "type": "display_write",
+          "x": 1760,
+          "y": 200,
+          "textParam": "main.disp_order1"
+        },
+        {
+          "id": 33,
+          "type": "display_write",
+          "x": 1980,
+          "y": 200,
+          "textParam": "main.disp_order2"
+        },
+        {
+          "id": 34,
+          "type": "display_write",
+          "x": 2200,
+          "y": 200,
+          "textParam": "main.disp_order3"
+        },
+        {
+          "id": 35,
+          "type": "display_write",
+          "x": 1760,
+          "y": 300,
+          "textParam": "main.disp_rpm1"
+        },
+        {
+          "id": 36,
+          "type": "display_write",
+          "x": 1980,
+          "y": 440,
+          "textParam": "main.disp_rpm2"
+        },
+        {
+          "id": 37,
+          "type": "display_write",
+          "x": 2200,
+          "y": 580,
+          "textParam": "main.disp_rpm3"
+        }
+      ],
+      "wires": [
+        {
+          "from": 4,
+          "fromPin": 0,
+          "to": 6,
+          "toPin": 0
+        },
+        {
+          "from": 4,
+          "fromPin": 0,
+          "to": 6,
+          "toPin": 1
+        },
+        {
+          "from": 5,
+          "fromPin": 0,
+          "to": 6,
+          "toPin": 2
+        },
+        {
+          "from": 1,
+          "fromPin": 0,
+          "to": 7,
+          "toPin": 0
+        },
+        {
+          "from": 2,
+          "fromPin": 0,
+          "to": 7,
+          "toPin": 1
+        },
+        {
+          "from": 3,
+          "fromPin": 0,
+          "to": 7,
+          "toPin": 2
+        },
+        {
+          "from": 6,
+          "fromPin": 0,
+          "to": 7,
+          "toPin": 3
+        },
+        {
+          "from": 7,
+          "fromPin": 1,
+          "to": 8,
+          "toPin": 0
+        },
+        {
+          "from": 7,
+          "fromPin": 0,
+          "to": 9,
+          "toPin": 0
+        },
+        {
+          "from": 7,
+          "fromPin": 2,
+          "to": 10,
+          "toPin": 0
+        },
+        {
+          "from": 12,
+          "fromPin": 0,
+          "to": 13,
+          "toPin": 0
+        },
+        {
+          "from": 12,
+          "fromPin": 0,
+          "to": 13,
+          "toPin": 1
+        },
+        {
+          "from": 11,
+          "fromPin": 0,
+          "to": 13,
+          "toPin": 2
+        },
+        {
+          "from": 15,
+          "fromPin": 0,
+          "to": 16,
+          "toPin": 0
+        },
+        {
+          "from": 15,
+          "fromPin": 0,
+          "to": 16,
+          "toPin": 1
+        },
+        {
+          "from": 14,
+          "fromPin": 0,
+          "to": 16,
+          "toPin": 2
+        },
+        {
+          "from": 18,
+          "fromPin": 0,
+          "to": 19,
+          "toPin": 0
+        },
+        {
+          "from": 18,
+          "fromPin": 0,
+          "to": 19,
+          "toPin": 1
+        },
+        {
+          "from": 17,
+          "fromPin": 0,
+          "to": 19,
+          "toPin": 2
+        },
+        {
+          "from": 13,
+          "fromPin": 0,
+          "to": 21,
+          "toPin": 0
+        },
+        {
+          "from": 20,
+          "fromPin": 0,
+          "to": 21,
+          "toPin": 1
+        },
+        {
+          "from": 20,
+          "fromPin": 0,
+          "to": 21,
+          "toPin": 2
+        },
+        {
+          "from": 20,
+          "fromPin": 0,
+          "to": 21,
+          "toPin": 3
+        },
+        {
+          "from": 16,
+          "fromPin": 0,
+          "to": 22,
+          "toPin": 0
+        },
+        {
+          "from": 21,
+          "fromPin": 0,
+          "to": 22,
+          "toPin": 1
+        },
+        {
+          "from": 20,
+          "fromPin": 0,
+          "to": 22,
+          "toPin": 2
+        },
+        {
+          "from": 21,
+          "fromPin": 1,
+          "to": 22,
+          "toPin": 3
+        },
+        {
+          "from": 19,
+          "fromPin": 0,
+          "to": 23,
+          "toPin": 0
+        },
+        {
+          "from": 21,
+          "fromPin": 0,
+          "to": 23,
+          "toPin": 1
+        },
+        {
+          "from": 22,
+          "fromPin": 0,
+          "to": 23,
+          "toPin": 2
+        },
+        {
+          "from": 22,
+          "fromPin": 1,
+          "to": 23,
+          "toPin": 3
+        },
+        {
+          "from": 24,
+          "fromPin": 0,
+          "to": 25,
+          "toPin": 0
+        },
+        {
+          "from": 7,
+          "fromPin": 2,
+          "to": 25,
+          "toPin": 1
+        },
+        {
+          "from": 25,
+          "fromPin": 0,
+          "to": 26,
+          "toPin": 0
+        },
+        {
+          "from": 24,
+          "fromPin": 0,
+          "to": 26,
+          "toPin": 1
+        },
+        {
+          "from": 26,
+          "fromPin": 0,
+          "to": 27,
+          "toPin": 0
+        },
+        {
+          "from": 21,
+          "fromPin": 0,
+          "to": 29,
+          "toPin": 0
+        },
+        {
+          "from": 7,
+          "fromPin": 0,
+          "to": 29,
+          "toPin": 1
+        },
+        {
+          "from": 27,
+          "fromPin": 0,
+          "to": 29,
+          "toPin": 2
+        },
+        {
+          "from": 28,
+          "fromPin": 0,
+          "to": 29,
+          "toPin": 3
+        },
+        {
+          "from": 22,
+          "fromPin": 0,
+          "to": 30,
+          "toPin": 0
+        },
+        {
+          "from": 29,
+          "fromPin": 0,
+          "to": 30,
+          "toPin": 1
+        },
+        {
+          "from": 27,
+          "fromPin": 0,
+          "to": 30,
+          "toPin": 2
+        },
+        {
+          "from": 28,
+          "fromPin": 0,
+          "to": 30,
+          "toPin": 3
+        },
+        {
+          "from": 23,
+          "fromPin": 0,
+          "to": 31,
+          "toPin": 0
+        },
+        {
+          "from": 30,
+          "fromPin": 0,
+          "to": 31,
+          "toPin": 1
+        },
+        {
+          "from": 27,
+          "fromPin": 0,
+          "to": 31,
+          "toPin": 2
+        },
+        {
+          "from": 28,
+          "fromPin": 0,
+          "to": 31,
+          "toPin": 3
+        },
+        {
+          "from": 21,
+          "fromPin": 0,
+          "to": 32,
+          "toPin": 0
+        },
+        {
+          "from": 22,
+          "fromPin": 0,
+          "to": 33,
+          "toPin": 0
+        },
+        {
+          "from": 23,
+          "fromPin": 0,
+          "to": 34,
+          "toPin": 0
+        },
+        {
+          "from": 29,
+          "fromPin": 1,
+          "to": 35,
+          "toPin": 0
+        },
+        {
+          "from": 30,
+          "fromPin": 1,
+          "to": 36,
+          "toPin": 0
+        },
+        {
+          "from": 31,
+          "fromPin": 1,
+          "to": 37,
+          "toPin": 0
+        }
+      ]
+    }
+  ]
+}

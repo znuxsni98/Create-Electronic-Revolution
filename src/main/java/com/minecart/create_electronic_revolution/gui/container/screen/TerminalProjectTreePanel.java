@@ -37,6 +37,7 @@ final class TerminalProjectTreePanel {
     private CreateStyleButton addFolderBtn;
     private CreateStyleButton renameBtn;
     private CreateStyleButton deleteBtn;
+    private CreateStyleButton cloneBtn;
 
     TerminalProjectTreePanel(ControlTerminalScreen host) {
         this.host = host;
@@ -76,11 +77,29 @@ final class TerminalProjectTreePanel {
             host.showToast("已新建目录：" + created.name);
         }, CreateStyleButton.Style.WOOD);
 
-        this.renameBtn = new CreateStyleButton(panelLeft + 4, y2, bw, 14, Component.literal("重命名"), b -> {
+        int bw3 = (panelWidth - 12) / 3;
+        this.cloneBtn = new CreateStyleButton(panelLeft + 4, y2, bw3, 14, Component.literal("克隆"), b -> {
+            NodeGraph g = host.getLocalGraph();
+            ProjectFileTree tree = g.getProjectTree();
+            String srcId = (selectedEntryId != null && !selectedEntryId.isEmpty()) ? selectedEntryId : tree.getActiveFileId();
+            ProjectFileTree.Entry cloned = tree.cloneFileWithSmartPrefix(g, srcId);
+            if (cloned != null) {
+                selectedEntryId = cloned.id;
+                if (tree.switchActiveFile(g, cloned.id)) {
+                    host.onProjectFileSwitched();
+                }
+                host.syncGraphToServer();
+                host.showToast("已克隆并递增前缀：" + cloned.name);
+            } else {
+                host.showToast("请先选择一个 .cer 电路文件");
+            }
+        }, CreateStyleButton.Style.BRASS);
+
+        this.renameBtn = new CreateStyleButton(panelLeft + 6 + bw3, y2, bw3, 14, Component.literal("改名"), b -> {
             beginRenameSelected();
         }, CreateStyleButton.Style.WOOD);
 
-        this.deleteBtn = new CreateStyleButton(panelLeft + 6 + bw, y2, bw, 14, Component.literal("删除"), b -> {
+        this.deleteBtn = new CreateStyleButton(panelLeft + 8 + bw3 * 2, y2, panelWidth - 12 - bw3 * 2, 14, Component.literal("删除"), b -> {
             NodeGraph g = host.getLocalGraph();
             ProjectFileTree tree = g.getProjectTree();
             if (selectedEntryId == null || selectedEntryId.isEmpty()) return;
@@ -168,6 +187,7 @@ final class TerminalProjectTreePanel {
 
         addFileBtn.render(gui, mouseX, mouseY, partialTick);
         addFolderBtn.render(gui, mouseX, mouseY, partialTick);
+        cloneBtn.render(gui, mouseX, mouseY, partialTick);
         renameBtn.render(gui, mouseX, mouseY, partialTick);
         deleteBtn.render(gui, mouseX, mouseY, partialTick);
 
@@ -228,6 +248,7 @@ final class TerminalProjectTreePanel {
         }
         if (addFileBtn.mouseClicked(mouseX, mouseY, button)) return true;
         if (addFolderBtn.mouseClicked(mouseX, mouseY, button)) return true;
+        if (cloneBtn.mouseClicked(mouseX, mouseY, button)) return true;
         if (renameBtn.mouseClicked(mouseX, mouseY, button)) return true;
         if (deleteBtn.mouseClicked(mouseX, mouseY, button)) return true;
 

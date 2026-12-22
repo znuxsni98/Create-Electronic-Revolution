@@ -3,6 +3,8 @@ package com.minecart.create_electronic_revolution.wireless;
 import com.minecart.create_electronic_revolution.Config;
 import com.minecart.create_electronic_revolution.computer.ComputerState;
 import com.minecart.create_electronic_revolution.init.blockentity.rack.ControlTerminalBlockEntity;
+import com.minecart.create_electronic_revolution.init.blockentity.wireless.WirelessRelayBlockEntity;
+import org.jetbrains.annotations.Nullable;
 import com.minecart.create_electronic_revolution.init.item.custom.NetworkConnectorItem;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
@@ -34,8 +36,13 @@ import java.util.concurrent.ConcurrentHashMap;
  */
 public final class WirelessNetworkManager {
 
-    public record LinkStatus(boolean terminalOnline, boolean inRange, int hops, double directDistance) {
-        public static final LinkStatus UNBOUND = new LinkStatus(false, false, -1, 0.0);
+    public record LinkStatus(boolean terminalOnline, boolean inRange, int hops, double directDistance,
+                             @Nullable BlockPos parentRelayPos) {
+        public static final LinkStatus UNBOUND = new LinkStatus(false, false, -1, 0.0, null);
+
+        public LinkStatus(boolean terminalOnline, boolean inRange, int hops, double directDistance) {
+            this(terminalOnline, inRange, hops, directDistance, null);
+        }
     }
 
     public record NetworkDeviceInfo(
@@ -47,22 +54,33 @@ public final class WirelessNetworkManager {
             boolean online,
             int hops,
             double liveValue,
-            boolean bound
+            boolean bound,
+            String autoGroupName,
+            String customKey
     ) {
         public NetworkDeviceInfo(
-                BlockPos pos,
-                String deviceType,
-                String label,
-                String frequency,
-                boolean actuator,
-                boolean online,
-                int hops,
-                double liveValue
+                BlockPos pos, String deviceType, String label, String frequency,
+                boolean actuator, boolean online, int hops, double liveValue
         ) {
-            this(pos, deviceType, label, frequency, actuator, online, hops, liveValue, true);
+            this(pos, deviceType, label, frequency, actuator, online, hops, liveValue, true, "", "");
+        }
+
+        public NetworkDeviceInfo(
+                BlockPos pos, String deviceType, String label, String frequency,
+                boolean actuator, boolean online, int hops, double liveValue, boolean bound
+        ) {
+            this(pos, deviceType, label, frequency, actuator, online, hops, liveValue, bound, "", "");
+        }
+
+        public NetworkDeviceInfo withAutoGroup(String groupName) {
+            return new NetworkDeviceInfo(pos, deviceType, label, frequency, actuator, online, hops, liveValue, bound,
+                    groupName == null ? "" : groupName, customKey == null ? "" : customKey);
         }
 
         public String deviceKey() {
+            if (customKey != null && !customKey.isEmpty()) {
+                return customKey;
+            }
             return pos.getX() + "," + pos.getY() + "," + pos.getZ();
         }
 
@@ -77,6 +95,12 @@ public final class WirelessNetworkManager {
             tag.putInt("Hops", hops);
             tag.putDouble("Val", liveValue);
             tag.putBoolean("Bound", bound);
+            if (autoGroupName != null && !autoGroupName.isEmpty()) {
+                tag.putString("AutoGrp", autoGroupName);
+            }
+            if (customKey != null && !customKey.isEmpty()) {
+                tag.putString("Key", customKey);
+            }
             return tag;
         }
 
@@ -91,7 +115,9 @@ public final class WirelessNetworkManager {
                     tag.getBoolean("Online"),
                     tag.getInt("Hops"),
                     tag.getDouble("Val"),
-                    bound
+                    bound,
+                    tag.getString("AutoGrp"),
+                    tag.getString("Key")
             );
         }
     }
@@ -100,6 +126,7 @@ public final class WirelessNetworkManager {
     private static final Map<ResourceKey<Level>, Map<BlockPos, Set<BlockPos>>> HUBS_BY_TERMINAL = new ConcurrentHashMap<>();
     private static final Map<ResourceKey<Level>, Map<BlockPos, Map<BlockPos, NetworkDeviceInfo>>> DEVICES_BY_TERMINAL = new ConcurrentHashMap<>();
     private static final Map<ResourceKey<Level>, Map<BlockPos, NetworkDeviceInfo>> LOADED_DEVICES = new ConcurrentHashMap<>();
+    private static final Map<ResourceKey<Level>, Map<BlockPos, List<NetworkDeviceInfo>>> LOADED_CONSOLE_WIDGETS = new ConcurrentHashMap<>();
 
     private WirelessNetworkManager() {
     }
@@ -177,6 +204,25 @@ public final class WirelessNetworkManager {
         LOADED_DEVICES
                 .computeIfAbsent(level.dimension(), k -> new ConcurrentHashMap<>())
                 .put(info.pos().immutable(), info);
+    }
+
+    public static void registerLoadedConsoleWidgets(Level level, BlockPos controllerPos, List<NetworkDeviceInfo> widgets) {
+        if (level == null || level.isClientSide || controllerPos == null) return;
+        if (widgets == null || widgets.isEmpty()) {
+            unregisterLoadedConsoleWidgets(level, controllerPos);
+            return;
+        }
+        LOADED_CONSOLE_WIDGETS
+                .computeIfAbsent(level.dimension(), k -> new ConcurrentHashMap<>())
+                .put(controllerPos.immutable(), List.copyOf(widgets));
+    }
+
+    public static void unregisterLoadedConsoleWidgets(Level level, BlockPos controllerPos) {
+        if (level == null || level.isClientSide || controllerPos == null) return;
+        Map<BlockPos, List<NetworkDeviceInfo>> dimMap = LOADED_CONSOLE_WIDGETS.get(level.dimension());
+        if (dimMap != null) {
+            dimMap.remove(controllerPos);
+        }
     }
 
     public static void unregisterLoadedDevice(Level level, BlockPos devicePos) {
@@ -322,10 +368,33 @@ public final class WirelessNetworkManager {
             }
         }
 
-        if (merged.isEmpty()) {
+        // 为通过中继器接入的设备自动赋予所属中继器分组（仅当对应中继器开启自动分组时）
+        int devRange = Config.SPEC.isLoaded() ? Config.WIRELESS_RELAY_RANGE.get() : 64;
+        List<NetworkDeviceInfo> list = new ArrayList<>();
+        for (NetworkDeviceInfo info : merged.values()) {
+            NetworkDeviceInfo enriched = info;
+            if ((info.autoGroupName() == null || info.autoGroupName().isEmpty()) && !"relay".equals(info.deviceType())) {
+                LinkStatus ls = checkLink(level, anchor, info.pos(), devRange);
+                BlockPos rPos = ls.parentRelayPos();
+                if (rPos != null && level.isLoaded(rPos) && level.getBlockEntity(rPos) instanceof WirelessRelayBlockEntity relay
+                        && relay.isAutoGroupEnabled()) {
+                    enriched = info.withAutoGroup("中继器 (" + rPos.getX() + "," + rPos.getY() + "," + rPos.getZ() + ")");
+                }
+            }
+            list.add(enriched);
+        }
+        // 追加同维度已加载控制台的功能结构条目（自带控制台分组名，若控制台关闭自动分组则为空）
+        Map<BlockPos, List<NetworkDeviceInfo>> consoleMap = LOADED_CONSOLE_WIDGETS.get(level.dimension());
+        if (consoleMap != null && !consoleMap.isEmpty()) {
+            for (Map.Entry<BlockPos, List<NetworkDeviceInfo>> ce : consoleMap.entrySet()) {
+                if (level.isLoaded(ce.getKey())) {
+                    list.addAll(ce.getValue());
+                }
+            }
+        }
+        if (list.isEmpty()) {
             return List.of();
         }
-        List<NetworkDeviceInfo> list = new ArrayList<>(merged.values());
         list.sort(Comparator.comparing(NetworkDeviceInfo::bound).reversed()
                 .thenComparing(NetworkDeviceInfo::deviceType)
                 .thenComparing(NetworkDeviceInfo::deviceKey));
@@ -379,7 +448,7 @@ public final class WirelessNetworkManager {
         int effectiveRange = hubs.isEmpty() ? deviceRange : Math.max(deviceRange, hubRange);
 
         LinkStatus reach = checkReachableFromAnchors(level, anchor, hubs, targetPos, effectiveRange);
-        return new LinkStatus(true, reach.inRange(), reach.hops(), directDist);
+        return new LinkStatus(true, reach.inRange(), reach.hops(), directDist, reach.parentRelayPos());
     }
 
     private static LinkStatus checkReachableFromAnchors(Level level, BlockPos primaryAnchor,
@@ -425,7 +494,7 @@ public final class WirelessNetworkManager {
         while (!queue.isEmpty()) {
             HopNode cur = queue.poll();
             if (cur.hops > 0 && cur.pos.distSqr(targetPos) <= finalHopSq) {
-                return new LinkStatus(true, true, cur.hops, minDist);
+                return new LinkStatus(true, true, cur.hops, minDist, cur.pos);
             }
             if (cur.hops >= 16) {
                 continue;
@@ -451,5 +520,6 @@ public final class WirelessNetworkManager {
         HUBS_BY_TERMINAL.clear();
         DEVICES_BY_TERMINAL.clear();
         LOADED_DEVICES.clear();
+        LOADED_CONSOLE_WIDGETS.clear();
     }
 }

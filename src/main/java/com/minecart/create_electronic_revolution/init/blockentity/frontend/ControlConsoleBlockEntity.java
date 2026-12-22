@@ -1,6 +1,7 @@
 package com.minecart.create_electronic_revolution.init.blockentity.frontend;
 
 import com.minecart.create_electronic_revolution.computer.graph.SimpleChannelBus;
+import com.minecart.create_electronic_revolution.wireless.WirelessNetworkManager;
 import com.minecart.create_electronic_revolution.init.ModBlockEntities;
 import com.minecart.create_electronic_revolution.init.block.custom.frontend.ControlConsoleBlock;
 import com.simibubi.create.api.equipment.goggles.IHaveGoggleInformation;
@@ -125,7 +126,7 @@ public class ControlConsoleBlockEntity extends BlockEntity implements IHaveGoggl
 
         public ConsoleWidget(int id, int type, int gx, int gy) {
             this.id = id;
-            this.type = Math.max(1, Math.min(TYPE_MINI_DISPLAY, type));
+            this.type = Math.max(1, Math.min(TYPE_KEYPAD, type));
             int[] b = getSizeBounds(this.type);
             this.gx = gx;
             this.gy = gy;
@@ -255,6 +256,57 @@ public class ControlConsoleBlockEntity extends BlockEntity implements IHaveGoggl
     private int nextWidgetId = 1;
     private int tickCounter = 0;
     private boolean waxed = false;
+    private boolean autoGroupEnabled = true;
+    /** 动力合成器式共享边断开掩码（按 6 向 Direction.get3DDataValue() 位标记） */
+    private int crafterSeveredMask = 0;
+    private int netSyncTicker = 0;
+
+    public boolean isAutoGroupEnabled() { return resolveController().autoGroupEnabled; }
+    public void setAutoGroupEnabled(boolean enabled) {
+        ControlConsoleBlockEntity ctrl = resolveController();
+        ctrl.autoGroupEnabled = enabled;
+        ctrl.setChanged();
+        ctrl.syncToTrackingClients();
+    }
+    public boolean isEdgeSevered(Direction dir) {
+        return dir != null && (crafterSeveredMask & (1 << dir.get3DDataValue())) != 0;
+    }
+    public void setEdgeSevered(Direction dir, boolean severed) {
+        if (dir == null) return;
+        int bit = 1 << dir.get3DDataValue();
+        if (severed) crafterSeveredMask |= bit; else crafterSeveredMask &= ~bit;
+        setChanged();
+        syncToTrackingClients();
+    }
+    public static boolean toggleCrafterConnection(Level level, BlockPos pos, Direction edgeDir, Player player) {
+        if (level == null || level.isClientSide || edgeDir == null) return false;
+        BlockState st = level.getBlockState(pos);
+        if (!(st.getBlock() instanceof ControlConsoleBlock cb)) return false;
+        Direction facing = st.getValue(ControlConsoleBlock.FACING);
+        boolean vertical = cb.isVertical();
+        BlockPos nbPos = pos.relative(edgeDir);
+        if (!isMatchingConsole(level, nbPos, facing, vertical)) return false;
+        if (!(level.getBlockEntity(pos) instanceof ControlConsoleBlockEntity beA)
+                || !(level.getBlockEntity(nbPos) instanceof ControlConsoleBlockEntity beB)) return false;
+        if (beA.resolveController().isWaxed() || beB.resolveController().isWaxed()) {
+            if (player != null) {
+                player.displayClientMessage(Component.literal("控制台已涂蜡锁定，请先用斧头除蜡后再拆分/合并")
+                        .withStyle(ChatFormatting.RED), true);
+            }
+            return false;
+        }
+        boolean nextSevered = !beA.isEdgeSevered(edgeDir);
+        beA.setEdgeSevered(edgeDir, nextSevered);
+        beB.setEdgeSevered(edgeDir.getOpposite(), nextSevered);
+        rebuildMultiblockAround(level, pos, facing, vertical);
+        rebuildMultiblockAround(level, nbPos, facing, vertical);
+        level.playSound(null, pos, SoundEvents.IRON_TRAPDOOR_OPEN, SoundSource.BLOCKS, 0.7F, nextSevered ? 0.85F : 1.25F);
+        if (player != null) {
+            player.displayClientMessage(Component.literal(nextSevered ? "已断开控制台共享边（独立面板）" : "已重新连接控制台共享边")
+                    .withStyle(nextSevered ? ChatFormatting.YELLOW : ChatFormatting.GREEN), true);
+        }
+        return true;
+    }
 
     public ControlConsoleBlockEntity(BlockPos pos, BlockState state) {
         super(ModBlockEntities.CONTROL_CONSOLE.get(), pos, state);
@@ -377,9 +429,14 @@ public class ControlConsoleBlockEntity extends BlockEntity implements IHaveGoggl
         visited.add(seed);
         while (!queue.isEmpty() && visited.size() < 64) {
             BlockPos cur = queue.poll();
+            ControlConsoleBlockEntity curBe = level.getBlockEntity(cur) instanceof ControlConsoleBlockEntity cbe ? cbe : null;
             for (Direction d : searchDirs) {
+                if (curBe != null && curBe.isEdgeSevered(d)) continue;
                 BlockPos nb = cur.relative(d);
                 if (!visited.contains(nb) && isMatchingConsole(level, nb, facing, vertical)) {
+                    if (level.getBlockEntity(nb) instanceof ControlConsoleBlockEntity nbBe && nbBe.isEdgeSevered(d.getOpposite())) {
+                        continue;
+                    }
                     visited.add(nb);
                     queue.add(nb);
                 }
@@ -543,6 +600,11 @@ public class ControlConsoleBlockEntity extends BlockEntity implements IHaveGoggl
      * 生存模式下按各组件净增减数量自动扣除新增组件物品、返还移除组件物品；创造模式免消耗。
      */
     public void applyConfigWithPlayer(@Nullable ServerPlayer player, String title, List<ConsoleWidget> updated) {
+        applyConfigWithPlayer(player, title, updated, resolveController().autoGroupEnabled);
+    }
+
+    public void applyConfigWithPlayer(@Nullable ServerPlayer player, String title, List<ConsoleWidget> updated, boolean autoGroup) {
+        resolveController().autoGroupEnabled = autoGroup;
         ControlConsoleBlockEntity ctrl = resolveController();
         if (ctrl.isWaxed()) {
             if (player != null) {
@@ -761,7 +823,37 @@ public class ControlConsoleBlockEntity extends BlockEntity implements IHaveGoggl
         return handled;
     }
 
+    @Override
+    public void setRemoved() {
+        if (level != null && !level.isClientSide) {
+            WirelessNetworkManager.unregisterLoadedConsoleWidgets(level, worldPosition);
+        }
+        super.setRemoved();
+    }
+
     public void serverTick(Level level, BlockPos pos, BlockState state) {
+        if (!level.isClientSide) {
+            if (!isController()) {
+                WirelessNetworkManager.unregisterLoadedConsoleWidgets(level, worldPosition);
+            } else if (++netSyncTicker >= 20) {
+                netSyncTicker = 0;
+                List<WirelessNetworkManager.NetworkDeviceInfo> entries = new ArrayList<>();
+                String grpName = autoGroupEnabled
+                        ? ("控制台: " + (consoleTitle == null || consoleTitle.isBlank() ? "自定义控制台" : consoleTitle)
+                           + " (" + pos.getX() + "," + pos.getY() + "," + pos.getZ() + ")")
+                        : "";
+                for (ConsoleWidget w : widgets) {
+                    if (w == null || w.channel == null || w.channel.isBlank()) continue;
+                    boolean isActuator = (w.type == TYPE_GAUGE || w.type == TYPE_LAMP || w.type == TYPE_MINI_DISPLAY);
+                    String lbl = (w.label == null || w.label.isBlank() ? TYPE_NAMES[Math.max(0, Math.min(TYPE_KEYPAD, w.type))] : w.label)
+                            + " [" + w.channel + "]";
+                    String key = "console:" + pos.getX() + "," + pos.getY() + "," + pos.getZ() + ":" + w.id;
+                    entries.add(new WirelessNetworkManager.NetworkDeviceInfo(
+                            pos, "console_widget", lbl, w.channel, isActuator, true, 0, w.currentValue, true, grpName, key));
+                }
+                WirelessNetworkManager.registerLoadedConsoleWidgets(level, pos, entries);
+            }
+        }
         if (level.isClientSide || !isController()) {
             return;
         }
@@ -867,6 +959,8 @@ public class ControlConsoleBlockEntity extends BlockEntity implements IHaveGoggl
         tag.putInt("SpanD", getSpanD());
         tag.putInt("NextId", nextWidgetId);
         tag.putBoolean("Waxed", waxed);
+        tag.putBoolean("AutoGroup", autoGroupEnabled);
+        tag.putInt("SeveredMask", crafterSeveredMask);
         ListTag list = new ListTag();
         for (ConsoleWidget w : widgets) {
             list.add(w.toNbt());
@@ -885,6 +979,8 @@ public class ControlConsoleBlockEntity extends BlockEntity implements IHaveGoggl
         this.spanD = Math.max(1, Math.min(MAX_MERGE_SPAN, tag.contains("SpanD") ? tag.getInt("SpanD") : 1));
         this.nextWidgetId = Math.max(1, tag.getInt("NextId"));
         this.waxed = tag.getBoolean("Waxed");
+        this.autoGroupEnabled = !tag.contains("AutoGroup") || tag.getBoolean("AutoGroup");
+        this.crafterSeveredMask = tag.getInt("SeveredMask");
         this.widgets.clear();
         if (tag.contains("Widgets", Tag.TAG_LIST)) {
             ListTag list = tag.getList("Widgets", Tag.TAG_COMPOUND);

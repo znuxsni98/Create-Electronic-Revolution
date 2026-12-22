@@ -105,6 +105,10 @@ public class GroupTreeData {
     public record FlatRow(boolean isGroup, int depth, @Nullable GroupNode group, @Nullable String itemKey, int groupItemCount) {}
 
     private final List<GroupNode> rootGroups = new ArrayList<>();
+    /** 玩家手动归组/移出过的条目键：玩家分组优先级始终大于自动分组 */
+    private final Set<String> manualKeys = new LinkedHashSet<>();
+    /** 由中继器/控制台自动创建的分组名称集合 */
+    private final Set<String> autoGroupNames = new LinkedHashSet<>();
 
     public List<GroupNode> getRootGroups() {
         return rootGroups;
@@ -246,6 +250,7 @@ public class GroupTreeData {
 
     public void assignItem(String itemKey, @Nullable UUID targetGroupId) {
         if (itemKey == null || itemKey.isEmpty()) return;
+        manualKeys.add(itemKey);
         removeItemEverywhere(itemKey);
         if (targetGroupId != null) {
             GroupNode g = findGroup(targetGroupId);
@@ -254,6 +259,68 @@ public class GroupTreeData {
                 g.collapsed = false;
             }
         }
+    }
+
+    /**
+     * 按中继器/控制台推荐的自动分组名同步条目：
+     * 玩家手动分组（manualKeys 或已位于非自动组中）优先级严格大于自动分组，绝不被覆盖。
+     */
+    public boolean syncAutoGroups(java.util.Map<String, String> itemToAutoGroup) {
+        if (itemToAutoGroup == null) return false;
+        boolean changed = false;
+        for (java.util.Map.Entry<String, String> e : itemToAutoGroup.entrySet()) {
+            String key = e.getKey();
+            String desiredGroup = e.getValue() == null ? "" : e.getValue().trim();
+            if (key == null || key.isEmpty() || manualKeys.contains(key)) {
+                continue;
+            }
+            UUID curGroupId = findGroupOfItem(key);
+            GroupNode curGroup = curGroupId != null ? findGroup(curGroupId) : null;
+            if (curGroup != null && !autoGroupNames.contains(curGroup.name)) {
+                // 已在玩家手动分组中，不覆盖
+                continue;
+            }
+            if (desiredGroup.isEmpty()) {
+                if (curGroup != null && autoGroupNames.contains(curGroup.name)) {
+                    curGroup.itemKeys.remove(key);
+                    changed = true;
+                }
+                continue;
+            }
+            if (curGroup != null && desiredGroup.equals(curGroup.name)) {
+                continue;
+            }
+            if (curGroup != null) {
+                curGroup.itemKeys.remove(key);
+            }
+            GroupNode target = findGroupByName(rootGroups, desiredGroup);
+            if (target == null) {
+                target = GroupNode.create(desiredGroup);
+                rootGroups.add(target);
+                autoGroupNames.add(desiredGroup);
+            } else {
+                autoGroupNames.add(desiredGroup);
+            }
+            if (!target.itemKeys.contains(key)) {
+                target.itemKeys.add(key);
+            }
+            changed = true;
+        }
+        // 清理已空且属于自动创建的分组
+        if (rootGroups.removeIf(g -> autoGroupNames.contains(g.name) && g.itemKeys.isEmpty() && g.children.isEmpty())) {
+            changed = true;
+        }
+        return changed;
+    }
+
+    @Nullable
+    private GroupNode findGroupByName(List<GroupNode> list, String name) {
+        for (GroupNode g : list) {
+            if (name.equals(g.name)) return g;
+            GroupNode sub = findGroupByName(g.children, name);
+            if (sub != null) return sub;
+        }
+        return null;
     }
 
     @Nullable
@@ -360,6 +427,16 @@ public class GroupTreeData {
             list.add(g.toNbt());
         }
         tag.put("Groups", list);
+        if (!manualKeys.isEmpty()) {
+            ListTag mk = new ListTag();
+            for (String k : manualKeys) mk.add(StringTag.valueOf(k));
+            tag.put("ManualKeys", mk);
+        }
+        if (!autoGroupNames.isEmpty()) {
+            ListTag ag = new ListTag();
+            for (String n : autoGroupNames) ag.add(StringTag.valueOf(n));
+            tag.put("AutoGroupNames", ag);
+        }
         return tag;
     }
 
@@ -370,6 +447,16 @@ public class GroupTreeData {
         for (int i = 0; i < list.size(); i++) {
             data.rootGroups.add(GroupNode.fromNbt(list.getCompound(i)));
         }
+        ListTag mk = tag.getList("ManualKeys", Tag.TAG_STRING);
+        for (int i = 0; i < mk.size(); i++) {
+            String k = mk.getString(i);
+            if (!k.isEmpty()) data.manualKeys.add(k);
+        }
+        ListTag ag = tag.getList("AutoGroupNames", Tag.TAG_STRING);
+        for (int i = 0; i < ag.size(); i++) {
+            String n = ag.getString(i);
+            if (!n.isEmpty()) data.autoGroupNames.add(n);
+        }
         return data;
     }
 
@@ -378,6 +465,8 @@ public class GroupTreeData {
         for (GroupNode g : rootGroups) {
             c.rootGroups.add(g.copy());
         }
+        c.manualKeys.addAll(manualKeys);
+        c.autoGroupNames.addAll(autoGroupNames);
         return c;
     }
 }

@@ -6,7 +6,15 @@ import com.minecart.create_electronic_revolution.init.ModBlockEntities;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
+import net.minecraft.ChatFormatting;
+import net.minecraft.network.chat.Component;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.block.BaseEntityBlock;
+import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.RenderShape;
 import net.minecraft.world.level.block.entity.BlockEntity;
@@ -61,5 +69,20 @@ public class WirelessRelayBlock extends BaseEntityBlock {
         }
         return createTickerHelper(type, ModBlockEntities.WIRELESS_RELAY.get(),
                 (lvl, p, st, be) -> be.serverTick());
+    }
+
+    @Override
+    public InteractionResult use(BlockState state, Level level, BlockPos pos, Player player,
+                                 InteractionHand hand, BlockHitResult hit) {
+        if (hand == InteractionHand.MAIN_HAND && player.isShiftKeyDown() && player.getItemInHand(hand).isEmpty()) {
+            if (!level.isClientSide && level.getBlockEntity(pos) instanceof WirelessRelayBlockEntity be) {
+                boolean enabled = be.toggleAutoGroup();
+                level.playSound(null, pos, SoundEvents.UI_BUTTON_CLICK.value(), SoundSource.BLOCKS, 0.7F, enabled ? 1.2F : 0.85F);
+                player.displayClientMessage(Component.literal("中继站自动分组：" + (enabled ? "已开启" : "已关闭"))
+                        .withStyle(enabled ? ChatFormatting.GREEN : ChatFormatting.GRAY), true);
+            }
+            return InteractionResult.sidedSuccess(level.isClientSide);
+        }
+        return super.use(state, level, pos, player, hand, hit);
     }
 }

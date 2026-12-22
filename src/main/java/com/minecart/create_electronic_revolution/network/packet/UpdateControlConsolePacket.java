@@ -18,12 +18,15 @@ public class UpdateControlConsolePacket {
     private final BlockPos pos;
     private final String title;
     private final List<ControlConsoleBlockEntity.ConsoleWidget> widgets;
+    private final boolean autoGroupEnabled;
 
     public UpdateControlConsolePacket(BlockPos pos, String title,
-                                      List<ControlConsoleBlockEntity.ConsoleWidget> widgets) {
+                                      List<ControlConsoleBlockEntity.ConsoleWidget> widgets,
+                                      boolean autoGroupEnabled) {
         this.pos = pos;
         this.title = title == null ? "" : title;
         this.widgets = widgets == null ? List.of() : widgets;
+        this.autoGroupEnabled = autoGroupEnabled;
     }
 
     public UpdateControlConsolePacket(FriendlyByteBuf buf) {
@@ -55,6 +58,7 @@ public class UpdateControlConsolePacket {
             list.add(w);
         }
         this.widgets = list;
+        this.autoGroupEnabled = !buf.isReadable() || buf.readBoolean();
     }
 
     public void toBytes(FriendlyByteBuf buf) {
@@ -83,6 +87,7 @@ public class UpdateControlConsolePacket {
             buf.writeDouble(w.step);
             buf.writeDouble(w.currentValue);
         }
+        buf.writeBoolean(autoGroupEnabled);
     }
 
     public boolean handle(Supplier<NetworkEvent.Context> ctxSupplier) {
@@ -91,7 +96,7 @@ public class UpdateControlConsolePacket {
         if (player != null && player.level().isLoaded(pos)
                 && player.distanceToSqr(pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5) <= 256.0) {
             if (player.level().getBlockEntity(pos) instanceof ControlConsoleBlockEntity console) {
-                console.applyConfigWithPlayer(player, title, widgets);
+                console.applyConfigWithPlayer(player, title, widgets, autoGroupEnabled);
             }
         }
         ctx.setPacketHandled(true);

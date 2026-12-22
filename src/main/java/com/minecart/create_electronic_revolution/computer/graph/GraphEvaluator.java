@@ -45,8 +45,10 @@ public class GraphEvaluator {
     private final Map<Integer, List<String>> lastListOutputs = new HashMap<>();
     private final Map<String, Double> internalBus = new HashMap<>();
     private final Map<String, GraphEvaluator> fileCallEvaluators = new HashMap<>();
-    private double[] fileCallArgs = new double[]{0.0, 0.0, 0.0};
-    private double[] fileCallResults = new double[]{0.0, 0.0};
+    private double[] fileCallArgs = new double[]{0.0, 0.0, 0.0, 0.0};
+    private double[] fileCallResults = new double[]{0.0, 0.0, 0.0};
+    private ProjectFileTree rootProjectTree = null;
+    private final Map<String, Integer> fileCallNbtHash = new HashMap<>();
     private int callDepth = 0;
     private final Map<Integer, double[]> lastMultiOutputs = new HashMap<>();
     private final Map<Integer, Integer> lastRedstoneByNode = new HashMap<>();
@@ -478,11 +480,12 @@ public class GraphEvaluator {
             double[] multiOut;
 
             if (node.type == NodeType.FILE_INPUT) {
-                multiOut = new double[]{fileCallArgs[0], fileCallArgs[1], fileCallArgs[2]};
+                multiOut = new double[]{fileCallArgs[0], fileCallArgs[1], fileCallArgs[2], fileCallArgs[3]};
             } else if (node.type == NodeType.FILE_OUTPUT) {
                 fileCallResults[0] = in.length > 0 ? in[0] : 0.0;
                 fileCallResults[1] = in.length > 1 ? in[1] : 0.0;
-                multiOut = new double[]{fileCallResults[0]};
+                fileCallResults[2] = in.length > 2 ? in[2] : 0.0;
+                multiOut = new double[]{fileCallResults[0], fileCallResults[1], fileCallResults[2]};
             } else if (node.type == NodeType.FILE_CALL) {
                 multiOut = evaluateFileCall(node, in, level, incomingRedstone, timingUnlocked);
             } else if (node.type == NodeType.SUBGRAPH && node.subGraph != null) {
@@ -1238,27 +1241,39 @@ public class GraphEvaluator {
 
     private double[] evaluateFileCall(GraphNode node, double[] in, Level level, int incomingRedstone, boolean timingUnlocked) {
         if (callDepth >= 8 || currentEvalGraph == null || node.textParam == null || node.textParam.isBlank()) {
-            return new double[]{0.0, 0.0};
+            return new double[]{0.0, 0.0, 0.0};
         }
-        ProjectFileTree.Entry target = currentEvalGraph.getProjectTree().findFileByName(node.textParam);
+        ProjectFileTree tree = this.rootProjectTree != null ? this.rootProjectTree : currentEvalGraph.getProjectTree();
+        if (tree == null) {
+            return new double[]{0.0, 0.0, 0.0};
+        }
+        ProjectFileTree.Entry target = tree.findFileByName(node.textParam);
         if (target == null || target.graphNbt == null || target.graphNbt.isEmpty()) {
-            return new double[]{0.0, 0.0};
+            return new double[]{0.0, 0.0, 0.0};
         }
         NodeGraph sub = NodeGraph.fromNbt(target.graphNbt);
-        GraphEvaluator subEval = fileCallEvaluators.computeIfAbsent(target.id, k -> new GraphEvaluator());
+        String callKey = target.id + "#" + node.id;
+        GraphEvaluator subEval = fileCallEvaluators.computeIfAbsent(callKey, k -> new GraphEvaluator());
         subEval.callDepth = this.callDepth + 1;
+        subEval.rootProjectTree = tree;
+        int nbtHash = target.graphNbt.hashCode();
+        Integer prevHash = fileCallNbtHash.get(callKey);
+        if (prevHash == null || prevHash != nbtHash || !subEval.initialized) {
+            subEval.recompile(sub);
+            fileCallNbtHash.put(callKey, nbtHash);
+        }
         subEval.variables.putAll(this.variables);
         subEval.internalBus.putAll(this.internalBus);
         subEval.fileCallArgs = new double[]{
                 in.length > 0 ? in[0] : 0.0,
                 in.length > 1 ? in[1] : 0.0,
-                in.length > 2 ? in[2] : 0.0
+                in.length > 2 ? in[2] : 0.0,
+                in.length > 3 ? in[3] : 0.0
         };
-        subEval.fileCallResults = new double[]{0.0, 0.0};
-        subEval.recompile(sub);
+        subEval.fileCallResults = new double[]{0.0, 0.0, 0.0};
         subEval.evaluate(level, sub, incomingRedstone, timingUnlocked);
         this.variables.putAll(subEval.variables);
         this.internalBus.putAll(subEval.internalBus);
-        return new double[]{subEval.fileCallResults[0], subEval.fileCallResults[1]};
+        return new double[]{subEval.fileCallResults[0], subEval.fileCallResults[1], subEval.fileCallResults[2]};
     }
 }

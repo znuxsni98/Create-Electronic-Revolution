@@ -31,7 +31,8 @@ public final class PresetProgramManager {
     private static final Map<String, PresetDefinition> CACHE = new ConcurrentHashMap<>();
 
     public static final List<String> BUILTIN_IDS = List.of(
-            "create_electronic_revolution:stress_auto_speed"
+            "create_electronic_revolution:stress_auto_speed",
+            "create_electronic_revolution:hierarchical_stress_control"
     );
 
     public record PresetDefinition(String id, String title, String description, NodeGraph templateGraph) {
@@ -117,6 +118,10 @@ public final class PresetProgramManager {
         String title = root.has("title") ? root.get("title").getAsString() : fullId;
         String desc = root.has("description") ? root.get("description").getAsString() : "";
 
+        if (root.has("files") && root.get("files").isJsonArray()) {
+            return parseMultiFilePresetJson(fullId, title, desc, root);
+        }
+
         NodeGraph graph = new NodeGraph();
 
         if (root.has("variables") && root.get("variables").isJsonObject()) {
@@ -181,5 +186,111 @@ public final class PresetProgramManager {
             clean = clean.substring(1);
         }
         return clean;
+    }
+
+    private static PresetDefinition parseMultiFilePresetJson(String fullId, String title, String desc, JsonObject root) {
+        NodeGraph mainGraph = new NodeGraph();
+        ProjectFileTree tree = mainGraph.getProjectTree();
+        tree.ensureInitialized();
+        JsonArray files = root.getAsJsonArray("files");
+        Map<String, String> folderIds = new java.util.HashMap<>();
+        folderIds.put("", ProjectFileTree.ROOT_ID);
+        folderIds.put("src", "dir_src");
+        boolean mainLoaded = false;
+
+        for (JsonElement fel : files) {
+            if (!fel.isJsonObject()) continue;
+            JsonObject fobj = fel.getAsJsonObject();
+            String folder = fobj.has("folder") ? fobj.get("folder").getAsString().trim() : "";
+            String name = fobj.has("name") ? fobj.get("name").getAsString().trim() : "circuit.cer";
+            if (!name.endsWith(".cer")) name += ".cer";
+
+            NodeGraph subGraph = buildSingleGraphFromJson(fobj);
+            if ("main.cer".equalsIgnoreCase(name) && !mainLoaded) {
+                // 主文件直接装载到 mainGraph 和 file_main
+                mainGraph = subGraph;
+                tree = mainGraph.getProjectTree();
+                tree.ensureInitialized();
+                ProjectFileTree.Entry mainEntry = tree.findById("file_main");
+                if (mainEntry != null) {
+                    mainEntry.graphNbt = subGraph.toWorkingCanvasNbt();
+                }
+                mainLoaded = true;
+            }
+        }
+
+        // 第二遍：写入所有子文件（确保 mainGraph 与 tree 已就绪）
+        tree = mainGraph.getProjectTree();
+        tree.ensureInitialized();
+        for (JsonElement fel : files) {
+            if (!fel.isJsonObject()) continue;
+            JsonObject fobj = fel.getAsJsonObject();
+            String folder = fobj.has("folder") ? fobj.get("folder").getAsString().trim() : "";
+            String name = fobj.has("name") ? fobj.get("name").getAsString().trim() : "circuit.cer";
+            if (!name.endsWith(".cer")) name += ".cer";
+            if ("main.cer".equalsIgnoreCase(name)) {
+                ProjectFileTree.Entry mainEntry = tree.findById("file_main");
+                if (mainEntry != null) {
+                    mainEntry.graphNbt = mainGraph.toWorkingCanvasNbt();
+                }
+                continue;
+            }
+            String parentId = folderIds.get(folder);
+            if (parentId == null && !folder.isEmpty()) {
+                ProjectFileTree.Entry dir = tree.createFolder("dir_src", folder);
+                parentId = dir.id;
+                folderIds.put(folder, parentId);
+            }
+            if (parentId == null) parentId = "dir_src";
+            NodeGraph subGraph = buildSingleGraphFromJson(fobj);
+            ProjectFileTree.Entry entry = tree.createFile(parentId, name);
+            entry.graphNbt = subGraph.toWorkingCanvasNbt();
+        }
+        return new PresetDefinition(fullId, title, desc, mainGraph);
+    }
+
+    private static NodeGraph buildSingleGraphFromJson(JsonObject objRoot) {
+        NodeGraph graph = new NodeGraph();
+        if (objRoot.has("variables") && objRoot.get("variables").isJsonObject()) {
+            JsonObject vars = objRoot.getAsJsonObject("variables");
+            for (Map.Entry<String, JsonElement> entry : vars.entrySet()) {
+                if (entry.getValue().isJsonPrimitive() && entry.getValue().getAsJsonPrimitive().isNumber()) {
+                    graph.setVariable(entry.getKey(), entry.getValue().getAsDouble());
+                }
+            }
+        }
+        Map<Integer, Integer> idRemap = new java.util.HashMap<>();
+        if (objRoot.has("nodes") && objRoot.get("nodes").isJsonArray()) {
+            JsonArray nodes = objRoot.getAsJsonArray("nodes");
+            for (JsonElement el : nodes) {
+                if (!el.isJsonObject()) continue;
+                JsonObject obj = el.getAsJsonObject();
+                String typeId = obj.has("type") ? obj.get("type").getAsString() : "constant";
+                NodeType type = NodeType.byId(typeId);
+                if (type == null) continue;
+                int x = obj.has("x") ? obj.get("x").getAsInt() : 40;
+                int y = obj.has("y") ? obj.get("y").getAsInt() : 40;
+                GraphNode node = graph.addNode(type, x, y);
+                if (obj.has("id")) idRemap.put(obj.get("id").getAsInt(), node.id);
+                if (obj.has("paramA")) node.paramA = obj.get("paramA").getAsDouble();
+                if (obj.has("paramB")) node.paramB = obj.get("paramB").getAsDouble();
+                if (obj.has("textParam")) node.textParam = obj.get("textParam").getAsString();
+                if (obj.has("itemParamA")) node.itemParamA = obj.get("itemParamA").getAsString();
+                if (obj.has("itemParamB")) node.itemParamB = obj.get("itemParamB").getAsString();
+            }
+        }
+        if (objRoot.has("wires") && objRoot.get("wires").isJsonArray()) {
+            JsonArray wires = objRoot.getAsJsonArray("wires");
+            for (JsonElement el : wires) {
+                if (!el.isJsonObject()) continue;
+                JsonObject obj = el.getAsJsonObject();
+                int from = idRemap.getOrDefault(obj.get("from").getAsInt(), obj.get("from").getAsInt());
+                int fromPin = obj.has("fromPin") ? obj.get("fromPin").getAsInt() : 0;
+                int to = idRemap.getOrDefault(obj.get("to").getAsInt(), obj.get("to").getAsInt());
+                int toPin = obj.has("toPin") ? obj.get("toPin").getAsInt() : 0;
+                graph.connect(from, fromPin, to, toPin);
+            }
+        }
+        return graph;
     }
 }

@@ -128,9 +128,9 @@ public enum NodeType {
     SUB_INPUT("sub_input", Category.MODULE, false, new String[]{}, new String[]{"信号"}),
     SUB_OUTPUT("sub_output", Category.MODULE, false, new String[]{"信号"}, new String[]{}),
     SUBGRAPH("subgraph", Category.MODULE, false, new String[]{}, new String[]{}),
-    FILE_CALL("file_call", Category.MODULE, false, new String[]{"入参1", "入参2", "入参3"}, new String[]{"结果1", "结果2"}),
-    FILE_INPUT("file_input", Category.MODULE, false, new String[]{}, new String[]{"入参1", "入参2", "入参3"}),
-    FILE_OUTPUT("file_output", Category.MODULE, false, new String[]{"结果1", "结果2"}, new String[]{}),
+    FILE_CALL("file_call", Category.MODULE, false, new String[]{"入参1", "入参2", "入参3", "入参4"}, new String[]{"结果1", "结果2", "结果3"}),
+    FILE_INPUT("file_input", Category.MODULE, false, new String[]{}, new String[]{"入参1", "入参2", "入参3", "入参4"}),
+    FILE_OUTPUT("file_output", Category.MODULE, false, new String[]{"结果1", "结果2", "结果3"}, new String[]{}),
     FILE_BUS_SEND("file_bus_send", Category.MODULE, false, new String[]{"数值"}, new String[]{"透传"}),
     FILE_BUS_RECV("file_bus_recv", Category.MODULE, false, new String[]{}, new String[]{"数值"});
 

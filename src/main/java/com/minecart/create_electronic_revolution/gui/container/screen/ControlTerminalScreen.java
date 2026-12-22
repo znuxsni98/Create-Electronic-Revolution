@@ -739,6 +739,11 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
             }
             int actW = 20;
             int devW = fullW - actW - 2;
+            java.util.Map<String, String> autoGrpMap = new java.util.LinkedHashMap<>();
+            for (WirelessNetworkManager.NetworkDeviceInfo info : devMap.values()) {
+                autoGrpMap.put(info.deviceKey(), info.autoGroupName() == null ? "" : info.autoGroupName());
+            }
+            localGraph.getNetworkGroups().syncAutoGroups(autoGrpMap);
             for (GroupTreeData.FlatRow row : localGraph.getNetworkGroups().flatten(devMap.keySet())) {
                 if (row.isGroup() && row.group() != null) {
                     if (!pq.isEmpty() && row.groupItemCount() == 0) continue;

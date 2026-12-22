@@ -28,6 +28,7 @@ public class ControlConsoleScreen extends Screen {
     private final ControlConsoleBlockEntity console;
     private final Direction facing;
     private String draftTitle;
+    private boolean draftAutoGroup = true;
     private final List<ControlConsoleBlockEntity.ConsoleWidget> draftWidgets;
     private final int[] initialTypeCounts = new int[ControlConsoleBlockEntity.TYPE_KEYPAD + 1];
     private final List<CreateStyleButton> addTypeBtns = new ArrayList<>();
@@ -61,6 +62,7 @@ public class ControlConsoleScreen extends Screen {
         this.console = console.resolveController();
         this.facing = facing;
         this.draftTitle = this.console.getConsoleTitle();
+        this.draftAutoGroup = this.console.isAutoGroupEnabled();
         this.draftWidgets = this.console.copyWidgets();
         for (ControlConsoleBlockEntity.ConsoleWidget w : this.draftWidgets) {
             if (w.type > ControlConsoleBlockEntity.TYPE_NONE && w.type <= ControlConsoleBlockEntity.TYPE_KEYPAD) {
@@ -242,6 +244,12 @@ public class ControlConsoleScreen extends Screen {
         int rx = this.width - sideW - 6;
         int ry = 22;
 
+        this.addRenderableWidget(new CreateStyleButton(rx + 6, ry + 21, sideW - 12, 16,
+                Component.literal("自动分组: " + (draftAutoGroup ? "开启" : "关闭")), b -> {
+            saveInspectorFields();
+            draftAutoGroup = !draftAutoGroup;
+            refreshPanelWidgets();
+        }, CreateStyleButton.Style.WOOD));
         this.titleBox = new EditBox(this.font, rx + 42, ry + 4, sideW - 48, 15, Component.literal("标题"));
         this.titleBox.setMaxLength(32);
         this.titleBox.setValue(draftTitle);
@@ -359,7 +367,7 @@ public class ControlConsoleScreen extends Screen {
         this.addRenderableWidget(new CreateStyleButton(rx + 84, this.height - 28, 76, 18,
                 Component.literal("保存布局"), b -> {
             saveInspectorFields();
-            ModMessages.sendToServer(new UpdateControlConsolePacket(console.getBlockPos(), draftTitle, draftWidgets));
+            ModMessages.sendToServer(new UpdateControlConsolePacket(console.getBlockPos(), draftTitle, draftWidgets, draftAutoGroup));
             this.onClose();
         }, CreateStyleButton.Style.BRASS));
     }
