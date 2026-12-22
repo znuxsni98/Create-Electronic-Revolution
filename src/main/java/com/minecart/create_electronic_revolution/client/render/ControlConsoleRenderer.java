@@ -72,6 +72,11 @@ public class ControlConsoleRenderer implements BlockEntityRenderer<ControlConsol
             default -> 0.0F;
         };
         poseStack.mulPose(Axis.YP.rotationDegrees(yRot));
+        boolean vertical = be.isVertical();
+        if (vertical) {
+            poseStack.translate(0.0, be.getSpanD() - 1.0, -0.25);
+            poseStack.mulPose(Axis.XP.rotationDegrees(90.0F));
+        }
 
         // 控制器本地坐标系：u ∈ [0, spanW] -> x = u - 0.5；v ∈ [0, spanD] -> z = v - 0.5
         // minZ (-0.5F) 为后侧，maxZ (-0.5F + spanD) 为面向玩家的前侧
@@ -150,7 +155,7 @@ public class ControlConsoleRenderer implements BlockEntityRenderer<ControlConsol
                 0.15F, 0.17F, 0.20F, 1.0F, ambientLight, packedOverlay);
 
         // 左右底座外侧的工业散热百叶格栅（每格 4 条纵向暗槽）
-        int depthBlocks = Math.max(1, be.getSpanD());
+        int depthBlocks = vertical ? 0 : Math.max(1, be.getSpanD());
         for (int b = 0; b < depthBlocks; b++) {
             float bz0 = minZ + b;
             for (int s = 0; s < 4; s++) {
@@ -353,6 +358,37 @@ public class ControlConsoleRenderer implements BlockEntityRenderer<ControlConsol
                             x2 - 0.018F, baseTop + 0.012F, z2 - 0.018F,
                             0.04F, 0.06F, 0.07F, 1.0F, LightTexture.FULL_BRIGHT, packedOverlay);
                 }
+                case ControlConsoleBlockEntity.TYPE_KEYPAD -> {
+                    // 顶部 6 位数字显示屏
+                    float dispZ1 = z1 + wd * 0.05F;
+                    float dispZ2 = z1 + wd * 0.23F;
+                    Rack3DPrimitives.drawBox(solid, poseStack,
+                            x1 + ww * 0.06F, baseTop + 0.002F, dispZ1,
+                            x2 - ww * 0.06F, baseTop + 0.014F, dispZ2,
+                            0.03F, 0.06F, 0.05F, 1.0F, LightTexture.FULL_BRIGHT, packedOverlay);
+                    // 下方 3×4 按键矩阵（1~9、删除、0、确认）
+                    float padZ1 = z1 + wd * 0.27F;
+                    float padZ2 = z2 - wd * 0.05F;
+                    float cellW = (ww * 0.88F) / 3.0F;
+                    float cellD = (padZ2 - padZ1) / 4.0F;
+                    float padX1 = x1 + ww * 0.06F;
+                    for (int row = 0; row < 4; row++) {
+                        for (int col = 0; col < 3; col++) {
+                            int idx = row * 3 + col;
+                            float kx1 = padX1 + col * cellW + cellW * 0.09F;
+                            float kx2 = padX1 + (col + 1) * cellW - cellW * 0.09F;
+                            float kz1 = padZ1 + row * cellD + cellD * 0.09F;
+                            float kz2 = padZ1 + (row + 1) * cellD - cellD * 0.09F;
+                            float kr = 0.34F, kg = 0.37F, kb = 0.42F;
+                            if (idx == 9) { kr = 0.72F; kg = 0.20F; kb = 0.20F; }       // 删除键（红）
+                            else if (idx == 11) { kr = 0.20F; kg = 0.68F; kb = 0.32F; } // 确认键（绿）
+                            Rack3DPrimitives.drawBox(solid, poseStack,
+                                    kx1, baseTop + 0.002F, kz1,
+                                    kx2, baseTop + 0.024F, kz2,
+                                    kr, kg, kb, 1.0F, ambientLight, packedOverlay);
+                        }
+                    }
+                }
                 default -> {}
             }
         }
@@ -390,6 +426,19 @@ public class ControlConsoleRenderer implements BlockEntityRenderer<ControlConsol
                 String valText = DisplayMonitorBlockEntity.formatNum(w.currentValue);
                 int vw = font.width(valText);
                 font.drawInBatch(valText, -vw / 2.0F, 8.0F, 0xFF2B2218, false,
+                        poseStack.last().pose(), buffer, Font.DisplayMode.NORMAL, 0, LightTexture.FULL_BRIGHT);
+            } else if (w.type == ControlConsoleBlockEntity.TYPE_KEYPAD) {
+                String shown;
+                if (w.inputBuffer != null && !w.inputBuffer.isEmpty()) {
+                    shown = w.inputBuffer.length() > 6 ? w.inputBuffer.substring(w.inputBuffer.length() - 6) : w.inputBuffer;
+                } else {
+                    long iv = Math.round(w.currentValue);
+                    shown = Long.toString(iv);
+                    if (shown.length() > 6) shown = shown.substring(0, 6);
+                }
+                int sw = font.width(shown);
+                float dispOffY = -(wd * 0.36F) / textScale;
+                font.drawInBatch(shown, -sw / 2.0F, dispOffY, rgb, false,
                         poseStack.last().pose(), buffer, Font.DisplayMode.NORMAL, 0, LightTexture.FULL_BRIGHT);
             }
 

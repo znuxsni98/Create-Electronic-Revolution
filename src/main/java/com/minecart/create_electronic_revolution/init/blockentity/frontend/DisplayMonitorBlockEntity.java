@@ -52,10 +52,22 @@ public class DisplayMonitorBlockEntity extends BlockEntity implements IHaveGoggl
     public static final int MODE_STATUS = 2;
     public static final int MODE_TEXT = 3;
 
-    public static final int EDGE_UP = 1;
-    public static final int EDGE_DOWN = 2;
-    public static final int EDGE_LEFT = 4;
-    public static final int EDGE_RIGHT = 8;
+    /** 返回给定 6 向朝向下，屏幕局部“向右(+X)”对应的世界方向。 */
+    public static Direction getRightDir(Direction facing) {
+        return switch (facing) {
+            case UP, DOWN -> Direction.EAST;
+            default -> facing.getCounterClockWise();
+        };
+    }
+
+    /** 返回给定 6 向朝向下，屏幕局部“向上(+Y)”对应的世界方向。 */
+    public static Direction getUpDir(Direction facing) {
+        return switch (facing) {
+            case UP -> Direction.NORTH;
+            case DOWN -> Direction.SOUTH;
+            default -> Direction.UP;
+        };
+    }
 
     public static final int ENERGY_CAPACITY = 10000;
     public static final int FE_PER_TILE_TICK = 4;
@@ -166,8 +178,8 @@ public class DisplayMonitorBlockEntity extends BlockEntity implements IHaveGoggl
     private BlockPos controllerPos = null;
     private int spanW = 1;
     private int spanH = 1;
-    /** 断开连接的边掩码（EDGE_UP / EDGE_DOWN / EDGE_LEFT / EDGE_RIGHT），仿机械动力动力合成器 */
-    private int blockedEdges = 0;
+    /** 仿动力合成器的 6 向边断开掩码（按 Direction.get3DDataValue() 按位记录与相邻同向显示器的断开关系） */
+    private int crafterSeveredMask = 0;
 
     public DisplayMonitorBlockEntity(BlockPos pos, BlockState state) {
         super(ModBlockEntities.DISPLAY_MONITOR.get(), pos, state);
@@ -222,49 +234,41 @@ public class DisplayMonitorBlockEntity extends BlockEntity implements IHaveGoggl
     public int getThemeColor() { return THEME_COLORS[getEffectiveThemeIndex()]; }
     public List<MonitorRow> getRows() { return resolveController().rows; }
 
-    /** 切换本方块与指定边缘相邻显示器的连接状态（同步更新对侧方块的反方向掩码），然后重建合并。 */
-    public boolean toggleEdgeConnection(int edgeBit, Direction facing) {
-        if (level == null || level.isClientSide) return true;
-        boolean wasBlocked = (this.blockedEdges & edgeBit) != 0;
-        if (wasBlocked) {
-            this.blockedEdges &= ~edgeBit;
+    /**
+     * 仿机械动力动力合成器：切换当前显示器与指定共面相邻显示器的连接/断开状态。
+     * 若指定方向没有同朝向显示器则返回 {@code null}。
+     */
+    @Nullable
+    public Boolean toggleCrafterConnection(Direction neighborDir, Direction facing) {
+        if (level == null || level.isClientSide) return null;
+        BlockPos neighborPos = worldPosition.relative(neighborDir);
+        if (!isSameFacingMonitor(level, neighborPos, facing)
+                || !(level.getBlockEntity(neighborPos) instanceof DisplayMonitorBlockEntity nb)) {
+            return null;
+        }
+        int selfBit = 1 << neighborDir.get3DDataValue();
+        int oppBit = 1 << neighborDir.getOpposite().get3DDataValue();
+        boolean wasSevered = (this.crafterSeveredMask & selfBit) != 0 || (nb.crafterSeveredMask & oppBit) != 0;
+        if (wasSevered) {
+            this.crafterSeveredMask &= ~selfBit;
+            nb.crafterSeveredMask &= ~oppBit;
         } else {
-            this.blockedEdges |= edgeBit;
+            this.crafterSeveredMask |= selfBit;
+            nb.crafterSeveredMask |= oppBit;
         }
         this.setChanged();
-
-        Direction rightDir = facing.getCounterClockWise();
-        BlockPos neighborPos = switch (edgeBit) {
-            case EDGE_UP -> worldPosition.above();
-            case EDGE_DOWN -> worldPosition.below();
-            case EDGE_RIGHT -> worldPosition.relative(rightDir);
-            case EDGE_LEFT -> worldPosition.relative(rightDir.getOpposite());
-            default -> worldPosition;
-        };
-        int oppositeBit = switch (edgeBit) {
-            case EDGE_UP -> EDGE_DOWN;
-            case EDGE_DOWN -> EDGE_UP;
-            case EDGE_RIGHT -> EDGE_LEFT;
-            case EDGE_LEFT -> EDGE_RIGHT;
-            default -> 0;
-        };
-        if (oppositeBit != 0 && level.getBlockEntity(neighborPos) instanceof DisplayMonitorBlockEntity nb) {
-            if (wasBlocked) {
-                nb.blockedEdges &= ~oppositeBit;
-            } else {
-                nb.blockedEdges |= oppositeBit;
-            }
-            nb.setChanged();
-        }
+        nb.setChanged();
         rebuildMultiblockAround(level, worldPosition, facing);
-        return wasBlocked; // 返回切换后是否处于连接态
+        return wasSevered;
     }
 
-    private static boolean canConnectBetween(Level level, BlockPos a, BlockPos b, int edgeFromA, int edgeFromB) {
-        if (level.getBlockEntity(a) instanceof DisplayMonitorBlockEntity beA && (beA.blockedEdges & edgeFromA) != 0) {
+    private static boolean canConnectBetween(Level level, BlockPos a, BlockPos b, Direction dirAtoB) {
+        int bitA = 1 << dirAtoB.get3DDataValue();
+        int bitB = 1 << dirAtoB.getOpposite().get3DDataValue();
+        if (level.getBlockEntity(a) instanceof DisplayMonitorBlockEntity beA && (beA.crafterSeveredMask & bitA) != 0) {
             return false;
         }
-        if (level.getBlockEntity(b) instanceof DisplayMonitorBlockEntity beB && (beB.blockedEdges & edgeFromB) != 0) {
+        if (level.getBlockEntity(b) instanceof DisplayMonitorBlockEntity beB && (beB.crafterSeveredMask & bitB) != 0) {
             return false;
         }
         return true;
@@ -290,19 +294,23 @@ public class DisplayMonitorBlockEntity extends BlockEntity implements IHaveGoggl
 
     public static void rebuildMultiblockAround(Level level, BlockPos origin, Direction facing) {
         if (level.isClientSide) return;
-        Direction rightDir = facing.getCounterClockWise();
+        Direction rightDir = getRightDir(facing);
         Direction leftDir = rightDir.getOpposite();
+        Direction upDir = getUpDir(facing);
+        Direction downDir = upDir.getOpposite();
 
         Set<BlockPos> cluster = new HashSet<>();
         Queue<BlockPos> queue = new ArrayDeque<>();
-        for (BlockPos seed : List.of(origin, origin.relative(leftDir), origin.relative(rightDir), origin.above(), origin.below())) {
+        for (BlockPos seed : List.of(origin, origin.relative(leftDir), origin.relative(rightDir),
+                origin.relative(upDir), origin.relative(downDir))) {
             if (isSameFacingMonitor(level, seed, facing) && cluster.add(seed.immutable())) {
                 queue.add(seed.immutable());
             }
         }
         while (!queue.isEmpty() && cluster.size() < 64) {
             BlockPos cur = queue.poll();
-            for (BlockPos nxt : List.of(cur.relative(leftDir), cur.relative(rightDir), cur.above(), cur.below())) {
+            for (BlockPos nxt : List.of(cur.relative(leftDir), cur.relative(rightDir),
+                    cur.relative(upDir), cur.relative(downDir))) {
                 if (isSameFacingMonitor(level, nxt, facing) && cluster.add(nxt.immutable())) {
                     queue.add(nxt.immutable());
                 }
@@ -339,11 +347,12 @@ public class DisplayMonitorBlockEntity extends BlockEntity implements IHaveGoggl
 
         List<BlockPos> sorted = new ArrayList<>(cluster);
         sorted.sort((a, b) -> {
-            int cmpY = Integer.compare(a.getY(), b.getY());
-            if (cmpY != 0) return cmpY;
-            int projA = a.getX() * rightDir.getStepX() + a.getZ() * rightDir.getStepZ();
-            int projB = b.getX() * rightDir.getStepX() + b.getZ() * rightDir.getStepZ();
-            return Integer.compare(projA, projB);
+            int upA = a.getX() * upDir.getStepX() + a.getY() * upDir.getStepY() + a.getZ() * upDir.getStepZ();
+            int upB = b.getX() * upDir.getStepX() + b.getY() * upDir.getStepY() + b.getZ() * upDir.getStepZ();
+            if (upA != upB) return Integer.compare(upA, upB);
+            int rightA = a.getX() * rightDir.getStepX() + a.getY() * rightDir.getStepY() + a.getZ() * rightDir.getStepZ();
+            int rightB = b.getX() * rightDir.getStepX() + b.getY() * rightDir.getStepY() + b.getZ() * rightDir.getStepZ();
+            return Integer.compare(rightA, rightB);
         });
 
         Set<BlockPos> assigned = new HashSet<>();
@@ -356,7 +365,7 @@ public class DisplayMonitorBlockEntity extends BlockEntity implements IHaveGoggl
             for (int w = 1; w <= MAX_MERGE_SPAN; w++) {
                 for (int h = 1; h <= MAX_MERGE_SPAN; h++) {
                     if (w * h <= bestArea) continue;
-                    if (rectAvailableAndConnected(level, start, rightDir, w, h, cluster, assigned)) {
+                    if (rectAvailableAndConnected(level, start, rightDir, upDir, w, h, cluster, assigned)) {
                         bestW = w;
                         bestH = h;
                         bestArea = w * h;
@@ -383,7 +392,7 @@ public class DisplayMonitorBlockEntity extends BlockEntity implements IHaveGoggl
             }
             for (int u = 0; u < bestW; u++) {
                 for (int v = 0; v < bestH; v++) {
-                    BlockPos memberPos = start.relative(rightDir, u).above(v).immutable();
+                    BlockPos memberPos = start.relative(rightDir, u).relative(upDir, v).immutable();
                     assigned.add(memberPos);
                     if (!memberPos.equals(start) && level.getBlockEntity(memberPos) instanceof DisplayMonitorBlockEntity member) {
                         member.controllerPos = start.immutable();
@@ -397,19 +406,19 @@ public class DisplayMonitorBlockEntity extends BlockEntity implements IHaveGoggl
         }
     }
 
-    private static boolean rectAvailableAndConnected(Level level, BlockPos start, Direction rightDir, int w, int h,
-                                                     Set<BlockPos> cluster, Set<BlockPos> assigned) {
+    private static boolean rectAvailableAndConnected(Level level, BlockPos start, Direction rightDir, Direction upDir,
+                                                     int w, int h, Set<BlockPos> cluster, Set<BlockPos> assigned) {
         for (int u = 0; u < w; u++) {
             for (int v = 0; v < h; v++) {
-                BlockPos p = start.relative(rightDir, u).above(v);
+                BlockPos p = start.relative(rightDir, u).relative(upDir, v);
                 if (!cluster.contains(p) || assigned.contains(p)) {
                     return false;
                 }
-                // 校验内部所有相邻边均未被扳手断开
-                if (u + 1 < w && !canConnectBetween(level, p, p.relative(rightDir), EDGE_RIGHT, EDGE_LEFT)) {
+                // 校验内部所有相邻边均未被动力合成器式连接断开
+                if (u + 1 < w && !canConnectBetween(level, p, p.relative(rightDir), rightDir)) {
                     return false;
                 }
-                if (v + 1 < h && !canConnectBetween(level, p, p.above(), EDGE_UP, EDGE_DOWN)) {
+                if (v + 1 < h && !canConnectBetween(level, p, p.relative(upDir), upDir)) {
                     return false;
                 }
             }
@@ -629,7 +638,7 @@ public class DisplayMonitorBlockEntity extends BlockEntity implements IHaveGoggl
         tag.putInt("Energy", energyStorage.getEnergyStored());
         tag.putInt("SpanW", spanW);
         tag.putInt("SpanH", spanH);
-        tag.putInt("BlockedEdges", blockedEdges);
+        tag.putInt("CrafterSevered", crafterSeveredMask);
         if (controllerPos != null) {
             tag.putInt("CtrlX", controllerPos.getX());
             tag.putInt("CtrlY", controllerPos.getY());
@@ -657,7 +666,7 @@ public class DisplayMonitorBlockEntity extends BlockEntity implements IHaveGoggl
         }
         this.spanW = tag.contains("SpanW") ? Math.max(1, Math.min(MAX_MERGE_SPAN, tag.getInt("SpanW"))) : 1;
         this.spanH = tag.contains("SpanH") ? Math.max(1, Math.min(MAX_MERGE_SPAN, tag.getInt("SpanH"))) : 1;
-        this.blockedEdges = tag.getInt("BlockedEdges");
+        this.crafterSeveredMask = tag.getInt("CrafterSevered");
         if (tag.contains("CtrlX")) {
             this.controllerPos = new BlockPos(tag.getInt("CtrlX"), tag.getInt("CtrlY"), tag.getInt("CtrlZ"));
         } else {

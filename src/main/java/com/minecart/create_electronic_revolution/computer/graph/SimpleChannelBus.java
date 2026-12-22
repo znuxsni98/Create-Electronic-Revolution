@@ -258,4 +258,12 @@ public final class SimpleChannelBus {
         SPEAKER_VOLUMES.clear();
         SPEAKER_TRACKS.clear();
     }
+
+    public static void writeText(Level level, String channelName, String text) {
+        writeDisplayText(level, channelName, text);
+    }
+
+    public static String readText(Level level, String channelName) {
+        return readDisplayText(level, channelName);
+    }
 }

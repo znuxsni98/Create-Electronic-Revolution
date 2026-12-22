@@ -61,14 +61,20 @@ public class DisplayMonitorRenderer implements BlockEntityRenderer<DisplayMonito
 
         poseStack.pushPose();
         poseStack.translate(0.5, 0.5, 0.5);
-        float yRot = switch (facing) {
-            case NORTH -> 180.0F;
-            case SOUTH -> 0.0F;
-            case WEST -> -90.0F;
-            case EAST -> 90.0F;
-            default -> 0.0F;
-        };
-        poseStack.mulPose(Axis.YP.rotationDegrees(yRot));
+        if (facing == Direction.UP) {
+            poseStack.mulPose(Axis.XP.rotationDegrees(-90.0F));
+        } else if (facing == Direction.DOWN) {
+            poseStack.mulPose(Axis.XP.rotationDegrees(90.0F));
+        } else {
+            float yRot = switch (facing) {
+                case NORTH -> 180.0F;
+                case SOUTH -> 0.0F;
+                case WEST -> -90.0F;
+                case EAST -> 90.0F;
+                default -> 0.0F;
+            };
+            poseStack.mulPose(Axis.YP.rotationDegrees(yRot));
+        }
 
         // 控制器本地坐标系：X ∈ [-0.5, -0.5 + spanW]，Y ∈ [-0.5, -0.5 + spanH]，Z ∈ [-0.5, +0.5]
         float minX = -0.5F;

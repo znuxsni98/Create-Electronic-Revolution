@@ -118,8 +118,8 @@ final class TerminalGraphActions {
         }
         if (s.editingModule == null) {
             ControlTerminalBlockEntity be = s.getMenu().getBlockEntity();
-            int maxNodes = be != null ? Math.max(1, be.getSnapshot().maxNodes) : 8;
-            if (target.getNodeCount() + toCopy.size() > maxNodes) {
+            int maxNodes = be != null ? Math.max(1, be.getSnapshot().maxStorage) : 8;
+            if (target.computeStorageUsage() + toCopy.size() > maxNodes) {
                 s.showToast(Component.translatable("gui.create_electronic_revolution.toast.node_limit", maxNodes).getString());
                 return;
             }
@@ -217,8 +217,8 @@ final class TerminalGraphActions {
         NodeGraph target = s.activeGraph();
         if (s.editingModule == null) {
             ControlTerminalBlockEntity be = s.getMenu().getBlockEntity();
-            int maxNodes = be != null ? Math.max(1, be.getSnapshot().maxNodes) : 8;
-            if (target.getNodeCount() + clipboardNodes.size() > maxNodes) {
+            int maxNodes = be != null ? Math.max(1, be.getSnapshot().maxStorage) : 8;
+            if (target.computeStorageUsage() + clipboardNodes.size() > maxNodes) {
                 s.showToast(Component.translatable("gui.create_electronic_revolution.toast.node_limit", maxNodes).getString());
                 return;
             }

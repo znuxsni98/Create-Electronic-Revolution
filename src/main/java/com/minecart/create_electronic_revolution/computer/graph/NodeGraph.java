@@ -279,6 +279,20 @@ public class NodeGraph {
         return nodes.size();
     }
 
+    /** 单个节点的储存值消耗（默认 1，预留后续高消耗储存项目扩展） */
+    public static int getNodeStorageCost(GraphNode node) {
+        return 1;
+    }
+
+    /** 计算当前节点图总储存值消耗（每个节点与变量各消耗 1 点储存值） */
+    public int computeStorageUsage() {
+        int total = declaredVariables.size();
+        for (GraphNode n : nodes) {
+            total += getNodeStorageCost(n);
+        }
+        return total;
+    }
+
     public boolean isEmpty() {
         return nodes.isEmpty();
     }
@@ -329,7 +343,7 @@ public class NodeGraph {
                 || toPin < 0 || toPin >= to.getInputCount()) {
             return false;
         }
-        wires.removeIf(w -> w.toNodeId == toNodeId && w.toPin == toPin);
+        wires.removeIf(w -> !w.disconnected && w.toNodeId == toNodeId && w.toPin == toPin);
         GraphWire candidate = new GraphWire(fromNodeId, fromPin, toNodeId, toPin);
         wires.add(candidate);
         if (compileTopologicalOrder() == null) {

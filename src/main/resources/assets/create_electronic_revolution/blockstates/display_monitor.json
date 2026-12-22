@@ -1,8 +1,10 @@
 {
   "variants": {
-    "facing=north": {"model": "create_electronic_revolution:block/display_monitor"},
-    "facing=east":  {"model": "create_electronic_revolution:block/display_monitor", "y": 90},
-    "facing=south": {"model": "create_electronic_revolution:block/display_monitor", "y": 180},
-    "facing=west":  {"model": "create_electronic_revolution:block/display_monitor", "y": 270}
+    "facing=north": { "model": "create_electronic_revolution:block/display_monitor" },
+    "facing=east":  { "model": "create_electronic_revolution:block/display_monitor", "y": 90 },
+    "facing=south": { "model": "create_electronic_revolution:block/display_monitor", "y": 180 },
+    "facing=west":  { "model": "create_electronic_revolution:block/display_monitor", "y": 270 },
+    "facing=up":    { "model": "create_electronic_revolution:block/display_monitor", "x": 270 },
+    "facing=down":  { "model": "create_electronic_revolution:block/display_monitor", "x": 90 }
   }
 }

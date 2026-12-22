@@ -18,6 +18,9 @@ public class RackClusterSnapshot {
     public int amethystTransistorCount;
 
     public int maxNodes;
+    public int maxStorage = 16;
+    public int maxCompute = 8;
+    public int installedDrives;
     public int maxChannels;
     public int maxPrograms;
     public int memorySlots;
@@ -42,6 +45,9 @@ public class RackClusterSnapshot {
         tag.putInt("ElectronTubes", electronTubeCount);
         tag.putInt("AmethystTransistors", amethystTransistorCount);
         tag.putInt("MaxNodes", maxNodes);
+        tag.putInt("MaxStorage", maxStorage);
+        tag.putInt("MaxCompute", maxCompute);
+        tag.putInt("InstalledDrives", installedDrives);
         tag.putInt("MaxChannels", maxChannels);
         tag.putInt("MaxPrograms", maxPrograms);
         tag.putInt("MemorySlots", memorySlots);
@@ -66,6 +72,9 @@ public class RackClusterSnapshot {
         s.electronTubeCount = tag.getInt("ElectronTubes");
         s.amethystTransistorCount = tag.getInt("AmethystTransistors");
         s.maxNodes = tag.getInt("MaxNodes");
+        s.maxStorage = tag.contains("MaxStorage") ? tag.getInt("MaxStorage") : Math.max(1, s.maxNodes);
+        s.maxCompute = tag.contains("MaxCompute") ? tag.getInt("MaxCompute") : Math.max(1, s.maxNodes);
+        s.installedDrives = tag.getInt("InstalledDrives");
         s.maxChannels = tag.getInt("MaxChannels");
         s.maxPrograms = tag.getInt("MaxPrograms");
         s.memorySlots = tag.getInt("MemorySlots");

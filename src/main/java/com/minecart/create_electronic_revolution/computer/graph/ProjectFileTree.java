@@ -87,6 +87,19 @@ public class ProjectFileTree {
     }
 
     @Nullable
+    public Entry findFileByName(String rawName) {
+        if (rawName == null || rawName.isBlank()) return null;
+        String clean = rawName.trim();
+        String withExt = clean.endsWith(".cer") ? clean : (clean + ".cer");
+        for (Entry e : entries) {
+            if (!e.folder && (e.name.equalsIgnoreCase(clean) || e.name.equalsIgnoreCase(withExt) || e.id.equals(clean))) {
+                return e;
+            }
+        }
+        return null;
+    }
+
+    @Nullable
     public Entry findById(String id) {
         if (id == null || id.isEmpty()) return null;
         for (Entry e : entries) {

@@ -25,14 +25,23 @@ final class TerminalWireGeometry {
 
     static List<int[]> buildWirePolyline(ControlTerminalScreen s, GraphWire wire, NodeGraph graph) {
         GraphNode from = graph.getNode(wire.fromNodeId);
-        GraphNode to = graph.getNode(wire.toNodeId);
-        if (from == null || to == null) {
+        if (from == null) {
             return List.of();
         }
         int sx = s.outputPinWorldX(from);
         int sy = s.outputPinWorldY(from, wire.fromPin);
-        int ex = s.inputPinWorldX(to);
-        int ey = s.inputPinWorldY(to, wire.toPin);
+        int ex, ey;
+        if (wire.disconnected) {
+            ex = wire.freeX;
+            ey = wire.freeY;
+        } else {
+            GraphNode to = graph.getNode(wire.toNodeId);
+            if (to == null) {
+                return List.of();
+            }
+            ex = s.inputPinWorldX(to);
+            ey = s.inputPinWorldY(to, wire.toPin);
+        }
 
         List<int[]> pts = new ArrayList<>();
         pts.add(new int[]{sx, sy});

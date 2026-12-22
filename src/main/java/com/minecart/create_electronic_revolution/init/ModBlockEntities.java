@@ -4,6 +4,7 @@ import com.minecart.create_electronic_revolution.CreateElectronicRevolution;
 import com.minecart.create_electronic_revolution.init.block.ModBlocks;
 import com.minecart.create_electronic_revolution.init.blockentity.frontend.AirRaidSirenBlockEntity;
 import com.minecart.create_electronic_revolution.init.blockentity.frontend.ControlConsoleBlockEntity;
+import com.minecart.create_electronic_revolution.init.blockentity.frontend.MicrophoneBlockEntity;
 import com.minecart.create_electronic_revolution.init.blockentity.frontend.DisplayMonitorBlockEntity;
 import com.minecart.create_electronic_revolution.init.blockentity.frontend.SpeakerBlockEntity;
 import com.minecart.create_electronic_revolution.init.blockentity.frontend.WarningBeaconBlockEntity;
@@ -57,7 +58,11 @@ public class ModBlockEntities {
 
     public static final RegistryObject<BlockEntityType<ControlConsoleBlockEntity>> CONTROL_CONSOLE =
             BLOCK_ENTITIES.register("control_console", () -> BlockEntityType.Builder
-                    .of(ControlConsoleBlockEntity::new, ModBlocks.CONTROL_CONSOLE.get()).build(null));
+                    .of(ControlConsoleBlockEntity::new, ModBlocks.CONTROL_CONSOLE.get(), ModBlocks.VERTICAL_CONTROL_CONSOLE.get()).build(null));
+
+    public static final RegistryObject<BlockEntityType<MicrophoneBlockEntity>> MICROPHONE =
+            BLOCK_ENTITIES.register("microphone", () -> BlockEntityType.Builder
+                    .of(MicrophoneBlockEntity::new, ModBlocks.MICROPHONE.get()).build(null));
 
     public static final RegistryObject<BlockEntityType<SpeakerBlockEntity>> SPEAKER =
             BLOCK_ENTITIES.register("speaker", () -> BlockEntityType.Builder

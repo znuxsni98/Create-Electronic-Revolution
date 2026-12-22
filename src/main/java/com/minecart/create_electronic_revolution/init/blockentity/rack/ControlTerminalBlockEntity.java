@@ -242,7 +242,7 @@ public class ControlTerminalBlockEntity extends BlockEntity implements MenuProvi
             return;
         }
         // 截断超过算力上限的节点（保底校验）
-        if (newGraph.getNodeCount() > Math.max(1, snapshot.maxNodes)) {
+        if (newGraph.computeStorageUsage() > Math.max(1, snapshot.maxStorage)) {
             return;
         }
         NodeGraph previous = this.nodeGraph;
@@ -273,30 +273,49 @@ public class ControlTerminalBlockEntity extends BlockEntity implements MenuProvi
     }
 
     public boolean loadGraphFromConnectedDisk() {
+        return loadGraphFromConnectedDisk(null) == 1;
+    }
+
+    /**
+     * 从连接的磁盘读写器加载程序图。
+     * 返回值：1=加载成功，0=无有效磁盘，-1=磁盘所需储存值超过当前可用储存值（已拒绝加载并弹窗警告）。
+     */
+    public int loadGraphFromConnectedDisk(@Nullable net.minecraft.server.level.ServerPlayer requester) {
         if (level == null || level.isClientSide) {
-            return false;
+            return 0;
         }
         ControlTerminalBlockEntity primary = resolvePrimaryTerminal();
         if (primary != this) {
-            return primary.loadGraphFromConnectedDisk();
+            return primary.loadGraphFromConnectedDisk(requester);
         }
+        forceRescanNow();
         for (BlockPos dwPos : diskWriterPositions) {
             if (level.isLoaded(dwPos) && level.getBlockEntity(dwPos) instanceof DiskWriterBlockEntity writer) {
                 CompoundTag data = writer.readGraphFromDisk();
                 if (data != null) {
                     NodeGraph loaded = NodeGraph.fromNbt(data);
+                    int needed = loaded.computeStorageUsage();
+                    int available = Math.max(1, snapshot.maxStorage);
+                    if (needed > available) {
+                        if (requester != null) {
+                            com.minecart.create_electronic_revolution.network.ModMessages.sendToPlayer(
+                                    new com.minecart.create_electronic_revolution.network.packet.DiskLoadWarningPacket(needed, available),
+                                    requester);
+                        }
+                        return -1;
+                    }
                     if (loaded.compileTopologicalOrder() != null) {
                         this.nodeGraph = loaded;
                         this.graphRevision++;
                         this.evaluator.recompile(this.nodeGraph);
                         setChanged();
                         syncToClients();
-                        return true;
+                        return 1;
                     }
                 }
             }
         }
-        return false;
+        return 0;
     }
 
     public void requestBoot() {

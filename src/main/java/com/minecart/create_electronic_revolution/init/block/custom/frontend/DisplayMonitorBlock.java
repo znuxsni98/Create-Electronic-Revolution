@@ -17,8 +17,8 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.DirectionalBlock;
 import net.minecraft.world.level.block.EntityBlock;
-import net.minecraft.world.level.block.HorizontalDirectionalBlock;
 import net.minecraft.world.level.block.RenderShape;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntityTicker;
@@ -30,12 +30,12 @@ import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * 工业显示器方块：
- * - 由渲染器统一绘制全六面无缝外壳与合并大屏（最大 4×4）。
- * - 需通入 FE 电力才可点亮；支持用机械动力扳手（或潜行右键边缘）仿动力合成器切换与相邻屏幕的连接/断开。
- * - 配置界面已移入计算机「显示/音频 -> 显示屏配置」节点，使用命名牌右键可快速修改该屏幕监听的频道名。
+ * 工业显示器方块（6向朝向）：
+ * - 支持上/下/东/南/西/北 6 个朝向放置，同朝向共面相邻自动无缝合并为大屏（最大 4×4）。
+ * - 参照机械动力「动力合成器」连接逻辑：手持机械动力扳手右键两块相邻显示器的共享边缘即可切换连接/断开。
+ * - 需通入 FE 电力才可点亮；配置由计算机「显示屏配置」节点集中下发，命名牌右键可快速绑定频道。
  */
-public class DisplayMonitorBlock extends HorizontalDirectionalBlock implements EntityBlock {
+public class DisplayMonitorBlock extends DirectionalBlock implements EntityBlock {
 
     public DisplayMonitorBlock(Properties properties) {
         super(properties);
@@ -50,12 +50,15 @@ public class DisplayMonitorBlock extends HorizontalDirectionalBlock implements E
     @Nullable
     @Override
     public BlockState getStateForPlacement(BlockPlaceContext context) {
-        return this.defaultBlockState().setValue(FACING, context.getHorizontalDirection().getOpposite());
+        Direction dir = context.getNearestLookingDirection().getOpposite();
+        if (context.getPlayer() != null && context.getPlayer().isShiftKeyDown()) {
+            dir = context.getClickedFace();
+        }
+        return this.defaultBlockState().setValue(FACING, dir);
     }
 
     @Override
     public RenderShape getRenderShape(BlockState state) {
-        // 由控制器渲染器一次性绘制 W×H 全六面无缝外壳与发光屏幕，彻底消除六面拼接缝隙
         return RenderShape.ENTITYBLOCK_ANIMATED;
     }
 
@@ -104,19 +107,23 @@ public class DisplayMonitorBlock extends HorizontalDirectionalBlock implements E
         ItemStack held = player.getItemInHand(hand);
         Direction facing = state.getValue(FACING);
 
-        // 1. 机械动力扳手（或潜行空手）右键边缘 -> 仿动力合成器切换与相邻屏幕的连接/断开
-        boolean isWrench = AllItems.WRENCH.isIn(held);
-        if (isWrench || (player.isShiftKeyDown() && held.isEmpty())) {
+        // 1. 仿动力合成器：仅机械动力扳手右键共享边/相邻面 -> 切换与对应邻块的连通状态
+        if (AllItems.WRENCH.isIn(held)) {
             if (!level.isClientSide) {
-                int edgeBit = detectClickedEdge(facing, pos, hit);
-                if (edgeBit != 0) {
-                    boolean nowConnected = monitor.toggleEdgeConnection(edgeBit, facing);
-                    level.playSound(null, pos, SoundEvents.IRON_TRAPDOOR_OPEN, SoundSource.BLOCKS, 0.65F, nowConnected ? 1.25F : 0.85F);
-                    player.displayClientMessage(Component.literal(
-                            nowConnected ? "已连接该侧工业显示器" : "已断开该侧工业显示器连接")
-                            .withStyle(nowConnected ? ChatFormatting.GREEN : ChatFormatting.GOLD), true);
+                Direction neighborDir = detectCrafterSeamDirection(facing, pos, hit);
+                if (neighborDir != null) {
+                    Boolean nowConnected = monitor.toggleCrafterConnection(neighborDir, facing);
+                    if (nowConnected != null) {
+                        level.playSound(null, pos, SoundEvents.IRON_TRAPDOOR_OPEN, SoundSource.BLOCKS, 0.6F, nowConnected ? 1.3F : 0.8F);
+                        player.displayClientMessage(Component.literal(
+                                nowConnected ? "已接通与相邻显示器的拼接" : "已断开与相邻显示器的拼接")
+                                .withStyle(nowConnected ? ChatFormatting.GREEN : ChatFormatting.GOLD), true);
+                    } else {
+                        player.displayClientMessage(Component.literal("该方向没有同朝向的相邻显示器")
+                                .withStyle(ChatFormatting.GRAY), true);
+                    }
                 } else {
-                    player.displayClientMessage(Component.literal("请用扳手右键屏幕边缘（上/下/左/右）以切换相邻连接")
+                    player.displayClientMessage(Component.literal("请用扳手右键两块显示器之间的共享边缘以切换连接")
                             .withStyle(ChatFormatting.YELLOW), true);
                 }
             }
@@ -135,7 +142,7 @@ public class DisplayMonitorBlock extends HorizontalDirectionalBlock implements E
             return InteractionResult.sidedSuccess(level.isClientSide);
         }
 
-        // 3. 普通右键 -> 显示状态（配置已移入计算机「显示屏配置」节点）
+        // 3. 普通右键 -> 显示状态
         if (!level.isClientSide) {
             DisplayMonitorBlockEntity ctrl = monitor.resolveController();
             String pwr = ctrl.isPowered()
@@ -143,45 +150,44 @@ public class DisplayMonitorBlock extends HorizontalDirectionalBlock implements E
                     : ("未通电 (" + ctrl.getEnergyStored() + " FE)");
             player.displayClientMessage(Component.literal(
                     "显示器 [" + ctrl.getMonitorChannel() + "] " + ctrl.getSpanW() + "×" + ctrl.getSpanH()
-                            + " | " + pwr + " | 请在计算机「显示屏配置」节点中编辑")
+                            + " | " + pwr + " | 扳手右键边缘切换连接")
                     .withStyle(ctrl.isPowered() ? ChatFormatting.AQUA : ChatFormatting.RED), true);
         }
         return InteractionResult.sidedSuccess(level.isClientSide);
     }
 
     /**
-     * 判断玩家点击位置偏向屏幕的哪一条边（上/下/左/右），仿机械动力动力合成器的边缘连接切换体验。
+     * 仿机械动力动力合成器：根据点击位置返回共面 4 方向中最靠近的相邻方块方向。
      */
-    private static int detectClickedEdge(Direction facing, BlockPos pos, BlockHitResult hit) {
-        Direction hitDir = hit.getDirection();
-        Direction rightDir = facing.getCounterClockWise();
-        if (hitDir == Direction.UP) return DisplayMonitorBlockEntity.EDGE_UP;
-        if (hitDir == Direction.DOWN) return DisplayMonitorBlockEntity.EDGE_DOWN;
-        if (hitDir == rightDir) return DisplayMonitorBlockEntity.EDGE_RIGHT;
-        if (hitDir == rightDir.getOpposite()) return DisplayMonitorBlockEntity.EDGE_LEFT;
+    @Nullable
+    private static Direction detectCrafterSeamDirection(Direction facing, BlockPos pos, BlockHitResult hit) {
+        Direction rightDir = DisplayMonitorBlockEntity.getRightDir(facing);
+        Direction leftDir = rightDir.getOpposite();
+        Direction upDir = DisplayMonitorBlockEntity.getUpDir(facing);
+        Direction downDir = upDir.getOpposite();
 
-        // 点在正面或背面时，按点击坐标距离四边的远近决定方向
+        Direction hitDir = hit.getDirection();
+        if (hitDir == upDir || hitDir == downDir || hitDir == leftDir || hitDir == rightDir) {
+            return hitDir;
+        }
+
         Vec3 loc = hit.getLocation();
-        double lx = loc.x - pos.getX();
-        double ly = loc.y - pos.getY();
-        double lz = loc.z - pos.getZ();
-        double u = switch (facing) {
-            case SOUTH -> lx;
-            case NORTH -> 1.0 - lx;
-            case EAST -> 1.0 - lz;
-            case WEST -> lz;
-            default -> lx;
-        };
-        double v = ly;
-        double dLeft = u;
-        double dRight = 1.0 - u;
-        double dDown = v;
-        double dUp = 1.0 - v;
-        double minD = Math.min(Math.min(dLeft, dRight), Math.min(dDown, dUp));
-        if (minD > 0.34) return 0; // 点在正中心区域
-        if (minD == dUp) return DisplayMonitorBlockEntity.EDGE_UP;
-        if (minD == dDown) return DisplayMonitorBlockEntity.EDGE_DOWN;
-        if (minD == dRight) return DisplayMonitorBlockEntity.EDGE_RIGHT;
-        return DisplayMonitorBlockEntity.EDGE_LEFT;
+        double lx = loc.x - pos.getX() - 0.5;
+        double ly = loc.y - pos.getY() - 0.5;
+        double lz = loc.z - pos.getZ() - 0.5;
+
+        double projRight = lx * rightDir.getStepX() + ly * rightDir.getStepY() + lz * rightDir.getStepZ();
+        double projUp = lx * upDir.getStepX() + ly * upDir.getStepY() + lz * upDir.getStepZ();
+
+        double absR = Math.abs(projRight);
+        double absU = Math.abs(projUp);
+        if (Math.max(absR, absU) < 0.16) {
+            return null;
+        }
+        if (absR >= absU) {
+            return projRight >= 0 ? rightDir : leftDir;
+        } else {
+            return projUp >= 0 ? upDir : downDir;
+        }
     }
 }

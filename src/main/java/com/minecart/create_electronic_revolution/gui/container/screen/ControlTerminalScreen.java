@@ -10,6 +10,10 @@ import com.minecart.create_electronic_revolution.computer.graph.NodeGraph;
 import com.minecart.create_electronic_revolution.computer.graph.NodeType;
 import com.minecart.create_electronic_revolution.computer.ComputerState;
 import com.minecart.create_electronic_revolution.init.blockentity.rack.ControlTerminalBlockEntity;
+import com.minecart.create_electronic_revolution.init.item.ModItems;
+import com.mojang.blaze3d.platform.InputConstants;
+import com.simibubi.create.AllItems;
+import org.lwjgl.glfw.GLFW;
 import com.minecart.create_electronic_revolution.computer.RackClusterSnapshot;
 import com.minecart.create_electronic_revolution.gui.container.menu.ControlTerminalMenu;
 import com.minecart.create_electronic_revolution.wireless.WirelessNetworkManager;
@@ -114,6 +118,32 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
     private final TerminalItemPickerOverlay itemPickerOverlay = new TerminalItemPickerOverlay();
     private final TerminalContextMenuOverlay contextMenuOverlay = new TerminalContextMenuOverlay();
     private final TerminalProjectTreePanel projectTreePanel = new TerminalProjectTreePanel(this);
+    private final TerminalProblemsOverlay problemsOverlay = new TerminalProblemsOverlay();
+
+    // 储存值超限加载警告弹窗
+    private boolean storageWarningOpen = false;
+    private int storageWarnNeeded = 0;
+    private int storageWarnAvail = 0;
+
+    // Z 功能按键状态（节点互换 / Z+左键重连线头 / Z+右键断开为灰色悬空线）
+    private int zSwapFirstNodeId = -1;
+    private GraphWire zDraggingWire = null;
+    private int zOrigToNodeId = -1;
+    private int zOrigToPin = -1;
+    private boolean zOrigDisconnected = false;
+    private int zOrigFreeX = 0;
+    private int zOrigFreeY = 0;
+
+    public void showStorageOverflowPopup(int needed, int available) {
+        this.storageWarnNeeded = needed;
+        this.storageWarnAvail = available;
+        this.storageWarningOpen = true;
+    }
+
+    private boolean isZKeyDown() {
+        if (this.minecraft == null || this.minecraft.getWindow() == null) return false;
+        return InputConstants.isKeyDown(this.minecraft.getWindow().getWindow(), GLFW.GLFW_KEY_Z);
+    }
     private boolean projectTreeMode = false;
     private boolean sidebarHidden = false;
     final Set<Integer> upstreamHighlightIds = new HashSet<>();
@@ -1167,8 +1197,8 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
 
     void placeLibraryModuleOnCanvas(GraphNode template) {
         ControlTerminalBlockEntity be = menu.getBlockEntity();
-        int maxNodes = be != null ? Math.max(1, be.getSnapshot().maxNodes) : 8;
-        if (localGraph.getNodeCount() >= maxNodes) {
+        int maxNodes = be != null ? Math.max(1, be.getSnapshot().maxStorage) : 8;
+        if (localGraph.computeStorageUsage() >= maxNodes) {
             showToast(Component.translatable("gui.create_electronic_revolution.toast.node_limit", maxNodes).getString());
             return;
         }
@@ -1212,8 +1242,8 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
         NodeGraph target = activeGraph();
         if (editingModule == null) {
             ControlTerminalBlockEntity be = menu.getBlockEntity();
-            int maxNodes = be != null ? Math.max(1, be.getSnapshot().maxNodes) : 8;
-            if (target.getNodeCount() >= maxNodes) {
+            int maxNodes = be != null ? Math.max(1, be.getSnapshot().maxStorage) : 8;
+            if (target.computeStorageUsage() >= maxNodes) {
                 showToast(Component.translatable("gui.create_electronic_revolution.toast.node_limit", maxNodes).getString());
                 return;
             }
@@ -2119,6 +2149,9 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
 
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double delta) {
+        if (problemsOverlay.mouseScrolledPanel(mouseX, mouseY, delta, this.leftPos + 4, this.topPos + this.imageHeight - 18, Math.min(340, this.imageWidth - 16))) {
+            return true;
+        }
         if (itemPickerOverlay.mouseScrolled(mouseX, mouseY, delta)) return true;
         if (itemPickerOverlay.isOpen()) return false; // 放行右侧滚动给 JEI/EMI 翻页
         if (groupManagerOverlay.mouseScrolled(delta)) {
@@ -2171,6 +2204,116 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
 
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
+        // 0. 储存值超限弹窗最高优先级拦截
+        if (storageWarningOpen) {
+            int pw = 246, ph = 96;
+            int px = (this.width - pw) / 2;
+            int py = (this.height - ph) / 2;
+            int bx = px + (pw - 76) / 2;
+            int by = py + ph - 24;
+            if (button == 0 && mouseX >= bx && mouseX <= bx + 76 && mouseY >= by && mouseY <= by + 18) {
+                storageWarningOpen = false;
+            }
+            return true;
+        }
+
+        // 0.5 左下角类 IDEA 错误栏图标与面板拦截
+        int probBtnX = this.leftPos + 4;
+        int probBtnY = this.topPos + this.imageHeight - 16;
+        if (button == 0 && problemsOverlay.hitIconButton(mouseX, mouseY, probBtnX, probBtnY)) {
+            problemsOverlay.toggle();
+            return true;
+        }
+        int probPanelW = Math.min(340, this.imageWidth - 16);
+        int probHitNode = problemsOverlay.mouseClickedPanel(mouseX, mouseY, probBtnX, probBtnY - 2, probPanelW);
+        if (probHitNode != -2) {
+            if (probHitNode >= 0) {
+                GraphNode targetNode = activeGraph().getNode(probHitNode);
+                if (targetNode != null) {
+                    selectedNodeIds.clear();
+                    selectedNodeIds.add(targetNode.id);
+                    panX = (canvasRight() - canvasLeft()) / 2.0 - (targetNode.x + NODE_W / 2.0) * zoom;
+                    panY = (canvasBottom() - canvasTop()) / 2.0 - (targetNode.y + getNodeHeight(targetNode) / 2.0) * zoom;
+                }
+            }
+            return true;
+        }
+
+        // 0.8 Z 功能按键：画布内快速节点互换 / Z+左键重连输入线头 / Z+右键断开为灰色悬空线
+        if (isZKeyDown() && insideCanvas(mouseX, mouseY) && !isAnyModalOpen()) {
+            double wx = screenToWorldX(mouseX);
+            double wy = screenToWorldY(mouseY);
+            NodeGraph target = activeGraph();
+            if (button == 0) {
+                // 优先检测是否按住 Z+左键抓住了输入端线头或灰色悬空线端点
+                GraphWire grabbed = findInputTipOrDanglingWire(target, wx, wy);
+                if (grabbed != null) {
+                    zDraggingWire = grabbed;
+                    zOrigToNodeId = grabbed.toNodeId;
+                    zOrigToPin = grabbed.toPin;
+                    zOrigDisconnected = grabbed.disconnected;
+                    zOrigFreeX = grabbed.freeX;
+                    zOrigFreeY = grabbed.freeY;
+                    return true;
+                }
+                // 否则检测是否点击了节点 -> 相同输入输出端口数的两节点快速替换
+                GraphNode hitNode = findNodeAtWorld(target, wx, wy);
+                if (hitNode != null) {
+                    if (zSwapFirstNodeId < 0 || target.getNode(zSwapFirstNodeId) == null) {
+                        zSwapFirstNodeId = hitNode.id;
+                        selectedNodeIds.clear();
+                        selectedNodeIds.add(hitNode.id);
+                        showToast("已选中替换源节点 #" + hitNode.id + "，继续按住 Z 点击同输入/输出节点完成替换");
+                        return true;
+                    } else if (zSwapFirstNodeId == hitNode.id) {
+                        zSwapFirstNodeId = -1;
+                        showToast("已取消节点替换选择");
+                        return true;
+                    } else {
+                        GraphNode first = target.getNode(zSwapFirstNodeId);
+                        if (first != null && first.getInputCount() == hitNode.getInputCount()
+                                && first.getOutputCount() == hitNode.getOutputCount()) {
+                            pushUndoSnapshot();
+                            int tx = first.x, ty = first.y;
+                            first.x = hitNode.x;
+                            first.y = hitNode.y;
+                            hitNode.x = tx;
+                            hitNode.y = ty;
+                            int idA = first.id, idB = hitNode.id;
+                            for (GraphWire w : target.getWires()) {
+                                if (w.fromNodeId == idA) w.fromNodeId = idB;
+                                else if (w.fromNodeId == idB) w.fromNodeId = idA;
+                                if (!w.disconnected) {
+                                    if (w.toNodeId == idA) w.toNodeId = idB;
+                                    else if (w.toNodeId == idB) w.toNodeId = idA;
+                                }
+                            }
+                            lastWireCacheSig = Long.MIN_VALUE;
+                            if (editingModule == null) syncGraphToServer();
+                            showToast("已快速互换节点 #" + idA + " 与 #" + idB);
+                        } else {
+                            showToast("两节点输入/输出端口数不同，无法快速替换");
+                        }
+                        zSwapFirstNodeId = -1;
+                        return true;
+                    }
+                }
+            } else if (button == 1) {
+                // 按住 Z+右键：将连接中的线变为灰色未连接悬空线（无小方块）
+                GraphWire hitWire = findConnectedWireAtInputOrBody(target, wx, wy);
+                if (hitWire != null) {
+                    pushUndoSnapshot();
+                    hitWire.disconnected = true;
+                    hitWire.freeX = (int) Math.round(wx) - 10;
+                    hitWire.freeY = (int) Math.round(wy);
+                    lastWireCacheSig = Long.MIN_VALUE;
+                    if (editingModule == null) syncGraphToServer();
+                    showToast("已断开为未连接灰线（按住 Z+左键可拖回其他输入端）");
+                    return true;
+                }
+            }
+        }
+
         // 浮层按优先级依次拦截点击
         if (scopeConfirmOverlay.mouseClicked(mouseX, mouseY, button)) return true;
         if (nodeHelpOverlay.mouseClicked(mouseX, mouseY, button)) return true;
@@ -2851,6 +2994,56 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
     @Override
     public boolean mouseReleased(double mouseX, double mouseY, int button) {
         this.setDragging(false);
+        if (zDraggingWire != null && button == 0) {
+            NodeGraph target = activeGraph();
+            double wx = screenToWorldX(mouseX);
+            double wy = screenToWorldY(mouseY);
+            boolean transferred = false;
+            for (GraphNode node : target.getNodes()) {
+                if (node.id == zDraggingWire.fromNodeId) continue;
+                int inCount = node.getInputCount();
+                int px = inputPinWorldX(node);
+                for (int pin = 0; pin < inCount; pin++) {
+                    int py = inputPinWorldY(node, pin);
+                    if (Math.hypot(wx - px, wy - py) <= (PIN_HIT_RADIUS + 4) / zoom) {
+                        pushUndoSnapshot();
+                        // 移除该输入口原有的其他连线
+                        final int tId = node.id, tPin = pin;
+                        final GraphWire curW = zDraggingWire;
+                        target.getWires().removeIf(w -> w != curW && !w.disconnected && w.toNodeId == tId && w.toPin == tPin);
+                        zDraggingWire.toNodeId = tId;
+                        zDraggingWire.toPin = tPin;
+                        zDraggingWire.disconnected = false;
+                        if (target.compileTopologicalOrder() == null) {
+                            // 成环则还原
+                            zDraggingWire.toNodeId = zOrigToNodeId;
+                            zDraggingWire.toPin = zOrigToPin;
+                            zDraggingWire.disconnected = zOrigDisconnected;
+                            zDraggingWire.freeX = zOrigFreeX;
+                            zDraggingWire.freeY = zOrigFreeY;
+                            showToast("目标连线会形成闭环，已保持原连接");
+                        } else {
+                            transferred = true;
+                            if (editingModule == null) syncGraphToServer();
+                            showToast("已重新连接到新输入端");
+                        }
+                        break;
+                    }
+                }
+                if (transferred) break;
+            }
+            if (!transferred) {
+                zDraggingWire.toNodeId = zOrigToNodeId;
+                zDraggingWire.toPin = zOrigToPin;
+                zDraggingWire.disconnected = zOrigDisconnected;
+                zDraggingWire.freeX = zOrigFreeX;
+                zDraggingWire.freeY = zOrigFreeY;
+                showToast("未连接到其他输入端，保持原连接不变");
+            }
+            zDraggingWire = null;
+            lastWireCacheSig = Long.MIN_VALUE;
+            return true;
+        }
         if (activeAdjustHandle >= 0 && button == 0) {
             int cx = adjustingLabelBox != null ? adjustingLabelBox.x : (adjustingStickyNote != null ? adjustingStickyNote.x : adjustStartX);
             int cy = adjustingLabelBox != null ? adjustingLabelBox.y : (adjustingStickyNote != null ? adjustingStickyNote.y : adjustStartY);
@@ -3284,8 +3477,13 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
                     && (downstreamHighlightIds.contains(wire.fromNodeId) || selectedNodeIds.contains(wire.fromNodeId))
                     && (downstreamHighlightIds.contains(wire.toNodeId) || selectedNodeIds.contains(wire.toNodeId))
                     && downstreamHighlightIds.contains(wire.toNodeId);
+            if (wire == zDraggingWire) {
+                continue;
+            }
             int wireColor;
-            if (isUpWire) {
+            if (wire.disconnected) {
+                wireColor = 0xFF7D828A; // 未连接灰线（无小方块）
+            } else if (isUpWire) {
                 wireColor = 0xFF4CC9F0; // 上游青色高亮
             } else if (isDownWire) {
                 wireColor = 0xFFFF9F1C; // 下游橙色高亮
@@ -3306,7 +3504,7 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
             }
 
             // 沿有效连线从输出端向输入端移动的信号小方块（可在设置/右键菜单关闭）
-            if (isSignalPulsesEnabled() && (activeWire || isUpWire || isDownWire) && poly.size() >= 2) {
+            if (!wire.disconnected && isSignalPulsesEnabled() && (activeWire || isUpWire || isDownWire) && poly.size() >= 2) {
                 drawSignalPulsesAlongPolyline(gui, poly, nowMs, wireColor);
             }
 
@@ -3327,6 +3525,15 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
                         outputPinWorldX(from), outputPinWorldY(from, wiringFromPin),
                         (int) Math.round(wxMouse), (int) Math.round(wyMouse),
                         0xFFFFFFFF);
+            }
+        }
+        if (zDraggingWire != null) {
+            GraphNode from = target.getNode(zDraggingWire.fromNodeId);
+            if (from != null) {
+                drawSteppedWire(gui,
+                        outputPinWorldX(from), outputPinWorldY(from, zDraggingWire.fromPin),
+                        (int) Math.round(wxMouse), (int) Math.round(wyMouse),
+                        0xFF66E0FF);
             }
         }
 
@@ -3415,6 +3622,9 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
             sig = sig * 31L + w.fromPin;
             sig = sig * 31L + w.toNodeId;
             sig = sig * 31L + w.toPin;
+            sig = sig * 31L + (w.disconnected ? 1 : 0);
+            sig = sig * 31L + w.freeX;
+            sig = sig * 31L + w.freeY;
             for (int[] wp : w.waypoints) {
                 sig = sig * 31L + wp[0];
                 sig = sig * 31L + wp[1];
@@ -3579,9 +3789,31 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
                 ComputerState state = be.getComputerState();
                 Component stateText = Component.translatable(state.getTranslationKey());
                 String modeTag = snap.mainframeMode ? "大型机" : "迷你核";
-                String topLine = String.format("[%s] %s | %d/%d | %d FE",
-                        modeTag, stateText.getString(), localGraph.getNodeCount(), snap.maxNodes, snap.totalEnergyStored);
-                gui.drawString(this.font, topLine, 8, 6, 0xFF3A2618, false);
+                int usedStorage = localGraph.computeStorageUsage();
+                int maxStorage = Math.max(1, snap.maxStorage);
+                String prefix = String.format("[%s] %s | 储存 %d/%d",
+                        modeTag, stateText.getString(), usedStorage, maxStorage);
+                int storageColor = usedStorage > maxStorage ? 0xFFB82626 : 0xFF3A2618;
+                gui.drawString(this.font, prefix, 8, 6, storageColor, false);
+                int diskIconX = 8 + this.font.width(prefix) + 2;
+                gui.pose().pushPose();
+                gui.pose().translate(diskIconX, 3.0F, 0.0F);
+                gui.pose().scale(0.68F, 0.68F, 1.0F);
+                gui.renderFakeItem(new ItemStack(ModItems.STORAGE_DRIVE.get()), 0, 0);
+                gui.pose().popPose();
+
+                String compPart = String.format("| 计算 %d", snap.maxCompute);
+                int compX = diskIconX + 14;
+                gui.drawString(this.font, compPart, compX, 6, 0xFF3A2618, false);
+                int tubeIconX = compX + this.font.width(compPart) + 2;
+                gui.pose().pushPose();
+                gui.pose().translate(tubeIconX, 3.0F, 0.0F);
+                gui.pose().scale(0.68F, 0.68F, 1.0F);
+                gui.renderFakeItem(AllItems.ELECTRON_TUBE.asStack(), 0, 0);
+                gui.pose().popPose();
+
+                String fePart = String.format("| %d FE", snap.totalEnergyStored);
+                gui.drawString(this.font, fePart, tubeIconX + 14, 6, 0xFF3A2618, false);
 
                 String subLine = String.format("%.1fHz | 通道%d | %dFE/t | 时序:%s",
                         snap.getClockHz(), snap.maxChannels, snap.energyPerTick, snap.timingUnlocked ? "开" : "锁");
@@ -3676,6 +3908,41 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
             }
             gui.flush();
         }
+        // 左下角类 IDEA 错误栏图标与弹出面板
+        ControlTerminalBlockEntity probBe = menu.getBlockEntity();
+        problemsOverlay.analyze(activeGraph(), probBe != null ? probBe.getSnapshot() : null);
+        int probBtnX = this.leftPos + 4;
+        int probBtnY = this.topPos + this.imageHeight - 16;
+        problemsOverlay.renderIconButton(gui, this.font, probBtnX, probBtnY, mouseX, mouseY);
+        problemsOverlay.renderPanel(gui, this.font, probBtnX, probBtnY - 2, Math.min(340, this.imageWidth - 16), mouseX, mouseY);
+
+        // 储存值超限弹窗警告
+        if (storageWarningOpen) {
+            gui.pose().pushPose();
+            gui.pose().translate(0.0F, 0.0F, 50.0F);
+            int pw = 246, ph = 96;
+            int px = (this.width - pw) / 2;
+            int py = (this.height - ph) / 2;
+            gui.fill(0, 0, this.width, this.height, 0x88000000);
+            gui.fill(px - 2, py - 2, px + pw + 2, py + ph + 2, COL_BRASS_ACCENT);
+            gui.fill(px, py, px + pw, py + ph, 0xFF2B1C14);
+            gui.fill(px + 1, py + 1, px + pw - 1, py + 20, 0xFF7A2222);
+            gui.drawCenteredString(this.font, "储存值不足，无法加载磁盘！", px + pw / 2, py + 6, 0xFFFFE082);
+            gui.drawCenteredString(this.font,
+                    "磁盘需要储存值: " + storageWarnNeeded + "  /  当前可用: " + storageWarnAvail,
+                    px + pw / 2, py + 32, 0xFFFFB0B0);
+            gui.drawCenteredString(this.font,
+                    "请在储存器架中增加储存盘（每盘 +16 储存值）",
+                    px + pw / 2, py + 48, 0xFFD9CCB2);
+            int bx = px + (pw - 76) / 2;
+            int by = py + ph - 24;
+            boolean hovOk = mouseX >= bx && mouseX <= bx + 76 && mouseY >= by && mouseY <= by + 18;
+            gui.fill(bx, by, bx + 76, by + 18, COL_BRASS_ACCENT);
+            gui.fill(bx + 1, by + 1, bx + 75, by + 17, hovOk ? 0xFF8C6B38 : 0xFF5D4635);
+            gui.drawCenteredString(this.font, "确定", bx + 38, by + 5, 0xFFFFF4D6);
+            gui.pose().popPose();
+        }
+
         gui.pose().popPose();
         this.renderTooltip(gui, mouseX, mouseY);
         // 画布节点仅在悬停右上角 ? 帮助图标时弹出详细描述（避免遮挡操作）
@@ -3900,4 +4167,64 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
     private void recomputeUpstreamDownstream(NodeGraph target) { graphActions.recomputeUpstreamDownstream(target); }
 
     private void drawSignalPulsesAlongPolyline(GuiGraphics gui, List<int[]> poly, long nowMs, int color) { TerminalWireGeometry.drawSignalPulsesAlongPolyline(gui, poly, nowMs, color); }
+
+    private GraphWire findInputTipOrDanglingWire(NodeGraph graph, double wx, double wy) {
+        double hitR = (PIN_HIT_RADIUS + 4) / zoom;
+        for (GraphWire w : graph.getWires()) {
+            if (w.disconnected) {
+                if (Math.hypot(wx - w.freeX, wy - w.freeY) <= hitR) {
+                    return w;
+                }
+            } else {
+                GraphNode to = graph.getNode(w.toNodeId);
+                if (to != null) {
+                    int px = inputPinWorldX(to);
+                    int py = inputPinWorldY(to, w.toPin);
+                    if (Math.hypot(wx - px, wy - py) <= hitR) {
+                        return w;
+                    }
+                }
+            }
+        }
+        return null;
+    }
+
+    private GraphWire findConnectedWireAtInputOrBody(NodeGraph graph, double wx, double wy) {
+        double hitR = (PIN_HIT_RADIUS + 4) / zoom;
+        for (GraphWire w : graph.getWires()) {
+            if (w.disconnected) continue;
+            GraphNode to = graph.getNode(w.toNodeId);
+            if (to != null) {
+                int px = inputPinWorldX(to);
+                int py = inputPinWorldY(to, w.toPin);
+                if (Math.hypot(wx - px, wy - py) <= hitR) {
+                    return w;
+                }
+            }
+        }
+        for (CachedWire cw : cachedWires) {
+            if (cw.wire.disconnected) continue;
+            List<int[]> poly = cw.poly;
+            for (int i = 0; i + 1 < poly.size(); i++) {
+                int[] a = poly.get(i);
+                int[] b = poly.get(i + 1);
+                if (TerminalWireGeometry.distToSegment(wx, wy, a[0], a[1], b[0], b[1]) <= 7.0 / zoom) {
+                    return cw.wire;
+                }
+            }
+        }
+        return null;
+    }
+
+    private GraphNode findNodeAtWorld(NodeGraph graph, double wx, double wy) {
+        List<GraphNode> nodes = graph.getNodes();
+        for (int i = nodes.size() - 1; i >= 0; i--) {
+            GraphNode n = nodes.get(i);
+            int nh = getNodeHeight(n);
+            if (wx >= n.x && wx <= n.x + NODE_W && wy >= n.y && wy <= n.y + nh) {
+                return n;
+            }
+        }
+        return null;
+    }
 }

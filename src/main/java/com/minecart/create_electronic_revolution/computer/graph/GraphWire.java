@@ -20,6 +20,10 @@ public class GraphWire {
     public int toPin;
     /** 布线模式下用户添加的中间线节点坐标列表 [worldX, worldY]。 */
     public final List<int[]> waypoints = new ArrayList<>();
+    /** Z+右键断开后变为未连接的灰色悬空线（无端口小方块） */
+    public boolean disconnected = false;
+    public int freeX = 0;
+    public int freeY = 0;
 
     public GraphWire(int fromNodeId, int fromPin, int toNodeId, int toPin) {
         this.fromNodeId = fromNodeId;
@@ -33,6 +37,9 @@ public class GraphWire {
         for (int[] pt : waypoints) {
             clone.waypoints.add(new int[]{pt[0], pt[1]});
         }
+        clone.disconnected = this.disconnected;
+        clone.freeX = this.freeX;
+        clone.freeY = this.freeY;
         return clone;
     }
 
@@ -48,6 +55,11 @@ public class GraphWire {
                 wpList.add(new IntArrayTag(new int[]{pt[0], pt[1]}));
             }
             tag.put("Waypoints", wpList);
+        }
+        if (disconnected) {
+            tag.putBoolean("Disconnected", true);
+            tag.putInt("FreeX", freeX);
+            tag.putInt("FreeY", freeY);
         }
         return tag;
     }
@@ -68,6 +80,9 @@ public class GraphWire {
                 }
             }
         }
+        wire.disconnected = tag.getBoolean("Disconnected");
+        wire.freeX = tag.getInt("FreeX");
+        wire.freeY = tag.getInt("FreeY");
         return wire;
     }
 

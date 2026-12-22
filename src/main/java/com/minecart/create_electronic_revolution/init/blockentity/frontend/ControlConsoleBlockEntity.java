@@ -61,9 +61,10 @@ public class ControlConsoleBlockEntity extends BlockEntity implements IHaveGoggl
     public static final int TYPE_GAUGE = 6;
     public static final int TYPE_LAMP = 7;
     public static final int TYPE_MINI_DISPLAY = 8;
+    public static final int TYPE_KEYPAD = 9;
 
     public static final String[] TYPE_NAMES = {
-            "空位", "按钮", "拉杆", "开关", "滑杆", "旋钮", "机械表盘", "指示灯", "微型屏"
+            "空位", "按钮", "拉杆", "开关", "滑杆", "旋钮", "机械表盘", "指示灯", "微型屏", "数字输入盘"
     };
 
     public static final int[] WIDGET_COLORS = {
@@ -94,6 +95,7 @@ public class ControlConsoleBlockEntity extends BlockEntity implements IHaveGoggl
             case TYPE_GAUGE ->        new int[]{12, 12, 8, 8, 28, 28};
             case TYPE_LAMP ->         new int[]{5, 5, 4, 4, 14, 14};
             case TYPE_MINI_DISPLAY -> new int[]{14, 8, 8, 6, 32, 24};
+            case TYPE_KEYPAD ->       new int[]{12, 16, 10, 12, 22, 26};
             default ->                new int[]{6, 6, 4, 4, 16, 16};
         };
     }
@@ -115,6 +117,7 @@ public class ControlConsoleBlockEntity extends BlockEntity implements IHaveGoggl
         public double step;
         public double currentValue;
         public int pulseTicks;
+        public String inputBuffer = "";
 
         public ConsoleWidget() {
             this(1, TYPE_BUTTON, MARGIN_SIDE, MARGIN_BACK);
@@ -215,6 +218,7 @@ public class ControlConsoleBlockEntity extends BlockEntity implements IHaveGoggl
             t.putDouble("Step", step);
             t.putDouble("CurVal", currentValue);
             t.putInt("Pulse", pulseTicks);
+            if (inputBuffer != null && !inputBuffer.isEmpty()) t.putString("InputBuf", inputBuffer);
             return t;
         }
 
@@ -238,6 +242,7 @@ public class ControlConsoleBlockEntity extends BlockEntity implements IHaveGoggl
             w.step = t.contains("Step") && t.getDouble("Step") > 0 ? t.getDouble("Step") : 1.0;
             w.currentValue = t.getDouble("CurVal");
             w.pulseTicks = t.getInt("Pulse");
+            w.inputBuffer = t.getString("InputBuf");
             return w;
         }
     }
@@ -249,10 +254,26 @@ public class ControlConsoleBlockEntity extends BlockEntity implements IHaveGoggl
     private final List<ConsoleWidget> widgets = new ArrayList<>();
     private int nextWidgetId = 1;
     private int tickCounter = 0;
+    private boolean waxed = false;
 
     public ControlConsoleBlockEntity(BlockPos pos, BlockState state) {
         super(ModBlockEntities.CONTROL_CONSOLE.get(), pos, state);
         this.controllerPos = pos;
+    }
+
+    public boolean isVertical() {
+        return getBlockState().getBlock() instanceof ControlConsoleBlock cb && cb.isVertical();
+    }
+
+    public boolean isWaxed() {
+        return resolveController().waxed;
+    }
+
+    public void setWaxed(boolean waxed) {
+        ControlConsoleBlockEntity ctrl = resolveController();
+        ctrl.waxed = waxed;
+        ctrl.setChanged();
+        ctrl.syncToTrackingClients();
     }
 
     public boolean isController() {
@@ -324,6 +345,10 @@ public class ControlConsoleBlockEntity extends BlockEntity implements IHaveGoggl
      * 沿本地 UV 坐标轴将同朝向相邻控制台无缝合并为矩形多方块面板（最大 4×4）。
      */
     public static void rebuildMultiblockAround(Level level, BlockPos origin, Direction facing) {
+        rebuildMultiblockAround(level, origin, facing, false);
+    }
+
+    public static void rebuildMultiblockAround(Level level, BlockPos origin, Direction facing, boolean vertical) {
         if (level == null || level.isClientSide) {
             return;
         }
@@ -331,12 +356,16 @@ public class ControlConsoleBlockEntity extends BlockEntity implements IHaveGoggl
         Set<BlockPos> visited = new HashSet<>();
         Queue<BlockPos> queue = new ArrayDeque<>();
         BlockPos seed = null;
-        if (isMatchingConsole(level, origin, facing)) {
+        Direction rightDir = rightDirection(facing);
+        Direction[] searchDirs = vertical
+                ? new Direction[]{rightDir, rightDir.getOpposite(), Direction.UP, Direction.DOWN}
+                : new Direction[]{Direction.NORTH, Direction.SOUTH, Direction.EAST, Direction.WEST};
+        if (isMatchingConsole(level, origin, facing, vertical)) {
             seed = origin;
         } else {
-            for (Direction d : Direction.Plane.HORIZONTAL) {
+            for (Direction d : searchDirs) {
                 BlockPos nb = origin.relative(d);
-                if (isMatchingConsole(level, nb, facing)) {
+                if (isMatchingConsole(level, nb, facing, vertical)) {
                     seed = nb;
                     break;
                 }
@@ -348,9 +377,9 @@ public class ControlConsoleBlockEntity extends BlockEntity implements IHaveGoggl
         visited.add(seed);
         while (!queue.isEmpty() && visited.size() < 64) {
             BlockPos cur = queue.poll();
-            for (Direction d : Direction.Plane.HORIZONTAL) {
+            for (Direction d : searchDirs) {
                 BlockPos nb = cur.relative(d);
-                if (!visited.contains(nb) && isMatchingConsole(level, nb, facing)) {
+                if (!visited.contains(nb) && isMatchingConsole(level, nb, facing, vertical)) {
                     visited.add(nb);
                     queue.add(nb);
                 }
@@ -374,16 +403,22 @@ public class ControlConsoleBlockEntity extends BlockEntity implements IHaveGoggl
         }
 
         // 计算在玩家视角本地 (U, V) 坐标系下的最小/最大坐标
-        Direction rightDir = rightDirection(facing);
-        Direction nearDir = nearDirection(facing);
+        Direction nearDir = vertical ? Direction.UP : nearDirection(facing);
+        boolean preservedWaxed = false;
+        for (BlockPos p : visited) {
+            if (level.getBlockEntity(p) instanceof ControlConsoleBlockEntity be && be.waxed) {
+                preservedWaxed = true;
+            }
+        }
 
         int minU = Integer.MAX_VALUE, maxU = Integer.MIN_VALUE;
         int minV = Integer.MAX_VALUE, maxV = Integer.MIN_VALUE;
         for (BlockPos p : visited) {
             int dx = p.getX() - seed.getX();
+            int dy = p.getY() - seed.getY();
             int dz = p.getZ() - seed.getZ();
             int u = dx * rightDir.getStepX() + dz * rightDir.getStepZ();
-            int v = dx * nearDir.getStepX() + dz * nearDir.getStepZ();
+            int v = vertical ? dy : (dx * nearDir.getStepX() + dz * nearDir.getStepZ());
             minU = Math.min(minU, u);
             maxU = Math.max(maxU, u);
             minV = Math.min(minV, v);
@@ -403,6 +438,7 @@ public class ControlConsoleBlockEntity extends BlockEntity implements IHaveGoggl
                     be.spanD = rectD;
                     if (p.equals(ctrlPos)) {
                         be.consoleTitle = preservedTitle;
+                        be.waxed = preservedWaxed;
                         be.widgets.clear();
                         int maxW = rectW * GRID_PER_BLOCK;
                         int maxH = rectD * GRID_PER_BLOCK;
@@ -437,9 +473,11 @@ public class ControlConsoleBlockEntity extends BlockEntity implements IHaveGoggl
         }
     }
 
-    private static boolean isMatchingConsole(Level level, BlockPos pos, Direction facing) {
+    private static boolean isMatchingConsole(Level level, BlockPos pos, Direction facing, boolean vertical) {
         BlockState st = level.getBlockState(pos);
-        return st.getBlock() instanceof ControlConsoleBlock && st.getValue(ControlConsoleBlock.FACING) == facing;
+        return st.getBlock() instanceof ControlConsoleBlock cb
+                && cb.isVertical() == vertical
+                && st.getValue(ControlConsoleBlock.FACING) == facing;
     }
 
     public static Direction rightDirection(Direction facing) {
@@ -506,23 +544,30 @@ public class ControlConsoleBlockEntity extends BlockEntity implements IHaveGoggl
      */
     public void applyConfigWithPlayer(@Nullable ServerPlayer player, String title, List<ConsoleWidget> updated) {
         ControlConsoleBlockEntity ctrl = resolveController();
+        if (ctrl.isWaxed()) {
+            if (player != null) {
+                player.displayClientMessage(Component.literal("控制台已涂蜡锁定，请先使用斧头除蜡")
+                        .withStyle(ChatFormatting.RED), true);
+            }
+            return;
+        }
         if (player != null && !player.isCreative()) {
-            int[] oldCounts = new int[TYPE_MINI_DISPLAY + 1];
-            int[] newCounts = new int[TYPE_MINI_DISPLAY + 1];
+            int[] oldCounts = new int[TYPE_KEYPAD + 1];
+            int[] newCounts = new int[TYPE_KEYPAD + 1];
             for (ConsoleWidget w : ctrl.widgets) {
-                if (w != null && w.type > TYPE_NONE && w.type <= TYPE_MINI_DISPLAY) {
+                if (w != null && w.type > TYPE_NONE && w.type <= TYPE_KEYPAD) {
                     oldCounts[w.type]++;
                 }
             }
             if (updated != null) {
                 for (ConsoleWidget w : updated) {
-                    if (w != null && w.type > TYPE_NONE && w.type <= TYPE_MINI_DISPLAY) {
+                    if (w != null && w.type > TYPE_NONE && w.type <= TYPE_KEYPAD) {
                         newCounts[w.type]++;
                     }
                 }
             }
             // 先校验所有净增加的组件物品是否足够
-            for (int t = TYPE_BUTTON; t <= TYPE_MINI_DISPLAY; t++) {
+            for (int t = TYPE_BUTTON; t <= TYPE_KEYPAD; t++) {
                 int delta = newCounts[t] - oldCounts[t];
                 if (delta > 0) {
                     Item cost = getWidgetCostItem(t);
@@ -538,7 +583,7 @@ public class ControlConsoleBlockEntity extends BlockEntity implements IHaveGoggl
                 }
             }
             // 执行扣除与返还
-            for (int t = TYPE_BUTTON; t <= TYPE_MINI_DISPLAY; t++) {
+            for (int t = TYPE_BUTTON; t <= TYPE_KEYPAD; t++) {
                 int delta = newCounts[t] - oldCounts[t];
                 Item cost = getWidgetCostItem(t);
                 if (cost == null || delta == 0) continue;
@@ -579,7 +624,7 @@ public class ControlConsoleBlockEntity extends BlockEntity implements IHaveGoggl
         int maxId = 0;
         if (updated != null) {
             for (ConsoleWidget raw : updated) {
-                if (raw == null || raw.type <= TYPE_NONE || raw.type > TYPE_MINI_DISPLAY) continue;
+                if (raw == null || raw.type <= TYPE_NONE || raw.type > TYPE_KEYPAD) continue;
                 ConsoleWidget w = raw.copy();
                 w.clampSize();
                 w.gw = Math.min(w.gw, usableW);
@@ -665,6 +710,49 @@ public class ControlConsoleBlockEntity extends BlockEntity implements IHaveGoggl
                 player.displayClientMessage(Component.literal(name + ": " + DisplayMonitorBlockEntity.formatNum(w.currentValue)), true);
             }
             handled = true;
+        } else if (w.type == TYPE_KEYPAD) {
+            double relX = Math.max(0.0, Math.min(0.999, (gx - w.gx) / Math.max(1.0, w.gw)));
+            double relY = Math.max(0.0, Math.min(0.999, (gy - w.gy) / Math.max(1.0, w.gh)));
+            if (relY >= 0.24) {
+                int col = Math.min(2, (int) (relX * 3.0));
+                int row = Math.min(3, (int) (((relY - 0.24) / 0.76) * 4.0));
+                int keyIdx = row * 3 + col; // 0..8 -> 1..9, 9 -> DEL, 10 -> 0, 11 -> OK
+                if (w.inputBuffer == null) w.inputBuffer = "";
+                if (keyIdx <= 8) {
+                    if (w.inputBuffer.length() < 6) {
+                        w.inputBuffer = w.inputBuffer + (keyIdx + 1);
+                    }
+                    ctrl.level.playSound(null, ctrl.worldPosition, SoundEvents.UI_BUTTON_CLICK.value(), SoundSource.BLOCKS, 0.55F, 1.15F + keyIdx * 0.03F);
+                } else if (keyIdx == 10) {
+                    if (w.inputBuffer.length() < 6) {
+                        w.inputBuffer = w.inputBuffer + "0";
+                    }
+                    ctrl.level.playSound(null, ctrl.worldPosition, SoundEvents.UI_BUTTON_CLICK.value(), SoundSource.BLOCKS, 0.55F, 1.05F);
+                } else if (keyIdx == 9) {
+                    // 删除键
+                    if (!w.inputBuffer.isEmpty()) {
+                        w.inputBuffer = w.inputBuffer.substring(0, w.inputBuffer.length() - 1);
+                    }
+                    ctrl.level.playSound(null, ctrl.worldPosition, SoundEvents.UI_BUTTON_CLICK.value(), SoundSource.BLOCKS, 0.55F, 0.75F);
+                } else if (keyIdx == 11) {
+                    // 确认键：提交当前 6 位数字到目标频道
+                    if (!w.inputBuffer.isEmpty()) {
+                        try {
+                            double parsed = Double.parseDouble(w.inputBuffer);
+                            w.currentValue = parsed;
+                            if (!w.channel.isBlank()) SimpleChannelBus.write(ctrl.level, w.channel, w.currentValue);
+                            if (player != null) {
+                                String name = w.label.isBlank() ? "数字输入盘" : w.label;
+                                player.displayClientMessage(Component.literal(name + " 已确认输入: " + w.inputBuffer)
+                                        .withStyle(ChatFormatting.GREEN), true);
+                            }
+                        } catch (NumberFormatException ignored) {}
+                        w.inputBuffer = "";
+                    }
+                    ctrl.level.playSound(null, ctrl.worldPosition, SoundEvents.EXPERIENCE_ORB_PICKUP, SoundSource.BLOCKS, 0.5F, 1.35F);
+                }
+                handled = true;
+            }
         }
         if (handled) {
             ctrl.setChanged();
@@ -708,7 +796,7 @@ public class ControlConsoleBlockEntity extends BlockEntity implements IHaveGoggl
     private void pushOutputChannels(Level level) {
         for (ConsoleWidget w : widgets) {
             boolean isOutput = w.type == TYPE_LEVER || w.type == TYPE_SWITCH || w.type == TYPE_SLIDER
-                    || w.type == TYPE_DIAL || (w.type == TYPE_BUTTON && w.pulseTicks > 0);
+                    || w.type == TYPE_DIAL || w.type == TYPE_KEYPAD || (w.type == TYPE_BUTTON && w.pulseTicks > 0);
             if (isOutput && w.channel != null && !w.channel.isBlank()) {
                 SimpleChannelBus.write(level, w.channel, w.currentValue);
             }
@@ -763,7 +851,7 @@ public class ControlConsoleBlockEntity extends BlockEntity implements IHaveGoggl
             }
         }
         if (shown == 0) {
-            tooltip.add(Component.literal("    空白面板（右键自定义 32×32 组件）").withStyle(ChatFormatting.GRAY));
+            tooltip.add(Component.literal(ctrl.waxed ? "    已涂蜡锁定（斧头右键除蜡）" : "    空白面板（潜行右键自定义组件）").withStyle(ctrl.waxed ? ChatFormatting.GOLD : ChatFormatting.GRAY));
         } else if (shown > 5) {
             tooltip.add(Component.literal("    ... 共 " + shown + " 个面板组件").withStyle(ChatFormatting.GRAY));
         }
@@ -778,6 +866,7 @@ public class ControlConsoleBlockEntity extends BlockEntity implements IHaveGoggl
         tag.putInt("SpanW", getSpanW());
         tag.putInt("SpanD", getSpanD());
         tag.putInt("NextId", nextWidgetId);
+        tag.putBoolean("Waxed", waxed);
         ListTag list = new ListTag();
         for (ConsoleWidget w : widgets) {
             list.add(w.toNbt());
@@ -795,6 +884,7 @@ public class ControlConsoleBlockEntity extends BlockEntity implements IHaveGoggl
         this.spanW = Math.max(1, Math.min(MAX_MERGE_SPAN, tag.contains("SpanW") ? tag.getInt("SpanW") : 1));
         this.spanD = Math.max(1, Math.min(MAX_MERGE_SPAN, tag.contains("SpanD") ? tag.getInt("SpanD") : 1));
         this.nextWidgetId = Math.max(1, tag.getInt("NextId"));
+        this.waxed = tag.getBoolean("Waxed");
         this.widgets.clear();
         if (tag.contains("Widgets", Tag.TAG_LIST)) {
             ListTag list = tag.getList("Widgets", Tag.TAG_COMPOUND);

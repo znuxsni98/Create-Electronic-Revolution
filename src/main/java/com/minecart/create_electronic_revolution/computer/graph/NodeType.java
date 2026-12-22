@@ -111,10 +111,28 @@ public enum NodeType {
     PROBE("probe", Category.DEBUG, false, new String[]{"监测"}, new String[]{"透传"}),
     OUTPUT_DISPLAY("output_display", Category.DEBUG, false, new String[]{"输入1"}, new String[]{"输出1"}),
 
-    // ===== 6. 封装模块与内部端口 (Module) =====
+    // ===== 5.5 列表与文本处理 (Data) =====
+    LIST_CREATE("list_create", Category.DATA, false, new String[]{"A", "B", "C"}, new String[]{"列表"}),
+    LIST_APPEND("list_append", Category.DATA, false, new String[]{"列表", "元素"}, new String[]{"新列表"}),
+    LIST_GET("list_get", Category.DATA, false, new String[]{"列表", "索引"}, new String[]{"元素"}),
+    LIST_LENGTH("list_length", Category.DATA, false, new String[]{"列表"}, new String[]{"长度"}),
+    LIST_SLICE("list_slice", Category.DATA, false, new String[]{"列表", "起始", "结束"}, new String[]{"子列表"}),
+    LIST_JOIN("list_join", Category.DATA, false, new String[]{"列表"}, new String[]{"文本"}),
+    STR_COMPARE("str_compare", Category.DATA, false, new String[]{"文本A", "文本B"}, new String[]{"匹配"}),
+    STR_CONTAINS("str_contains", Category.DATA, false, new String[]{"文本", "关键词"}, new String[]{"包含"}),
+    STR_SPLIT("str_split", Category.DATA, false, new String[]{"文本"}, new String[]{"列表"}),
+    STR_LENGTH("str_length", Category.DATA, false, new String[]{"文本"}, new String[]{"长度"}),
+    CHAT_READ("chat_read", Category.DATA, false, new String[]{}, new String[]{"文本"}),
+
+    // ===== 6. 封装模块、子结构调用与内部端口 (Module) =====
     SUB_INPUT("sub_input", Category.MODULE, false, new String[]{}, new String[]{"信号"}),
     SUB_OUTPUT("sub_output", Category.MODULE, false, new String[]{"信号"}, new String[]{}),
-    SUBGRAPH("subgraph", Category.MODULE, false, new String[]{}, new String[]{});
+    SUBGRAPH("subgraph", Category.MODULE, false, new String[]{}, new String[]{}),
+    FILE_CALL("file_call", Category.MODULE, false, new String[]{"入参1", "入参2", "入参3"}, new String[]{"结果1", "结果2"}),
+    FILE_INPUT("file_input", Category.MODULE, false, new String[]{}, new String[]{"入参1", "入参2", "入参3"}),
+    FILE_OUTPUT("file_output", Category.MODULE, false, new String[]{"结果1", "结果2"}, new String[]{}),
+    FILE_BUS_SEND("file_bus_send", Category.MODULE, false, new String[]{"数值"}, new String[]{"透传"}),
+    FILE_BUS_RECV("file_bus_recv", Category.MODULE, false, new String[]{}, new String[]{"数值"});
 
     public enum Category {
         IO("io", 0xFF4A6B82),
@@ -123,6 +141,7 @@ public enum NodeType {
         TIMING("timing", 0xFF795694),
         NETWORK("network", 0xFF3E7A7C),
         DISPLAY_AUDIO("display_audio", 0xFF9E5A7B),
+        DATA("data", 0xFF3E7A62),
         DEBUG("debug", 0xFF6B5344),
         MODULE("module", 0xFF8C5B38);
 
@@ -306,6 +325,22 @@ public enum NodeType {
             case SUB_INPUT -> "封装模块内部输入端口";
             case SUB_OUTPUT -> "封装模块内部输出端口";
             case SUBGRAPH -> "双击进入查看或编辑封装模块内部逻辑";
+            case LIST_CREATE -> "创建列表：将连入项或参数文本（逗号分隔）组装为列表";
+            case LIST_APPEND -> "列表追加：向列表末尾追加一个新元素并输出新列表";
+            case LIST_GET -> "列表取值：按 0 起始索引读取列表中的指定元素";
+            case LIST_LENGTH -> "列表长度：返回当前列表包含的元素个数";
+            case LIST_SLICE -> "列表截取：按 [起始, 结束) 索引截取子列表";
+            case LIST_JOIN -> "列表拼合：按参数分隔符（默认逗号）将列表拼合为文本";
+            case STR_COMPARE -> "文本比较：比较两段文本（参数填 eq/neq/contains/starts/ends，默认 eq）";
+            case STR_CONTAINS -> "文本包含：判断源文本是否包含关键词（可连线或在参数栏填写）";
+            case STR_SPLIT -> "文本拆分：按参数分隔符（默认逗号）将文本拆分为列表";
+            case STR_LENGTH -> "文本长度：返回输入文本的字符数量";
+            case CHAT_READ -> "频道文本读取：读取麦克风或显示屏文本频道中的最新字符串";
+            case FILE_CALL -> "子结构调用：调用同计算机项目树中的指定 .cer 文件，传入最多 3 路参数并接收 2 路返回值";
+            case FILE_INPUT -> "子结构入口：接收来自其他子结构 FILE_CALL 传入的 3 路参数";
+            case FILE_OUTPUT -> "子结构出口：将最多 2 路计算结果返回给调用方子结构";
+            case FILE_BUS_SEND -> "内部总线发送：向同计算机共享内部总线写入命名信号，供其他子结构直接读取";
+            case FILE_BUS_RECV -> "内部总线接收：从同计算机共享内部总线读取其他子结构写入的命名信号";
         };
     }
 }

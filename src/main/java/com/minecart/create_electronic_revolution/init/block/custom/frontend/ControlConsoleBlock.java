@@ -3,11 +3,18 @@ package com.minecart.create_electronic_revolution.init.block.custom.frontend;
 import com.minecart.create_electronic_revolution.gui.container.screen.ControlConsoleScreen;
 import com.minecart.create_electronic_revolution.init.ModBlockEntities;
 import com.minecart.create_electronic_revolution.init.blockentity.frontend.ControlConsoleBlockEntity;
+import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.network.chat.Component;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.AxeItem;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
@@ -31,7 +38,8 @@ import org.jetbrains.annotations.Nullable;
 /**
  * 模块化自定义控制台方块：
  * - 同朝向相邻放置时自动无缝连接合并为大尺寸矩形控制台（每格 32×32 网格）。
- * - 世界中直接点击按钮/拉杆/开关/滑杆/旋钮操作，潜行右键或点空白区域进入俯视编辑器。
+ * - 普通右键直接操作按钮/拉杆/开关/滑杆/旋钮/数字输入盘；潜行右键打开编辑界面。
+ * - 支持蜜脾涂蜡锁定（不可修改布局），使用斧头右键可除蜡解锁。
  */
 public class ControlConsoleBlock extends HorizontalDirectionalBlock implements EntityBlock {
 
@@ -40,6 +48,10 @@ public class ControlConsoleBlock extends HorizontalDirectionalBlock implements E
     public ControlConsoleBlock(Properties properties) {
         super(properties);
         this.registerDefaultState(this.stateDefinition.any().setValue(FACING, Direction.NORTH));
+    }
+
+    public boolean isVertical() {
+        return false;
     }
 
     @Override
@@ -67,7 +79,7 @@ public class ControlConsoleBlock extends HorizontalDirectionalBlock implements E
     public void onPlace(BlockState state, Level level, BlockPos pos, BlockState oldState, boolean movedByPiston) {
         super.onPlace(state, level, pos, oldState, movedByPiston);
         if (!level.isClientSide && !state.is(oldState.getBlock())) {
-            ControlConsoleBlockEntity.rebuildMultiblockAround(level, pos, state.getValue(FACING));
+            ControlConsoleBlockEntity.rebuildMultiblockAround(level, pos, state.getValue(FACING), isVertical());
         }
     }
 
@@ -76,9 +88,14 @@ public class ControlConsoleBlock extends HorizontalDirectionalBlock implements E
         if (!level.isClientSide && !state.is(newState.getBlock())) {
             Direction facing = state.getValue(FACING);
             boolean hasNeighbor = false;
-            for (Direction d : Direction.Plane.HORIZONTAL) {
+            Direction[] dirs = isVertical()
+                    ? new Direction[]{facing.getCounterClockWise(), facing.getClockWise(), Direction.UP, Direction.DOWN}
+                    : new Direction[]{Direction.NORTH, Direction.SOUTH, Direction.EAST, Direction.WEST};
+            for (Direction d : dirs) {
                 BlockState ns = level.getBlockState(pos.relative(d));
-                if (ns.getBlock() instanceof ControlConsoleBlock && ns.getValue(FACING) == facing) {
+                if (ns.getBlock() instanceof ControlConsoleBlock cb
+                        && cb.isVertical() == isVertical()
+                        && ns.getValue(FACING) == facing) {
                     hasNeighbor = true;
                     break;
                 }
@@ -89,7 +106,7 @@ public class ControlConsoleBlock extends HorizontalDirectionalBlock implements E
         }
         super.onRemove(state, level, pos, newState, movedByPiston);
         if (!level.isClientSide && !state.is(newState.getBlock())) {
-            ControlConsoleBlockEntity.rebuildMultiblockAround(level, pos, state.getValue(FACING));
+            ControlConsoleBlockEntity.rebuildMultiblockAround(level, pos, state.getValue(FACING), isVertical());
         }
     }
 
@@ -121,8 +138,60 @@ public class ControlConsoleBlock extends HorizontalDirectionalBlock implements E
         }
         ControlConsoleBlockEntity ctrl = be.resolveController();
         Direction facing = state.getValue(FACING);
+        ItemStack held = player.getItemInHand(hand);
 
-        double[] gridPos = hitToGrid(facing, ctrl.getBlockPos(), hit);
+        // 1. 蜜脾涂蜡锁定
+        if (held.is(Items.HONEYCOMB)) {
+            if (!ctrl.isWaxed()) {
+                if (!level.isClientSide) {
+                    ctrl.setWaxed(true);
+                    if (!player.isCreative()) {
+                        held.shrink(1);
+                    }
+                    level.playSound(null, pos, SoundEvents.HONEYCOMB_WAX_ON, SoundSource.BLOCKS, 1.0F, 1.0F);
+                    level.levelEvent(null, 3003, pos, 0);
+                    player.displayClientMessage(Component.literal("控制台已涂蜡锁定（使用斧头可除蜡）")
+                            .withStyle(ChatFormatting.GOLD), true);
+                }
+                return InteractionResult.sidedSuccess(level.isClientSide);
+            }
+            return InteractionResult.PASS;
+        }
+
+        // 2. 斧头除蜡解锁
+        if (held.getItem() instanceof AxeItem && ctrl.isWaxed()) {
+            if (!level.isClientSide) {
+                ctrl.setWaxed(false);
+                if (!player.isCreative()) {
+                    held.hurtAndBreak(1, player, p -> p.broadcastBreakEvent(hand));
+                }
+                level.playSound(null, pos, SoundEvents.AXE_WAX_OFF, SoundSource.BLOCKS, 1.0F, 1.0F);
+                level.levelEvent(null, 3004, pos, 0);
+                player.displayClientMessage(Component.literal("已清除控制台涂蜡，潜行右键可重新编辑")
+                        .withStyle(ChatFormatting.GREEN), true);
+            }
+            return InteractionResult.sidedSuccess(level.isClientSide);
+        }
+
+        // 3. 潜行右键：打开编辑器（涂蜡后禁止修改）
+        if (player.isShiftKeyDown()) {
+            if (ctrl.isWaxed()) {
+                if (!level.isClientSide) {
+                    player.displayClientMessage(Component.literal("控制台已涂蜡锁定，请先使用斧头除蜡")
+                            .withStyle(ChatFormatting.RED), true);
+                }
+                return InteractionResult.sidedSuccess(level.isClientSide);
+            }
+            if (level.isClientSide) {
+                DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> () -> ControlConsoleScreen.open(ctrl, facing));
+            }
+            return InteractionResult.sidedSuccess(level.isClientSide);
+        }
+
+        // 4. 非潜行右键：操作面板上的 3D 控件（按钮/拉杆/开关/滑杆/旋钮/数字输入盘）
+        double[] gridPos = isVertical()
+                ? VerticalControlConsoleBlock.hitToVerticalGrid(facing, ctrl.getBlockPos(), ctrl.getSpanD(), hit)
+                : hitToGrid(facing, ctrl.getBlockPos(), hit);
         if (gridPos != null) {
             ControlConsoleBlockEntity.ConsoleWidget hitWidget = ctrl.findWidgetAt(gridPos[0], gridPos[1]);
             if (hitWidget != null) {
@@ -130,19 +199,21 @@ public class ControlConsoleBlock extends HorizontalDirectionalBlock implements E
                         || hitWidget.type == ControlConsoleBlockEntity.TYPE_LEVER
                         || hitWidget.type == ControlConsoleBlockEntity.TYPE_SWITCH
                         || hitWidget.type == ControlConsoleBlockEntity.TYPE_SLIDER
-                        || hitWidget.type == ControlConsoleBlockEntity.TYPE_DIAL;
-                if (isInteractive && (!player.isShiftKeyDown() || hitWidget.type == ControlConsoleBlockEntity.TYPE_DIAL)) {
+                        || hitWidget.type == ControlConsoleBlockEntity.TYPE_DIAL
+                        || hitWidget.type == ControlConsoleBlockEntity.TYPE_KEYPAD;
+                if (isInteractive) {
                     if (!level.isClientSide) {
-                        ctrl.interactAtGrid(gridPos[0], gridPos[1], player, player.isShiftKeyDown());
+                        ctrl.interactAtGrid(gridPos[0], gridPos[1], player, false);
                     }
                     return InteractionResult.sidedSuccess(level.isClientSide);
                 }
             }
         }
 
-        // 潜行右键或点击空白处 -> 俯视打开 32×32 自定义控制台面板编辑器
-        if (level.isClientSide) {
-            DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> () -> ControlConsoleScreen.open(ctrl, facing));
+        if (!level.isClientSide) {
+            player.displayClientMessage(Component.literal(ctrl.isWaxed()
+                    ? "控制台已涂蜡锁定（斧头右键除蜡）"
+                    : "潜行 + 右键打开控制台编辑界面").withStyle(ChatFormatting.GRAY), true);
         }
         return InteractionResult.sidedSuccess(level.isClientSide);
     }

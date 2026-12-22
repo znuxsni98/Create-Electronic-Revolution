@@ -31,9 +31,6 @@ public final class PresetProgramManager {
     private static final Map<String, PresetDefinition> CACHE = new ConcurrentHashMap<>();
 
     public static final List<String> BUILTIN_IDS = List.of(
-            "create_electronic_revolution:turret_ammo_guard",
-            "create_electronic_revolution:base_lockdown",
-            "create_electronic_revolution:power_saver",
             "create_electronic_revolution:stress_auto_speed"
     );
 

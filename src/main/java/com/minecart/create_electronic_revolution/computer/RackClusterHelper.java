@@ -164,8 +164,11 @@ public final class RackClusterHelper {
         snap.mainframeMode = (snap.powerSupplyCount + snap.processorRackCount
                 + snap.storageRackCount + snap.diskWriterCount) > 0;
 
+        snap.installedDrives = installedDrives;
         if (!snap.mainframeMode) {
-            snap.maxNodes = Config.MINI_MAX_NODES.get();
+            snap.maxStorage = Config.MINI_MAX_NODES.get();
+            snap.maxCompute = Config.MINI_MAX_NODES.get();
+            snap.maxNodes = snap.maxStorage;
             snap.maxChannels = Config.MINI_MAX_CHANNELS.get();
             snap.maxPrograms = 1;
             snap.memorySlots = 4;
@@ -179,8 +182,10 @@ public final class RackClusterHelper {
                 snap.totalEnergyCapacity = terminal.getMiniEnergyCapacity();
             }
         } else {
-            snap.maxNodes = snap.electronTubeCount * Config.NODES_PER_ELECTRON_TUBE.get()
+            snap.maxStorage = Config.MINI_MAX_NODES.get() + installedDrives * 16;
+            snap.maxCompute = snap.electronTubeCount * Config.NODES_PER_ELECTRON_TUBE.get()
                     + snap.amethystTransistorCount * Config.NODES_PER_AMETHYST_TRANSISTOR.get();
+            snap.maxNodes = snap.maxStorage;
             snap.maxChannels = Config.MINI_MAX_CHANNELS.get()
                     + snap.storageRackCount * Config.CHANNELS_PER_STORAGE_RACK.get()
                     + installedDrives * StorageDriveItem.BONUS_FREQUENCIES;

@@ -41,6 +41,13 @@ public class GraphEvaluator {
     private final Map<Integer, List<GraphWire>> wiresBySource = new HashMap<>();
     private final Map<Integer, double[]> nodeInputs = new HashMap<>();
     private final Map<Integer, Double> lastOutputs = new HashMap<>();
+    private final Map<Integer, String> lastTextOutputs = new HashMap<>();
+    private final Map<Integer, List<String>> lastListOutputs = new HashMap<>();
+    private final Map<String, Double> internalBus = new HashMap<>();
+    private final Map<String, GraphEvaluator> fileCallEvaluators = new HashMap<>();
+    private double[] fileCallArgs = new double[]{0.0, 0.0, 0.0};
+    private double[] fileCallResults = new double[]{0.0, 0.0};
+    private int callDepth = 0;
     private final Map<Integer, double[]> lastMultiOutputs = new HashMap<>();
     private final Map<Integer, Integer> lastRedstoneByNode = new HashMap<>();
     private final Map<Integer, CreateLinkSignal> activeCreateLinks = new HashMap<>();
@@ -154,6 +161,10 @@ public class GraphEvaluator {
                 }
             }
         }
+    }
+
+    private boolean isInputPinConnected(int nodeId, int pin) {
+        return connectedInputPins.contains(nodeId + ":" + pin);
     }
 
     private void rebuildCompiledStructure(NodeGraph graph) {
@@ -418,7 +429,7 @@ public class GraphEvaluator {
                         dirty.add(node.id);
                     }
                 }
-                case DELAY, PULSE, CLOCK, SMOOTH, CREATE_LINK_IN, EDGE_DETECT, RISING_EDGE, FALLING_EDGE, INTEGRATOR, PID, RANDOM, MEM_HOLD, DIFF, SUBGRAPH -> dirty.add(node.id);
+                case DELAY, PULSE, CLOCK, SMOOTH, CREATE_LINK_IN, EDGE_DETECT, RISING_EDGE, FALLING_EDGE, INTEGRATOR, PID, RANDOM, MEM_HOLD, DIFF, SUBGRAPH, CHAT_READ, FILE_CALL, FILE_INPUT, FILE_BUS_RECV -> dirty.add(node.id);
                 default -> {
                 }
             }
@@ -466,7 +477,15 @@ public class GraphEvaluator {
             double[] prevMulti = lastMultiOutputs.get(node.id);
             double[] multiOut;
 
-            if (node.type == NodeType.SUBGRAPH && node.subGraph != null) {
+            if (node.type == NodeType.FILE_INPUT) {
+                multiOut = new double[]{fileCallArgs[0], fileCallArgs[1], fileCallArgs[2]};
+            } else if (node.type == NodeType.FILE_OUTPUT) {
+                fileCallResults[0] = in.length > 0 ? in[0] : 0.0;
+                fileCallResults[1] = in.length > 1 ? in[1] : 0.0;
+                multiOut = new double[]{fileCallResults[0]};
+            } else if (node.type == NodeType.FILE_CALL) {
+                multiOut = evaluateFileCall(node, in, level, incomingRedstone, timingUnlocked);
+            } else if (node.type == NodeType.SUBGRAPH && node.subGraph != null) {
                 GraphEvaluator child = subEvaluators.computeIfAbsent(node.id, k -> {
                     GraphEvaluator ev = new GraphEvaluator();
                     ev.recompile(node.subGraph);
@@ -935,7 +954,122 @@ public class GraphEvaluator {
             case PROBE, OUTPUT_DISPLAY -> in.length > 0 ? in[0] : 0.0;
             case SUB_INPUT -> currentInjectedInputs.getOrDefault((((long) node.id) << 32), 0.0);
             case SUB_OUTPUT -> in[0];
-            case SUBGRAPH -> 0.0;
+            case LIST_CREATE -> {
+                List<String> list = new ArrayList<>();
+                boolean anyConnected = false;
+                for (int pIdx = 0; pIdx < 3; pIdx++) {
+                    if (isInputPinConnected(node.id, pIdx)) {
+                        anyConnected = true;
+                        list.add(resolveTextForPin(node, pIdx, in[pIdx]));
+                    }
+                }
+                if (!anyConnected && node.textParam != null && !node.textParam.isBlank()) {
+                    for (String part : node.textParam.split(",")) {
+                        list.add(part.trim());
+                    }
+                }
+                lastListOutputs.put(node.id, list);
+                lastTextOutputs.put(node.id, String.join(",", list));
+                yield list.size();
+            }
+            case LIST_APPEND -> {
+                List<String> list = new ArrayList<>(resolveListForPin(node, 0, in[0]));
+                String elem = isInputPinConnected(node.id, 1)
+                        ? resolveTextForPin(node, 1, in[1])
+                        : (node.textParam == null ? "" : node.textParam.trim());
+                if (!elem.isEmpty()) list.add(elem);
+                lastListOutputs.put(node.id, list);
+                lastTextOutputs.put(node.id, String.join(",", list));
+                yield list.size();
+            }
+            case LIST_GET -> {
+                List<String> list = resolveListForPin(node, 0, in[0]);
+                int idx = isInputPinConnected(node.id, 1) ? (int) Math.floor(in[1]) : (int) Math.floor(node.paramA);
+                if (idx >= 0 && idx < list.size()) {
+                    String item = list.get(idx);
+                    lastTextOutputs.put(node.id, item);
+                    try {
+                        yield Double.parseDouble(item);
+                    } catch (NumberFormatException ignored) {
+                        yield item.isEmpty() ? 0.0 : 1.0;
+                    }
+                }
+                lastTextOutputs.put(node.id, "");
+                yield 0.0;
+            }
+            case LIST_LENGTH -> {
+                List<String> list = resolveListForPin(node, 0, in[0]);
+                yield list.size();
+            }
+            case LIST_SLICE -> {
+                List<String> list = resolveListForPin(node, 0, in[0]);
+                int start = isInputPinConnected(node.id, 1) ? (int) Math.floor(in[1]) : (int) Math.floor(node.paramA);
+                int end = isInputPinConnected(node.id, 2) ? (int) Math.floor(in[2]) : (int) Math.floor(node.paramB);
+                start = Math.max(0, Math.min(list.size(), start));
+                if (end <= 0 || end > list.size()) end = list.size();
+                List<String> sliced = (start < end) ? new ArrayList<>(list.subList(start, end)) : new ArrayList<>();
+                lastListOutputs.put(node.id, sliced);
+                lastTextOutputs.put(node.id, String.join(",", sliced));
+                yield sliced.size();
+            }
+            case LIST_JOIN -> {
+                List<String> list = resolveListForPin(node, 0, in[0]);
+                String sep = (node.textParam == null || node.textParam.isEmpty()) ? "," : node.textParam;
+                String joined = String.join(sep, list);
+                lastTextOutputs.put(node.id, joined);
+                yield joined.length();
+            }
+            case STR_COMPARE -> {
+                String a = resolveTextForPin(node, 0, in[0]);
+                String b = isInputPinConnected(node.id, 1) ? resolveTextForPin(node, 1, in[1]) : (node.textParam == null ? "" : node.textParam);
+                String mode = (node.textParam == null || node.textParam.isBlank()) ? "eq" : node.textParam.trim().toLowerCase();
+                boolean matched = switch (mode) {
+                    case "neq", "!=" -> !a.equals(b);
+                    case "contains" -> a.contains(b);
+                    case "starts" -> a.startsWith(b);
+                    case "ends" -> a.endsWith(b);
+                    default -> a.equals(b);
+                };
+                yield matched ? 1.0 : 0.0;
+            }
+            case STR_CONTAINS -> {
+                String text = resolveTextForPin(node, 0, in[0]);
+                String kw = isInputPinConnected(node.id, 1) ? resolveTextForPin(node, 1, in[1]) : (node.textParam == null ? "" : node.textParam);
+                yield (!kw.isEmpty() && text.contains(kw)) ? 1.0 : 0.0;
+            }
+            case STR_SPLIT -> {
+                String text = resolveTextForPin(node, 0, in[0]);
+                String sep = (node.textParam == null || node.textParam.isEmpty()) ? "," : node.textParam;
+                List<String> parts = new ArrayList<>();
+                if (!text.isEmpty()) {
+                    for (String part : text.split(java.util.regex.Pattern.quote(sep))) {
+                        parts.add(part.trim());
+                    }
+                }
+                lastListOutputs.put(node.id, parts);
+                lastTextOutputs.put(node.id, text);
+                yield parts.size();
+            }
+            case STR_LENGTH -> {
+                String text = resolveTextForPin(node, 0, in[0]);
+                yield text.length();
+            }
+            case CHAT_READ -> {
+                String ch = (node.textParam == null || node.textParam.isBlank()) ? "chat_msg" : node.textParam.trim();
+                String msg = SimpleChannelBus.readText(level, ch);
+                lastTextOutputs.put(node.id, msg == null ? "" : msg);
+                yield (msg == null || msg.isEmpty()) ? 0.0 : msg.length();
+            }
+            case FILE_BUS_SEND -> {
+                String key = (node.textParam == null || node.textParam.isBlank()) ? "bus_1" : node.textParam.trim();
+                internalBus.put(key, in[0]);
+                yield in[0];
+            }
+            case FILE_BUS_RECV -> {
+                String key = (node.textParam == null || node.textParam.isBlank()) ? "bus_1" : node.textParam.trim();
+                yield internalBus.getOrDefault(key, 0.0);
+            }
+            case FILE_CALL, FILE_INPUT, FILE_OUTPUT, SUBGRAPH -> 0.0;
         };
     }
 
@@ -1065,5 +1199,66 @@ public class GraphEvaluator {
             map.put(key, tag.getDouble(key));
         }
         return map;
+    }
+
+    private String resolveTextForPin(GraphNode targetNode, int pin, double fallbackNum) {
+        if (currentEvalGraph != null) {
+            for (GraphWire w : currentEvalGraph.getWires()) {
+                if (!w.disconnected && w.toNodeId == targetNode.id && w.toPin == pin) {
+                    String t = lastTextOutputs.get(w.fromNodeId);
+                    if (t != null) return t;
+                    GraphNode src = currentEvalGraph.getNode(w.fromNodeId);
+                    if (src != null && src.textParam != null && !src.textParam.isEmpty()
+                            && (src.type == NodeType.CONSTANT || src.type == NodeType.CHAT_READ)) {
+                        return src.textParam;
+                    }
+                }
+            }
+        }
+        return Double.toString(fallbackNum);
+    }
+
+    private List<String> resolveListForPin(GraphNode targetNode, int pin, double fallbackNum) {
+        if (currentEvalGraph != null) {
+            for (GraphWire w : currentEvalGraph.getWires()) {
+                if (!w.disconnected && w.toNodeId == targetNode.id && w.toPin == pin) {
+                    List<String> l = lastListOutputs.get(w.fromNodeId);
+                    if (l != null) return l;
+                    String t = lastTextOutputs.get(w.fromNodeId);
+                    if (t != null && !t.isEmpty()) {
+                        List<String> out = new ArrayList<>();
+                        for (String part : t.split(",")) out.add(part.trim());
+                        return out;
+                    }
+                }
+            }
+        }
+        return Collections.emptyList();
+    }
+
+    private double[] evaluateFileCall(GraphNode node, double[] in, Level level, int incomingRedstone, boolean timingUnlocked) {
+        if (callDepth >= 8 || currentEvalGraph == null || node.textParam == null || node.textParam.isBlank()) {
+            return new double[]{0.0, 0.0};
+        }
+        ProjectFileTree.Entry target = currentEvalGraph.getProjectTree().findFileByName(node.textParam);
+        if (target == null || target.graphNbt == null || target.graphNbt.isEmpty()) {
+            return new double[]{0.0, 0.0};
+        }
+        NodeGraph sub = NodeGraph.fromNbt(target.graphNbt);
+        GraphEvaluator subEval = fileCallEvaluators.computeIfAbsent(target.id, k -> new GraphEvaluator());
+        subEval.callDepth = this.callDepth + 1;
+        subEval.variables.putAll(this.variables);
+        subEval.internalBus.putAll(this.internalBus);
+        subEval.fileCallArgs = new double[]{
+                in.length > 0 ? in[0] : 0.0,
+                in.length > 1 ? in[1] : 0.0,
+                in.length > 2 ? in[2] : 0.0
+        };
+        subEval.fileCallResults = new double[]{0.0, 0.0};
+        subEval.recompile(sub);
+        subEval.evaluate(level, sub, incomingRedstone, timingUnlocked);
+        this.variables.putAll(subEval.variables);
+        this.internalBus.putAll(subEval.internalBus);
+        return new double[]{subEval.fileCallResults[0], subEval.fileCallResults[1]};
     }
 }

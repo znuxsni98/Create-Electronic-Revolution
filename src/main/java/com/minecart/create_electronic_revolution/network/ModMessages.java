@@ -1,6 +1,7 @@
 package com.minecart.create_electronic_revolution.network;
 
 import com.minecart.create_electronic_revolution.CreateElectronicRevolution;
+import com.minecart.create_electronic_revolution.network.packet.DiskLoadWarningPacket;
 import com.minecart.create_electronic_revolution.network.packet.PlaySpeakerAudioPacket;
 import com.minecart.create_electronic_revolution.network.packet.RefreshRadioHubPacket;
 import com.minecart.create_electronic_revolution.network.packet.SaveGraphPacket;
@@ -10,6 +11,7 @@ import com.minecart.create_electronic_revolution.network.packet.UpdateControlCon
 import com.minecart.create_electronic_revolution.network.packet.UpdateDisplayMonitorPacket;
 import com.minecart.create_electronic_revolution.network.packet.UpdateNetworkConnectorPacket;
 import com.minecart.create_electronic_revolution.network.packet.UpdateSpeakerPacket;
+import com.minecart.create_electronic_revolution.network.packet.UpdateMicrophonePacket;
 import com.minecart.create_electronic_revolution.network.packet.UpdateWarningBeaconPacket;
 import com.minecart.create_electronic_revolution.network.packet.UpdateWirelessTerminalPacket;
 import net.minecraft.resources.ResourceLocation;
@@ -104,6 +106,18 @@ public class ModMessages {
                 .decoder(UpdateWarningBeaconPacket::new)
                 .encoder(UpdateWarningBeaconPacket::toBytes)
                 .consumerMainThread(UpdateWarningBeaconPacket::handle)
+                .add();
+
+        INSTANCE.messageBuilder(UpdateMicrophonePacket.class, nextId(), NetworkDirection.PLAY_TO_SERVER)
+                .decoder(UpdateMicrophonePacket::new)
+                .encoder(UpdateMicrophonePacket::toBytes)
+                .consumerMainThread(UpdateMicrophonePacket::handle)
+                .add();
+
+        INSTANCE.messageBuilder(DiskLoadWarningPacket.class, nextId(), NetworkDirection.PLAY_TO_CLIENT)
+                .decoder(DiskLoadWarningPacket::new)
+                .encoder(DiskLoadWarningPacket::toBytes)
+                .consumerMainThread(DiskLoadWarningPacket::handle)
                 .add();
     }
 

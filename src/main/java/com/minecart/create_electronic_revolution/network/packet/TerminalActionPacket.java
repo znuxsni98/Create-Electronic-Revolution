@@ -82,10 +82,14 @@ public class TerminalActionPacket {
                                 : "message.create_electronic_revolution.disk_burn.fail"), true);
                     }
                     case LOAD_FROM_DISK -> {
-                        boolean ok = primary.loadGraphFromConnectedDisk();
-                        player.displayClientMessage(Component.translatable(ok
-                                ? "message.create_electronic_revolution.disk_load.ok"
-                                : "message.create_electronic_revolution.disk_load.fail"), true);
+                        int res = primary.loadGraphFromConnectedDisk(player);
+                        if (res == 1) {
+                            player.displayClientMessage(Component.translatable("message.create_electronic_revolution.disk_load.ok"), true);
+                        } else if (res == -1) {
+                            player.displayClientMessage(Component.literal("储存值不足，无法加载该磁盘！请增加储存盘"), true);
+                        } else {
+                            player.displayClientMessage(Component.translatable("message.create_electronic_revolution.disk_load.fail"), true);
+                        }
                     }
                     case BIND_DEVICE -> {
                         if (targetPos != null) {

@@ -29,7 +29,7 @@ public class ControlConsoleScreen extends Screen {
     private final Direction facing;
     private String draftTitle;
     private final List<ControlConsoleBlockEntity.ConsoleWidget> draftWidgets;
-    private final int[] initialTypeCounts = new int[ControlConsoleBlockEntity.TYPE_MINI_DISPLAY + 1];
+    private final int[] initialTypeCounts = new int[ControlConsoleBlockEntity.TYPE_KEYPAD + 1];
     private final List<CreateStyleButton> addTypeBtns = new ArrayList<>();
     private final List<Integer> addTypeBtnTypes = new ArrayList<>();
     private String costWarningMsg = "";
@@ -63,7 +63,7 @@ public class ControlConsoleScreen extends Screen {
         this.draftTitle = this.console.getConsoleTitle();
         this.draftWidgets = this.console.copyWidgets();
         for (ControlConsoleBlockEntity.ConsoleWidget w : this.draftWidgets) {
-            if (w.type > ControlConsoleBlockEntity.TYPE_NONE && w.type <= ControlConsoleBlockEntity.TYPE_MINI_DISPLAY) {
+            if (w.type > ControlConsoleBlockEntity.TYPE_NONE && w.type <= ControlConsoleBlockEntity.TYPE_KEYPAD) {
                 initialTypeCounts[w.type]++;
             }
         }
@@ -91,7 +91,7 @@ public class ControlConsoleScreen extends Screen {
                 default -> savedPlayerYaw;
             };
             player.setYRot(targetYaw);
-            player.setXRot(72.0F);
+            player.setXRot(console.isVertical() ? 0.0F : 72.0F);
             cameraTilted = true;
         }
 
@@ -223,7 +223,8 @@ public class ControlConsoleScreen extends Screen {
                 ControlConsoleBlockEntity.TYPE_DIAL,
                 ControlConsoleBlockEntity.TYPE_GAUGE,
                 ControlConsoleBlockEntity.TYPE_LAMP,
-                ControlConsoleBlockEntity.TYPE_MINI_DISPLAY
+                ControlConsoleBlockEntity.TYPE_MINI_DISPLAY,
+                ControlConsoleBlockEntity.TYPE_KEYPAD
         };
         for (int t : types) {
             String lbl = "+" + ControlConsoleBlockEntity.TYPE_NAMES[t];

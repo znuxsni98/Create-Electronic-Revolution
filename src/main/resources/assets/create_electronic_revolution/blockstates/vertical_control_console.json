@@ -1,0 +1,8 @@
+{
+  "variants": {
+    "facing=north": { "model": "create_electronic_revolution:block/vertical_control_console" },
+    "facing=east":  { "model": "create_electronic_revolution:block/vertical_control_console", "y": 90 },
+    "facing=south": { "model": "create_electronic_revolution:block/vertical_control_console", "y": 180 },
+    "facing=west":  { "model": "create_electronic_revolution:block/vertical_control_console", "y": 270 }
+  }
+}
