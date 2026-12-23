@@ -5,6 +5,7 @@ import com.minecart.create_electronic_revolution.init.item.custom.NetworkConnect
 import com.minecart.create_electronic_revolution.wireless.WirelessNetworkManager;
 
 import com.minecart.create_electronic_revolution.Config;
+import com.minecart.create_electronic_revolution.compat.CreateConnectedCompat;
 import com.minecart.create_electronic_revolution.computer.graph.SimpleChannelBus;
 import com.minecart.create_electronic_revolution.init.ModBlockEntities;
 import com.simibubi.create.api.equipment.goggles.IHaveGoggleInformation;
@@ -89,7 +90,11 @@ public class NetworkConnectorBlockEntity extends BlockEntity
     public static final int MODE_READ_TRAIN_STATE = 19;
     public static final int MODE_READ_STRESS_CAPACITY = 20;
     public static final int MODE_READ_STRESS_REMAINING = 21;
-    private static final int MODE_COUNT = 22;
+    public static final int MODE_READ_CLUTCH_TRIPPED = 22;
+    public static final int MODE_ACTUATE_CLUTCH_RESET = 23;
+    public static final int MODE_READ_BATTERY_PCT = 24;
+    public static final int MODE_ACTUATE_BATTERY_DISCHARGE = 25;
+    private static final int MODE_COUNT = 26;
 
     private static final String[] PRESET_FREQS = {
             "link_1", "link_2", "link_3", "link_4",
@@ -117,6 +122,10 @@ public class NetworkConnectorBlockEntity extends BlockEntity
 
     public NetworkConnectorBlockEntity(BlockPos pos, BlockState state) {
         super(ModBlockEntities.NETWORK_CONNECTOR.get(), pos, state);
+    }
+
+    protected NetworkConnectorBlockEntity(net.minecraft.world.level.block.entity.BlockEntityType<?> type, BlockPos pos, BlockState state) {
+        super(type, pos, state);
     }
 
     @Override
@@ -470,6 +479,8 @@ public class NetworkConnectorBlockEntity extends BlockEntity
             case MODE_READ_STRESS_PCT -> readKineticStressPercent(targetBe).orElse(0.0);
             case MODE_READ_STRESS_CAPACITY -> readKineticStressCapacity(targetBe).orElse(0.0);
             case MODE_READ_STRESS_REMAINING -> readKineticStressRemaining(targetBe).orElse(0.0);
+            case MODE_READ_CLUTCH_TRIPPED -> CreateConnectedCompat.readClutchTripped(level, targetPos, targetBe);
+            case MODE_READ_BATTERY_PCT -> CreateConnectedCompat.readBatteryChargePct(targetBe);
             case MODE_READ_OVERSTRESSED -> readKineticOverStressed(targetBe).orElse(0.0);
             case MODE_READ_SPEED_RPM -> readKineticSpeedRpm(targetBe).orElse(0.0);
             case MODE_READ_STOCK_TOTAL -> readCreateStockTotal(targetBe);
@@ -832,6 +843,10 @@ public class NetworkConnectorBlockEntity extends BlockEntity
             case MODE_READ_STRESS_PCT -> "gui.create_electronic_revolution.connector.mode_stress_pct";
             case MODE_READ_STRESS_CAPACITY -> "gui.create_electronic_revolution.connector.mode_stress_capacity";
             case MODE_READ_STRESS_REMAINING -> "gui.create_electronic_revolution.connector.mode_stress_remaining";
+            case MODE_READ_CLUTCH_TRIPPED -> "gui.create_electronic_revolution.connector.mode_clutch_tripped";
+            case MODE_ACTUATE_CLUTCH_RESET -> "gui.create_electronic_revolution.connector.mode_clutch_reset";
+            case MODE_READ_BATTERY_PCT -> "gui.create_electronic_revolution.connector.mode_battery_pct";
+            case MODE_ACTUATE_BATTERY_DISCHARGE -> "gui.create_electronic_revolution.connector.mode_battery_discharge";
             case MODE_READ_OVERSTRESSED -> "gui.create_electronic_revolution.connector.mode_overstressed";
             case MODE_READ_SPEED_RPM -> "gui.create_electronic_revolution.connector.mode_speed_rpm";
             case MODE_ACTUATE_SPEED_RPM -> "gui.create_electronic_revolution.connector.mode_actuate_speed_rpm";

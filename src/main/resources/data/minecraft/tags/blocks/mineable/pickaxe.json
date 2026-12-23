@@ -15,6 +15,14 @@
     "create_electronic_revolution:air_raid_siren",
     "create_electronic_revolution:warning_beacon",
     "create_electronic_revolution:vertical_control_console",
-    "create_electronic_revolution:microphone"
+    "create_electronic_revolution:microphone",
+    "create_electronic_revolution:code_library_table",
+    "create_electronic_revolution:thin_display_monitor",
+    "create_electronic_revolution:articulated_console",
+    "create_electronic_revolution:articulated_display",
+    "create_electronic_revolution:cable_hub",
+    "create_electronic_revolution:solid_cable",
+    "create_electronic_revolution:node_cable_post",
+    "create_electronic_revolution:connection_panel"
   ]
 }

@@ -229,6 +229,18 @@
           "to": 13,
           "toPin": 2
         }
+      ],
+      "comments": [
+        {
+          "x": 20,
+          "y": 15,
+          "w": 380,
+          "h": 150,
+          "title": "子网优先级排序器",
+          "body": "有顺序子网 > 无顺序子网；冲突序号自动顺延排至末尾。",
+          "color": 4282019493,
+          "isBox": true
+        }
       ]
     },
     {
@@ -435,6 +447,18 @@
           "fromPin": 0,
           "to": 13,
           "toPin": 2
+        }
+      ],
+      "comments": [
+        {
+          "x": 20,
+          "y": 15,
+          "w": 380,
+          "h": 150,
+          "title": "转速-应力分级降速换算",
+          "body": "按最高需求转速优先分配；不足时降速分摊，低于最低转速则置 0。",
+          "color": 4283402843,
+          "isBox": true
         }
       ]
     },
@@ -713,6 +737,349 @@
           "from": 11,
           "fromPin": 0,
           "to": 17,
+          "toPin": 2
+        }
+      ],
+      "comments": [
+        {
+          "x": 20,
+          "y": 15,
+          "w": 420,
+          "h": 160,
+          "title": "多应力源聚合与冗余预留",
+          "body": "汇总各动力源容量并扣除玩家设定的应力冗余百分比。",
+          "color": 4289756475,
+          "isBox": true
+        }
+      ]
+    },
+    {
+      "folder": "lib",
+      "name": "clutch_recovery.cer",
+      "variables": [
+        {
+          "name": "saved_alloc",
+          "value": 0.0
+        },
+        {
+          "name": "retry_count",
+          "value": 0.0
+        },
+        {
+          "name": "stable_ticks",
+          "value": 0.0
+        },
+        {
+          "name": "last_gauge",
+          "value": 0.0
+        },
+        {
+          "name": "fault_locked",
+          "value": 0.0
+        }
+      ],
+      "comments": [
+        {
+          "x": 18,
+          "y": 12,
+          "w": 520,
+          "h": 170,
+          "title": "过应力耦合器保险丝自恢复拓扑: X -- A(耦合器) -- + -- C(应力表) -- Y (+接B动力电池)",
+          "body": "1) 区分断路(C==0)与过载(C>100%)；2) 过载保留原分配，激活B以测试转速(1 RPM)测C线性换算所需应力；3) 稳定等待2s(2次失败后5s)，最多重试5次，失败5次锁死并向终端屏幕告警。",
+          "color": 4289088331,
+          "isBox": true
+        },
+        {
+          "x": 560,
+          "y": 16,
+          "w": 240,
+          "h": 95,
+          "title": "接线提示",
+          "body": "A(耦合器)与B(动力电池)均支持连接面板直控(模式22~25)或红石输出双模式。",
+          "color": 4292125514,
+          "isBox": false
+        }
+      ],
+      "nodes": [
+        {
+          "id": 1,
+          "type": "file_input",
+          "x": 30,
+          "y": 210,
+          "text": "A_tripped,C_gauge,target_rpm,alloc_before"
+        },
+        {
+          "id": 2,
+          "type": "const",
+          "x": 30,
+          "y": 330,
+          "value": 1.0,
+          "text": "test_rpm(最小整数1RPM)"
+        },
+        {
+          "id": 3,
+          "type": "const",
+          "x": 30,
+          "y": 410,
+          "value": 0.01,
+          "text": "断路判据阈值(C>0.01)"
+        },
+        {
+          "id": 4,
+          "type": "compare_gt",
+          "x": 210,
+          "y": 230,
+          "text": "非断路(有应力读数)"
+        },
+        {
+          "id": 5,
+          "type": "const",
+          "x": 210,
+          "y": 330,
+          "value": 100.0,
+          "text": "过载阈值100%"
+        },
+        {
+          "id": 6,
+          "type": "compare_gt",
+          "x": 380,
+          "y": 230,
+          "text": "判定过载(C>100%)"
+        },
+        {
+          "id": 7,
+          "type": "div",
+          "x": 210,
+          "y": 420,
+          "text": "目标/测试转速倍率"
+        },
+        {
+          "id": 8,
+          "type": "mul",
+          "x": 380,
+          "y": 420,
+          "text": "线性换算所需应力"
+        },
+        {
+          "id": 9,
+          "type": "var_get",
+          "x": 380,
+          "y": 320,
+          "text": "retry_count"
+        },
+        {
+          "id": 10,
+          "type": "const",
+          "x": 380,
+          "y": 510,
+          "value": 5.0,
+          "text": "最大尝试次数5"
+        },
+        {
+          "id": 11,
+          "type": "compare_lt",
+          "x": 550,
+          "y": 320,
+          "text": "未超5次上限"
+        },
+        {
+          "id": 12,
+          "type": "and",
+          "x": 550,
+          "y": 230,
+          "text": "允许激活B测算"
+        },
+        {
+          "id": 13,
+          "type": "const",
+          "x": 550,
+          "y": 420,
+          "value": 2.0,
+          "text": "2次失败切5s阈值"
+        },
+        {
+          "id": 14,
+          "type": "compare_ge",
+          "x": 710,
+          "y": 420,
+          "text": "是否切5s等待"
+        },
+        {
+          "id": 15,
+          "type": "select",
+          "x": 710,
+          "y": 500,
+          "text": "等待时间(100t=5s/40t=2s)"
+        },
+        {
+          "id": 16,
+          "type": "const",
+          "x": 550,
+          "y": 520,
+          "value": 100.0,
+          "text": "5秒(100t)"
+        },
+        {
+          "id": 17,
+          "type": "const",
+          "x": 550,
+          "y": 590,
+          "value": 40.0,
+          "text": "2秒(40t)"
+        },
+        {
+          "id": 18,
+          "type": "display_text",
+          "x": 730,
+          "y": 210,
+          "text": "main|过载恢复失败5次:请检查耦合器与负载"
+        },
+        {
+          "id": 19,
+          "type": "not",
+          "x": 710,
+          "y": 320,
+          "text": "已锁死告警触发"
+        },
+        {
+          "id": 20,
+          "type": "file_output",
+          "x": 910,
+          "y": 280,
+          "text": "B_enable,req_stress,wait_ticks"
+        }
+      ],
+      "wires": [
+        {
+          "from": 1,
+          "fromPin": 1,
+          "to": 4,
+          "toPin": 0
+        },
+        {
+          "from": 3,
+          "fromPin": 0,
+          "to": 4,
+          "toPin": 1
+        },
+        {
+          "from": 1,
+          "fromPin": 1,
+          "to": 6,
+          "toPin": 0
+        },
+        {
+          "from": 5,
+          "fromPin": 0,
+          "to": 6,
+          "toPin": 1
+        },
+        {
+          "from": 1,
+          "fromPin": 2,
+          "to": 7,
+          "toPin": 0
+        },
+        {
+          "from": 2,
+          "fromPin": 0,
+          "to": 7,
+          "toPin": 1
+        },
+        {
+          "from": 1,
+          "fromPin": 1,
+          "to": 8,
+          "toPin": 0
+        },
+        {
+          "from": 7,
+          "fromPin": 0,
+          "to": 8,
+          "toPin": 1
+        },
+        {
+          "from": 9,
+          "fromPin": 0,
+          "to": 11,
+          "toPin": 0
+        },
+        {
+          "from": 10,
+          "fromPin": 0,
+          "to": 11,
+          "toPin": 1
+        },
+        {
+          "from": 1,
+          "fromPin": 0,
+          "to": 12,
+          "toPin": 0
+        },
+        {
+          "from": 11,
+          "fromPin": 0,
+          "to": 12,
+          "toPin": 1
+        },
+        {
+          "from": 9,
+          "fromPin": 0,
+          "to": 14,
+          "toPin": 0
+        },
+        {
+          "from": 13,
+          "fromPin": 0,
+          "to": 14,
+          "toPin": 1
+        },
+        {
+          "from": 14,
+          "fromPin": 0,
+          "to": 15,
+          "toPin": 0
+        },
+        {
+          "from": 16,
+          "fromPin": 0,
+          "to": 15,
+          "toPin": 1
+        },
+        {
+          "from": 17,
+          "fromPin": 0,
+          "to": 15,
+          "toPin": 2
+        },
+        {
+          "from": 11,
+          "fromPin": 0,
+          "to": 19,
+          "toPin": 0
+        },
+        {
+          "from": 19,
+          "fromPin": 0,
+          "to": 18,
+          "toPin": 0
+        },
+        {
+          "from": 12,
+          "fromPin": 0,
+          "to": 20,
+          "toPin": 0
+        },
+        {
+          "from": 8,
+          "fromPin": 0,
+          "to": 20,
+          "toPin": 1
+        },
+        {
+          "from": 15,
+          "fromPin": 0,
+          "to": 20,
           "toPin": 2
         }
       ]
@@ -1149,6 +1516,18 @@
           "to": 29,
           "toPin": 2
         }
+      ],
+      "comments": [
+        {
+          "x": 20,
+          "y": 15,
+          "w": 400,
+          "h": 140,
+          "title": "子应力网络 net_1",
+          "body": "通过控制台设置本子网优先级与最低转速，自动向主网汇报负载。",
+          "color": 4284116362,
+          "isBox": true
+        }
       ]
     },
     {
@@ -1583,6 +1962,18 @@
           "to": 29,
           "toPin": 2
         }
+      ],
+      "comments": [
+        {
+          "x": 20,
+          "y": 15,
+          "w": 400,
+          "h": 140,
+          "title": "子应力网络 net_2",
+          "body": "通过控制台设置本子网优先级与最低转速，自动向主网汇报负载。",
+          "color": 4284116362,
+          "isBox": true
+        }
       ]
     },
     {
@@ -2016,6 +2407,18 @@
           "fromPin": 0,
           "to": 29,
           "toPin": 2
+        }
+      ],
+      "comments": [
+        {
+          "x": 20,
+          "y": 15,
+          "w": 400,
+          "h": 140,
+          "title": "子应力网络 net_3",
+          "body": "通过控制台设置本子网优先级与最低转速，自动向主网汇报负载。",
+          "color": 4284116362,
+          "isBox": true
         }
       ]
     },
@@ -2607,6 +3010,28 @@
           "fromPin": 1,
           "to": 37,
           "toPin": 0
+        }
+      ],
+      "comments": [
+        {
+          "x": 20,
+          "y": 10,
+          "w": 460,
+          "h": 165,
+          "title": "主网调度中枢（多子网 + 过应力耦合器恢复）",
+          "body": "统筹子网顺序、冗余与过载自恢复模块（lib/clutch_recovery.cer），并将告警同步至主网屏幕。",
+          "color": 4282280841,
+          "isBox": true
+        },
+        {
+          "x": 500,
+          "y": 15,
+          "w": 240,
+          "h": 95,
+          "title": "说明便签",
+          "body": "测试转速默认 1 RPM（Create 转速控制器最小非零整数），可在本文件 CONST 节点修改。",
+          "color": 4292125514,
+          "isBox": false
         }
       ]
     }

@@ -37,6 +37,14 @@ public class GraphNode {
     public String speakerTopBar = "设施广播运行中";
     // ===== 显示屏配置节点（DISPLAY_CONFIG）专属配置 =====
     public CompoundTag displayConfigNbt = null;
+    // ===== 长方形集线器节点（BUS_HUB）与分组设备节点专属配置 =====
+    /** BUS_HUB 各端口左侧显示的自定义名称（长度 1..6） */
+    public final List<String> hubPortNames = new ArrayList<>();
+    /** 若当前节点吸附在某个 BUS_HUB 上，记录该集线器节点 ID，拖动集线器时联动移动 */
+    public int snappedToHubId = -1;
+    /** GROUP_DEVICE_READ / GROUP_DEVICE_ACTUATE 的引脚频道列表与显示名 */
+    public final List<String> groupDeviceFreqs = new ArrayList<>();
+    public final List<String> groupPortLabels = new ArrayList<>();
 
     // ===== 封装模块（SUBGRAPH）专属数据 =====
     /** 关联的封装模块库唯一 ID（用于选择栏修改后同步刷新画布上的所有实例）。 */
@@ -78,6 +86,11 @@ public class GraphNode {
             case DISPLAY_WRITE -> textParam = "rpm";
             case DISPLAY_TEXT -> textParam = "status|运行正常";
             case SPEAKER_VOLUME, SPEAKER_TRACK -> textParam = "alarm";
+            case BUS_HUB -> {
+                paramA = 4.0;
+                for (int i = 1; i <= 6; i++) hubPortNames.add("接口" + i);
+            }
+            case MOUNT_POSE, MOUNT_ANGLE -> textParam = "mount_1";
             case BEACON_CONTROL -> textParam = "beacon";
             case DISPLAY_CONFIG -> textParam = "main";
             case DISPLAY_BAR -> textParam = "bar_1";
@@ -373,5 +386,23 @@ public class GraphNode {
 
     public GraphNode copy() {
         return fromNbt(toNbt());
+    }
+
+    public int getHubSlotCount() {
+        return Math.max(1, Math.min(6, (int) Math.round(paramA <= 0 ? 4 : paramA)));
+    }
+
+    public String getHubPortName(int index) {
+        if (index >= 0 && index < hubPortNames.size() && !hubPortNames.get(index).isBlank()) {
+            return hubPortNames.get(index);
+        }
+        return "接口" + (index + 1);
+    }
+
+    public void setHubPortName(int index, String name) {
+        while (hubPortNames.size() <= index) {
+            hubPortNames.add("接口" + (hubPortNames.size() + 1));
+        }
+        hubPortNames.set(index, name == null ? "" : name.trim());
     }
 }

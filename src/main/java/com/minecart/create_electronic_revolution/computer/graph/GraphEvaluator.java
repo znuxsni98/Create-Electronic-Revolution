@@ -488,6 +488,25 @@ public class GraphEvaluator {
                 multiOut = new double[]{fileCallResults[0], fileCallResults[1], fileCallResults[2]};
             } else if (node.type == NodeType.FILE_CALL) {
                 multiOut = evaluateFileCall(node, in, level, incomingRedstone, timingUnlocked);
+            } else if (node.type == NodeType.BUS_HUB) {
+                int slots = node.getHubSlotCount();
+                multiOut = new double[slots];
+                for (int i = 0; i < slots; i++) {
+                    multiOut[i] = i < in.length ? in[i] : 0.0;
+                }
+            } else if (node.type == NodeType.GROUP_DEVICE_READ) {
+                int cnt = Math.max(1, node.groupDeviceFreqs.size());
+                multiOut = new double[cnt];
+                for (int i = 0; i < node.groupDeviceFreqs.size(); i++) {
+                    multiOut[i] = SimpleChannelBus.read(level, node.groupDeviceFreqs.get(i));
+                }
+            } else if (node.type == NodeType.GROUP_DEVICE_ACTUATE) {
+                for (int i = 0; i < node.groupDeviceFreqs.size() && i < in.length; i++) {
+                    if (isInputPinConnected(node.id, i)) {
+                        SimpleChannelBus.write(level, node.groupDeviceFreqs.get(i), in[i]);
+                    }
+                }
+                multiOut = new double[]{0.0};
             } else if (node.type == NodeType.SUBGRAPH && node.subGraph != null) {
                 GraphEvaluator child = subEvaluators.computeIfAbsent(node.id, k -> {
                     GraphEvaluator ev = new GraphEvaluator();
@@ -1072,7 +1091,21 @@ public class GraphEvaluator {
                 String key = (node.textParam == null || node.textParam.isBlank()) ? "bus_1" : node.textParam.trim();
                 yield internalBus.getOrDefault(key, 0.0);
             }
-            case FILE_CALL, FILE_INPUT, FILE_OUTPUT, SUBGRAPH -> 0.0;
+            case MOUNT_POSE -> {
+                if (node.textParam != null && !node.textParam.isBlank() && in.length > 1 && in[1] > 0.5) {
+                    SimpleChannelBus.write(level, node.textParam.trim() + ".pose", in[0]);
+                }
+                yield 0.0;
+            }
+            case MOUNT_ANGLE -> {
+                if (node.textParam != null && !node.textParam.isBlank()) {
+                    String base = node.textParam.trim();
+                    if (isInputPinConnected(node.id, 0)) SimpleChannelBus.write(level, base + ".yaw", in[0]);
+                    if (isInputPinConnected(node.id, 1)) SimpleChannelBus.write(level, base + ".pitch", in[1]);
+                }
+                yield 0.0;
+            }
+            case FILE_CALL, FILE_INPUT, FILE_OUTPUT, SUBGRAPH, BUS_HUB, GROUP_DEVICE_READ, GROUP_DEVICE_ACTUATE -> 0.0;
         };
     }
 

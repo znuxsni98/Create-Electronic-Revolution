@@ -3,6 +3,8 @@ package com.minecart.create_electronic_revolution.init.blockentity.frontend;
 import com.minecart.create_electronic_revolution.computer.graph.SimpleChannelBus;
 import com.minecart.create_electronic_revolution.init.ModBlockEntities;
 import com.minecart.create_electronic_revolution.init.block.custom.frontend.DisplayMonitorBlock;
+import com.minecart.create_electronic_revolution.init.block.custom.frontend.ThinDisplayMonitorBlock;
+import net.minecraft.world.level.block.entity.BlockEntityType;
 import com.simibubi.create.api.equipment.goggles.IHaveGoggleInformation;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
@@ -182,7 +184,11 @@ public class DisplayMonitorBlockEntity extends BlockEntity implements IHaveGoggl
     private int crafterSeveredMask = 0;
 
     public DisplayMonitorBlockEntity(BlockPos pos, BlockState state) {
-        super(ModBlockEntities.DISPLAY_MONITOR.get(), pos, state);
+        this(ModBlockEntities.DISPLAY_MONITOR.get(), pos, state);
+    }
+
+    protected DisplayMonitorBlockEntity(BlockEntityType<?> type, BlockPos pos, BlockState state) {
+        super(type, pos, state);
         rows.add(new MonitorRow("转速", "rpm", MODE_VALUE, "RPM", 256.0));
         rows.add(new MonitorRow("应力", "bar_1", MODE_BAR, "%", 100.0));
         rows.add(new MonitorRow("状态", "running", MODE_STATUS, "", 1.0));
@@ -263,6 +269,7 @@ public class DisplayMonitorBlockEntity extends BlockEntity implements IHaveGoggl
     }
 
     private static boolean canConnectBetween(Level level, BlockPos a, BlockPos b, Direction dirAtoB) {
+        if (!isCompatiblePair(level, a, b)) return false;
         int bitA = 1 << dirAtoB.get3DDataValue();
         int bitB = 1 << dirAtoB.getOpposite().get3DDataValue();
         if (level.getBlockEntity(a) instanceof DisplayMonitorBlockEntity beA && (beA.crafterSeveredMask & bitA) != 0) {
@@ -429,6 +436,16 @@ public class DisplayMonitorBlockEntity extends BlockEntity implements IHaveGoggl
     private static boolean isSameFacingMonitor(Level level, BlockPos pos, Direction facing) {
         BlockState st = level.getBlockState(pos);
         return st.getBlock() instanceof DisplayMonitorBlock && st.getValue(DisplayMonitorBlock.FACING) == facing;
+    }
+
+    private static boolean isCompatiblePair(Level level, BlockPos a, BlockPos b) {
+        BlockState sa = level.getBlockState(a);
+        BlockState sb = level.getBlockState(b);
+        if (sa.getBlock() != sb.getBlock()) return false;
+        if (sa.getBlock() instanceof ThinDisplayMonitorBlock) {
+            return sa.getValue(ThinDisplayMonitorBlock.THICKNESS).equals(sb.getValue(ThinDisplayMonitorBlock.THICKNESS));
+        }
+        return true;
     }
 
     public void serverTick(Level level, BlockPos pos, BlockState state) {

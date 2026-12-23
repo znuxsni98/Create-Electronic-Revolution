@@ -2,6 +2,7 @@ package com.minecart.create_electronic_revolution.client.render;
 
 import com.minecart.create_electronic_revolution.CreateElectronicRevolution;
 import com.minecart.create_electronic_revolution.init.block.custom.frontend.DisplayMonitorBlock;
+import com.minecart.create_electronic_revolution.init.block.custom.frontend.ThinDisplayMonitorBlock;
 import com.minecart.create_electronic_revolution.init.blockentity.frontend.DisplayMonitorBlockEntity;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
@@ -83,24 +84,29 @@ public class DisplayMonitorRenderer implements BlockEntityRenderer<DisplayMonito
         float maxY = -0.5F + spanH;
         float cx = (minX + maxX) * 0.5F;
 
+        boolean isThin = state.getBlock() instanceof ThinDisplayMonitorBlock;
+        float maxZ = isThin ? (-0.50F + ThinDisplayMonitorBlock.getThicknessPixels(state) / 16.0F) : 0.50F;
+        float rimDepth = isThin ? Math.min(0.035F, (maxZ + 0.50F) * 0.35F) : 0.10F;
+        float bodyFrontZ = Math.max(-0.495F, maxZ - rimDepth);
+
         // ==================== Pass 0：全六面无缝工业机壳（后壳 + 统一四周边框） ====================
         VertexConsumer casingVc = Rack3DPrimitives.texturedSolidConsumer(buffer, TEX_SIDE);
-        // 完整无缝主箱体（Z: -0.50 .. +0.40），上/下/左/右/背面六面完全无缝
+        // 完整无缝主箱体（Z: -0.50 .. bodyFrontZ），上/下/左/右/背面六面完全无缝
         Rack3DPrimitives.drawTexturedBox(casingVc, poseStack,
                 minX, minY, -0.50F,
-                maxX, maxY, 0.40F,
+                maxX, maxY, bodyFrontZ,
                 0F, 0F, 1F, 1F,
                 0.92F, 0.92F, 0.94F, 1.0F, packedLight, packedOverlay);
 
-        // 统一外圈前凸边框（Z: +0.40 .. +0.50，仅在 W×H 最外围四周，内部彻底无缝）
-        float rim = 0.075F;
-        Rack3DPrimitives.drawTexturedBox(casingVc, poseStack, minX, maxY - rim, 0.40F, maxX, maxY, 0.50F,
+        // 统一外圈前凸边框（Z: bodyFrontZ .. maxZ，仅在 W×H 最外围四周，内部彻底无缝）
+        float rim = isThin ? 0.055F : 0.075F;
+        Rack3DPrimitives.drawTexturedBox(casingVc, poseStack, minX, maxY - rim, bodyFrontZ, maxX, maxY, maxZ,
                 0F, 0F, 1F, 0.15F, 0.96F, 0.96F, 0.98F, 1.0F, packedLight, packedOverlay);
-        Rack3DPrimitives.drawTexturedBox(casingVc, poseStack, minX, minY, 0.40F, maxX, minY + rim, 0.50F,
+        Rack3DPrimitives.drawTexturedBox(casingVc, poseStack, minX, minY, bodyFrontZ, maxX, minY + rim, maxZ,
                 0F, 0.85F, 1F, 1F, 0.96F, 0.96F, 0.98F, 1.0F, packedLight, packedOverlay);
-        Rack3DPrimitives.drawTexturedBox(casingVc, poseStack, minX, minY + rim, 0.40F, minX + rim, maxY - rim, 0.50F,
+        Rack3DPrimitives.drawTexturedBox(casingVc, poseStack, minX, minY + rim, bodyFrontZ, minX + rim, maxY - rim, maxZ,
                 0F, 0.15F, 0.15F, 0.85F, 0.96F, 0.96F, 0.98F, 1.0F, packedLight, packedOverlay);
-        Rack3DPrimitives.drawTexturedBox(casingVc, poseStack, maxX - rim, minY + rim, 0.40F, maxX, maxY - rim, 0.50F,
+        Rack3DPrimitives.drawTexturedBox(casingVc, poseStack, maxX - rim, minY + rim, bodyFrontZ, maxX, maxY - rim, maxZ,
                 0.85F, 0.15F, 1F, 0.85F, 0.96F, 0.96F, 0.98F, 1.0F, packedLight, packedOverlay);
 
         float screenMinX = minX + rim;
@@ -110,8 +116,8 @@ public class DisplayMonitorRenderer implements BlockEntityRenderer<DisplayMonito
         float screenW = screenMaxX - screenMinX;
         float screenH = screenMaxY - screenMinY;
 
-        float baseZ = 0.405F;
-        float frontZ = 0.415F;
+        float baseZ = bodyFrontZ + 0.004F;
+        float frontZ = bodyFrontZ + 0.012F;
 
         // ==================== Pass 1：屏幕底板 + 进度条/状态灯 ====================
         VertexConsumer solid = Rack3DPrimitives.solidConsumer(buffer);
@@ -127,8 +133,8 @@ public class DisplayMonitorRenderer implements BlockEntityRenderer<DisplayMonito
 
         // 右下角微小电源指示灯（通电绿 / 断电红）
         Rack3DPrimitives.drawBox(solid, poseStack,
-                maxX - rim * 0.72F, minY + rim * 0.28F, 0.495F,
-                maxX - rim * 0.28F, minY + rim * 0.72F, 0.506F,
+                maxX - rim * 0.72F, minY + rim * 0.28F, maxZ - 0.005F,
+                maxX - rim * 0.28F, minY + rim * 0.72F, maxZ + 0.006F,
                 be.isPowered() ? 0.22F : 0.75F,
                 be.isPowered() ? 0.95F : 0.16F,
                 be.isPowered() ? 0.42F : 0.16F,

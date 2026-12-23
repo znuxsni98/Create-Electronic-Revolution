@@ -4,6 +4,8 @@ import com.minecart.create_electronic_revolution.CreateElectronicRevolution;
 import com.minecart.create_electronic_revolution.client.ct.ModSpriteShifts;
 import com.minecart.create_electronic_revolution.client.ct.RackCTBehaviour;
 import com.minecart.create_electronic_revolution.client.render.AirRaidSirenRenderer;
+import com.minecart.create_electronic_revolution.client.render.ArticulatedMountRenderer;
+import com.minecart.create_electronic_revolution.client.render.NodeCableRenderer;
 import com.minecart.create_electronic_revolution.client.render.ControlConsoleRenderer;
 import com.minecart.create_electronic_revolution.client.render.DiskWriterRenderer;
 import com.minecart.create_electronic_revolution.client.render.DisplayMonitorRenderer;
@@ -11,6 +13,7 @@ import com.minecart.create_electronic_revolution.client.render.ProcessorRackRend
 import com.minecart.create_electronic_revolution.client.render.SpeakerRenderer;
 import com.minecart.create_electronic_revolution.client.render.WarningBeaconRenderer;
 import com.minecart.create_electronic_revolution.client.render.StorageRackRenderer;
+import com.minecart.create_electronic_revolution.gui.container.screen.CodeLibraryTableScreen;
 import com.minecart.create_electronic_revolution.gui.container.screen.ControlTerminalScreen;
 import com.minecart.create_electronic_revolution.init.ModBlockEntities;
 import com.minecart.create_electronic_revolution.init.ModMenuTypes;
@@ -40,8 +43,10 @@ public class ClientSetup {
     @SubscribeEvent
     public static void onClientSetup(FMLClientSetupEvent event) {
         ModSpriteShifts.init();
-        event.enqueueWork(() ->
-                MenuScreens.register(ModMenuTypes.CONTROL_TERMINAL_MENU.get(), ControlTerminalScreen::new));
+        event.enqueueWork(() -> {
+            MenuScreens.register(ModMenuTypes.CONTROL_TERMINAL_MENU.get(), ControlTerminalScreen::new);
+            MenuScreens.register(ModMenuTypes.CODE_LIBRARY_TABLE_MENU.get(), CodeLibraryTableScreen::new);
+        });
     }
 
     @SubscribeEvent
@@ -54,6 +59,9 @@ public class ClientSetup {
         event.registerBlockEntityRenderer(ModBlockEntities.SPEAKER.get(), SpeakerRenderer::new);
         event.registerBlockEntityRenderer(ModBlockEntities.AIR_RAID_SIREN.get(), AirRaidSirenRenderer::new);
         event.registerBlockEntityRenderer(ModBlockEntities.WARNING_BEACON.get(), WarningBeaconRenderer::new);
+        event.registerBlockEntityRenderer(ModBlockEntities.THIN_DISPLAY_MONITOR.get(), DisplayMonitorRenderer::new);
+        event.registerBlockEntityRenderer(ModBlockEntities.ARTICULATED_MOUNT.get(), ArticulatedMountRenderer::new);
+        event.registerBlockEntityRenderer(ModBlockEntities.NODE_CABLE_POST.get(), NodeCableRenderer::new);
     }
 
     @SubscribeEvent

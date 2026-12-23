@@ -1,0 +1,12 @@
+{
+  "parent": "minecraft:block/cube",
+  "textures": {
+    "north": "create_electronic_revolution:block/network_connector",
+    "south": "create_electronic_revolution:block/network_connector",
+    "east": "create_electronic_revolution:block/create_brass_casing",
+    "west": "create_electronic_revolution:block/create_brass_casing",
+    "up": "create_electronic_revolution:block/cer_tuner_top",
+    "down": "create_electronic_revolution:block/create_andesite_casing",
+    "particle": "create_electronic_revolution:block/create_brass_casing"
+  }
+}

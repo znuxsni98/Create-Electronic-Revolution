@@ -132,7 +132,12 @@ public enum NodeType {
     FILE_INPUT("file_input", Category.MODULE, false, new String[]{}, new String[]{"入参1", "入参2", "入参3", "入参4"}),
     FILE_OUTPUT("file_output", Category.MODULE, false, new String[]{"结果1", "结果2", "结果3"}, new String[]{}),
     FILE_BUS_SEND("file_bus_send", Category.MODULE, false, new String[]{"数值"}, new String[]{"透传"}),
-    FILE_BUS_RECV("file_bus_recv", Category.MODULE, false, new String[]{}, new String[]{"数值"});
+    FILE_BUS_RECV("file_bus_recv", Category.MODULE, false, new String[]{}, new String[]{"数值"}),
+    GROUP_DEVICE_READ("group_device_read", Category.NETWORK, false, new String[]{}, new String[]{"设备1", "设备2", "设备3", "设备4"}),
+    GROUP_DEVICE_ACTUATE("group_device_actuate", Category.NETWORK, false, new String[]{"设备1", "设备2", "设备3", "设备4"}, new String[]{}),
+    BUS_HUB("bus_hub", Category.MODULE, false, new String[]{"口1", "口2", "口3", "口4", "口5", "口6"}, new String[]{"口1", "口2", "口3", "口4", "口5", "口6"}),
+    MOUNT_POSE("mount_pose", Category.DISPLAY_AUDIO, false, new String[]{"动作号", "触发"}, new String[]{}),
+    MOUNT_ANGLE("mount_angle", Category.DISPLAY_AUDIO, false, new String[]{"偏航Yaw", "俯仰Pitch"}, new String[]{});
 
     public enum Category {
         IO("io", 0xFF4A6B82),
@@ -341,6 +346,37 @@ public enum NodeType {
             case FILE_OUTPUT -> "子结构出口：将最多 2 路计算结果返回给调用方子结构";
             case FILE_BUS_SEND -> "内部总线发送：向同计算机共享内部总线写入命名信号，供其他子结构直接读取";
             case FILE_BUS_RECV -> "内部总线接收：从同计算机共享内部总线读取其他子结构写入的命名信号";
+            case GROUP_DEVICE_READ -> "分组设备读取：将设备分组内的全部读取类设备合并为一个多输出节点";
+            case GROUP_DEVICE_ACTUATE -> "分组设备控制：将设备分组内的全部控制类设备合并为一个多输入节点";
+            case BUS_HUB -> "长方形集线器节点：可调 1~6 个命名接口（名称显示在左侧），靠近节点/集线器自动吸附连线并联动移动";
+            case MOUNT_POSE -> "万向动作控制：触发万向控制台/屏幕平滑过渡至指定预制动作姿态";
+            case MOUNT_ANGLE -> "万向角度控制：实时向万向控制台/屏幕输出偏航/俯仰角度并平滑过渡";
+        };
+    }
+
+    /** 返回节点在节点栏中的内置整理子分组名称 */
+    public String getSubGroup() {
+        return switch (this) {
+            case CONSTANT, VAR_GET, VAR_SET -> "基础与变量";
+            case REDSTONE_IN, REDSTONE_OUT, ITEM_PARAM, ITEM_TAG_PARAM -> "红石与物品";
+            case NET_DEVICE_READ, NET_DEVICE_ACTUATE, GROUP_DEVICE_READ, GROUP_DEVICE_ACTUATE -> "有线/无线设备";
+            case CHANNEL_IN, CHANNEL_OUT, CREATE_LINK_IN, CREATE_LINK_OUT -> "频道与无线红石";
+            case STOCK_READ, STOCK_ITEM_COUNT, STOCK_REQUEST, TRAIN_STATUS -> "机械动力物流";
+            case ADD, SUB, MUL, DIV, MOD, NEGATE, AVG -> "四则基础";
+            case MIN, MAX, CLAMP, MAP, LERP, DEADZONE, STEP, WRAP -> "范围与插值";
+            case ABS, ROUND, FLOOR, CEIL, FRAC, SIGN, SQRT, POW, EXP, LOG, SIN, COS, TAN, RANDOM -> "进阶数学";
+            case COMPARE, EQ, NEQ, GT, GTE, LT, LTE, IN_RANGE, IS_ZERO -> "数值比较";
+            case AND, OR, XOR, NOT, NAND, NOR, XNOR, SWITCH, HYSTERESIS -> "布尔与切换";
+            case EDGE_DETECT, RISING_EDGE, FALLING_EDGE, PULSE, TOGGLE, LATCH -> "边沿与触发";
+            case DELAY, CLOCK, COUNTER, SMOOTH, DIFF, INTEGRATOR, PID, MEM_HOLD -> "计时与闭环";
+            case DISPLAY_CONFIG, DISPLAY_WRITE, DISPLAY_BAR, DISPLAY_STATUS, DISPLAY_TEXT, DISPLAY_TITLE, DISPLAY_THEME, DISPLAY_CLEAR -> "工业显示屏";
+            case SPEAKER_BROADCAST, SPEAKER_VOLUME, SPEAKER_TRACK, BEACON_CONTROL -> "音响与警报";
+            case MOUNT_POSE, MOUNT_ANGLE -> "万向机械臂";
+            case LIST_CREATE, LIST_APPEND, LIST_GET, LIST_LENGTH, LIST_SLICE, LIST_JOIN -> "列表处理";
+            case STR_COMPARE, STR_CONTAINS, STR_SPLIT, STR_LENGTH, CHAT_READ -> "文本与聊天";
+            case FILE_CALL, FILE_INPUT, FILE_OUTPUT, FILE_BUS_SEND, FILE_BUS_RECV -> "多文件协作";
+            case SUBGRAPH, SUB_INPUT, SUB_OUTPUT, BUS_HUB -> "封装与集线器";
+            default -> "其他";
         };
     }
 }

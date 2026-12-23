@@ -1,0 +1,7 @@
+{
+  "variants": {
+    "": {
+      "model": "create_electronic_revolution:block/node_cable_post"
+    }
+  }
+}

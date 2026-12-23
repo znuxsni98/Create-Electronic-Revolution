@@ -5,6 +5,7 @@ import com.minecart.create_electronic_revolution.init.item.custom.AmethystTransi
 import com.minecart.create_electronic_revolution.init.item.custom.OldHardDriveItem;
 import com.minecart.create_electronic_revolution.init.item.custom.ProgramDiskItem;
 import com.minecart.create_electronic_revolution.init.item.custom.StorageDriveItem;
+import com.minecart.create_electronic_revolution.init.item.custom.CableSpoolItem;
 import com.minecart.create_electronic_revolution.init.item.custom.NetworkConnectorItem;
 import com.minecart.create_electronic_revolution.init.block.ModBlocks;
 import net.minecraft.world.item.Item;
@@ -36,6 +37,10 @@ public class ModItems {
     public static final RegistryObject<Item> STORAGE_DRIVE = ITEMS.register(
             "storage_drive",
             () -> new StorageDriveItem(new Item.Properties().stacksTo(16)));
+
+    public static final RegistryObject<Item> CABLE_SPOOL = ITEMS.register(
+            "cable_spool",
+            () -> new CableSpoolItem(new Item.Properties().stacksTo(16)));
 
     public static final RegistryObject<Item> NETWORK_CONNECTOR = ITEMS.register(
             "network_connector",

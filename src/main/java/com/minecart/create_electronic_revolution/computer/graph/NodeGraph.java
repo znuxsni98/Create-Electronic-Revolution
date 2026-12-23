@@ -151,6 +151,16 @@ public class NodeGraph {
     private GroupTreeData variableGroups = new GroupTreeData();
     private GroupTreeData moduleGroups = new GroupTreeData();
     private GroupTreeData networkGroups = new GroupTreeData();
+    private final List<GraphComment> comments = new ArrayList<>();
+    private int nextCommentId = 1;
+
+    public List<GraphComment> getComments() { return comments; }
+    public GraphComment addComment(int x, int y, int w, int h, String title, String body, int color, boolean isBox) {
+        GraphComment c = new GraphComment(nextCommentId++, x, y, w, h, title, body, color, isBox);
+        comments.add(c);
+        return c;
+    }
+    public void removeComment(int id) { comments.removeIf(c -> c.id == id); }
     private ProjectFileTree projectTree = new ProjectFileTree();
     private int nextNodeId = 1;
     private int nextModuleId = 1;
@@ -215,6 +225,12 @@ public class NodeGraph {
             wireList.add(wire.toNbt());
         }
         tag.put("Wires", wireList);
+        if (!comments.isEmpty()) {
+            ListTag cList = new ListTag();
+            for (GraphComment c : comments) cList.add(c.toNbt());
+            tag.put("Comments", cList);
+            tag.putInt("NextCommentId", nextCommentId);
+        }
         ListTag boxList = new ListTag();
         for (LabelBox box : labelBoxes) {
             boxList.add(box.toNbt());
@@ -608,6 +624,12 @@ public class NodeGraph {
             wireList.add(wire.toNbt());
         }
         tag.put("Wires", wireList);
+        if (!comments.isEmpty()) {
+            ListTag cList = new ListTag();
+            for (GraphComment c : comments) cList.add(c.toNbt());
+            tag.put("Comments", cList);
+            tag.putInt("NextCommentId", nextCommentId);
+        }
 
         ListTag boxList = new ListTag();
         for (LabelBox box : labelBoxes) {

@@ -239,6 +239,9 @@ dependencies {
     // 是本模组最直接的上游附属。它自身依赖 Create 6.0.8，注意与之同步升级。
     implementation(fg.deobf("maven.modrinth:createaddition:${createaddition_version}"))
 
+    // Create: Connected（机械动力：创意传动）—— 可选软兼容依赖，开发环境加载用于联调过应力耦合器与动力电池
+    runtimeOnly(fg.deobf("maven.modrinth:create-connected:${create_connected_version}"))
+
     // JourneyMap（旅行地图）—— 仅运行期需要，编译期不引用其 API。
     // 用 runtimeOnly 可以避免它的混淆类把编译类路径搞脏。
     runtimeOnly(fg.deobf("maven.modrinth:journeymap:${journeymap_version}"))

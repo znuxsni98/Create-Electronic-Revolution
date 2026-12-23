@@ -250,5 +250,19 @@
   "gui.create_electronic_revolution.node.file_input": "子结构入参",
   "gui.create_electronic_revolution.node.file_output": "子结构返回",
   "gui.create_electronic_revolution.node.file_bus_send": "内部总线发送",
-  "gui.create_electronic_revolution.node.file_bus_recv": "内部总线接收"
+  "gui.create_electronic_revolution.node.file_bus_recv": "内部总线接收",
+  "block.create_electronic_revolution.code_library_table": "代码库工作台",
+  "block.create_electronic_revolution.thin_display_monitor": "薄型工业显示器",
+  "block.create_electronic_revolution.articulated_console": "万向控制台",
+  "block.create_electronic_revolution.articulated_display": "万向工业显示器",
+  "block.create_electronic_revolution.cable_hub": "网络集线器",
+  "block.create_electronic_revolution.solid_cable": "工业实体线缆",
+  "block.create_electronic_revolution.node_cable_post": "节点线缆接线柱",
+  "block.create_electronic_revolution.connection_panel": "有线连接面板",
+  "item.create_electronic_revolution.cable_spool": "节点线缆卷轴",
+  "node.create_electronic_revolution.group_device_read": "组设备读取",
+  "node.create_electronic_revolution.group_device_actuate": "组设备控制",
+  "node.create_electronic_revolution.bus_hub": "节点集线器",
+  "node.create_electronic_revolution.mount_pose": "万向支架预制动作",
+  "node.create_electronic_revolution.mount_angle": "万向支架实时角度"
 }

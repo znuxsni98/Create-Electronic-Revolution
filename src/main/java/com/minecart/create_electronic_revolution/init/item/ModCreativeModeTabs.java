@@ -42,6 +42,16 @@ public class ModCreativeModeTabs {
                         output.accept(ModBlocks.WIRELESS_TERMINAL.get());
                         output.accept(ModBlocks.ADVANCED_WIRELESS_TERMINAL.get());
                         output.accept(ModItems.NETWORK_CONNECTOR.get());
+                        output.accept(ModBlocks.CODE_LIBRARY_TABLE.get());
+                        output.accept(ModBlocks.THIN_DISPLAY_MONITOR.get());
+                        output.accept(ModBlocks.ARTICULATED_CONSOLE.get());
+                        output.accept(ModBlocks.ARTICULATED_DISPLAY.get());
+                        output.accept(ModBlocks.CABLE_HUB.get());
+                        output.accept(ModBlocks.SOLID_CABLE.get());
+                        output.accept(ModBlocks.NODE_CABLE_POST.get());
+                        output.accept(ModBlocks.CONNECTION_PANEL.get());
+                        output.accept(ModItems.CABLE_SPOOL.get());
+
                         output.accept(ModItems.AMETHYST_TRANSISTOR.get());
                         output.accept(ModItems.STORAGE_DRIVE.get());
                         output.accept(ModItems.PROGRAM_DISK.get());

@@ -170,6 +170,21 @@ public final class PresetProgramManager {
         }
 
         graph.getProjectTree().snapshotActiveFrom(graph);
+        if (root.has("comments") && root.get("comments").isJsonArray()) {
+            for (JsonElement cel : root.getAsJsonArray("comments")) {
+                if (!cel.isJsonObject()) continue;
+                JsonObject cobj = cel.getAsJsonObject();
+                int cx = cobj.has("x") ? cobj.get("x").getAsInt() : 20;
+                int cy = cobj.has("y") ? cobj.get("y").getAsInt() : 20;
+                int cw = cobj.has("w") ? cobj.get("w").getAsInt() : 220;
+                int ch = cobj.has("h") ? cobj.get("h").getAsInt() : 120;
+                String cTitle = cobj.has("title") ? cobj.get("title").getAsString() : "";
+                String cBody = cobj.has("body") ? cobj.get("body").getAsString() : "";
+                int cColor = cobj.has("color") ? cobj.get("color").getAsInt() : 0xFF3E6B89;
+                boolean isBox = !cobj.has("isBox") || cobj.get("isBox").getAsBoolean();
+                graph.addComment(cx, cy, cw, ch, cTitle, cBody, cColor, isBox);
+            }
+        }
         return new PresetDefinition(fullId, title, desc, graph);
     }
 
@@ -289,6 +304,21 @@ public final class PresetProgramManager {
                 int to = idRemap.getOrDefault(obj.get("to").getAsInt(), obj.get("to").getAsInt());
                 int toPin = obj.has("toPin") ? obj.get("toPin").getAsInt() : 0;
                 graph.connect(from, fromPin, to, toPin);
+            }
+        }
+        if (objRoot.has("comments") && objRoot.get("comments").isJsonArray()) {
+            for (JsonElement cel : objRoot.getAsJsonArray("comments")) {
+                if (!cel.isJsonObject()) continue;
+                JsonObject cobj = cel.getAsJsonObject();
+                int cx = cobj.has("x") ? cobj.get("x").getAsInt() : 20;
+                int cy = cobj.has("y") ? cobj.get("y").getAsInt() : 20;
+                int cw = cobj.has("w") ? cobj.get("w").getAsInt() : 220;
+                int ch = cobj.has("h") ? cobj.get("h").getAsInt() : 120;
+                String cTitle = cobj.has("title") ? cobj.get("title").getAsString() : "";
+                String cBody = cobj.has("body") ? cobj.get("body").getAsString() : "";
+                int cColor = cobj.has("color") ? cobj.get("color").getAsInt() : 0xFF3E6B89;
+                boolean isBox = !cobj.has("isBox") || cobj.get("isBox").getAsBoolean();
+                graph.addComment(cx, cy, cw, ch, cTitle, cBody, cColor, isBox);
             }
         }
         return graph;

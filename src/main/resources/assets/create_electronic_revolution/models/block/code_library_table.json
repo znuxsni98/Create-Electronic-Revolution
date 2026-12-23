@@ -1,0 +1,12 @@
+{
+  "parent": "minecraft:block/cube",
+  "textures": {
+    "north": "create_electronic_revolution:block/disk_writer_front",
+    "south": "create_electronic_revolution:block/rack_side",
+    "east": "create_electronic_revolution:block/rack_side",
+    "west": "create_electronic_revolution:block/rack_side",
+    "up": "create_electronic_revolution:block/cer_tuner_top",
+    "down": "create_electronic_revolution:block/create_brass_casing",
+    "particle": "create_electronic_revolution:block/create_brass_casing"
+  }
+}

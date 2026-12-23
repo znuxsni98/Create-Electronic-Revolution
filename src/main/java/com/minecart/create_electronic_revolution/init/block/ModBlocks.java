@@ -19,6 +19,14 @@ import com.minecart.create_electronic_revolution.init.block.custom.wireless.Netw
 import com.minecart.create_electronic_revolution.init.block.custom.wireless.RadioHubBlock;
 import com.minecart.create_electronic_revolution.init.block.custom.wireless.WirelessRelayBlock;
 import com.minecart.create_electronic_revolution.init.block.custom.wireless.WirelessTerminalBlock;
+import com.minecart.create_electronic_revolution.init.block.custom.frontend.ArticulatedMountBlock;
+import com.minecart.create_electronic_revolution.init.block.custom.frontend.ThinDisplayMonitorBlock;
+import com.minecart.create_electronic_revolution.init.block.custom.rack.CodeLibraryTableBlock;
+import com.minecart.create_electronic_revolution.init.block.custom.wireless.CableHubBlock;
+import com.minecart.create_electronic_revolution.init.block.custom.wireless.ConnectionPanelBlock;
+import com.minecart.create_electronic_revolution.init.block.custom.wireless.NodeCablePostBlock;
+import com.minecart.create_electronic_revolution.init.block.custom.wireless.SolidCableBlock;
+
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.level.block.Block;
@@ -114,6 +122,41 @@ public class ModBlocks {
     public static final RegistryObject<Block> NETWORK_CONNECTOR = BLOCKS.register(
             "network_connector",
             () -> new NetworkConnectorBlock(wirelessProperties(6)));
+
+    public static final RegistryObject<Block> CODE_LIBRARY_TABLE = registryBlock(
+            "code_library_table",
+            () -> new CodeLibraryTableBlock(rackProperties(4)));
+
+    public static final RegistryObject<Block> THIN_DISPLAY_MONITOR = registryBlock(
+            "thin_display_monitor",
+            () -> new ThinDisplayMonitorBlock(frontendProperties(8)));
+
+    public static final RegistryObject<Block> ARTICULATED_CONSOLE = registryBlock(
+            "articulated_console",
+            () -> new ArticulatedMountBlock(frontendProperties(4), false));
+
+    public static final RegistryObject<Block> ARTICULATED_DISPLAY = registryBlock(
+            "articulated_display",
+            () -> new ArticulatedMountBlock(frontendProperties(8), true));
+
+    public static final RegistryObject<Block> CABLE_HUB = registryBlock(
+            "cable_hub",
+            () -> new CableHubBlock(wirelessProperties(5)));
+
+    public static final RegistryObject<Block> SOLID_CABLE = registryBlock(
+            "solid_cable",
+            () -> new SolidCableBlock(BlockBehaviour.Properties.of()
+                    .mapColor(MapColor.METAL).strength(1.2F, 3.0F).sound(SoundType.METAL).noOcclusion()));
+
+    public static final RegistryObject<Block> NODE_CABLE_POST = registryBlock(
+            "node_cable_post",
+            () -> new NodeCablePostBlock(BlockBehaviour.Properties.of()
+                    .mapColor(MapColor.METAL).strength(1.5F, 4.0F).sound(SoundType.METAL).noOcclusion()));
+
+    public static final RegistryObject<Block> CONNECTION_PANEL = registryBlock(
+            "connection_panel",
+            () -> new ConnectionPanelBlock(wirelessProperties(5)));
+
 
     private static BlockBehaviour.Properties frontendProperties(int lightLevel) {
         return BlockBehaviour.Properties.of()

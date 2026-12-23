@@ -273,6 +273,10 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
 
     // 左侧元件栏
     private final List<CreateStyleButton> categoryButtons = new ArrayList<>();
+    private final List<NodeType.Category> categoryOrder = new ArrayList<>(java.util.Arrays.asList(NodeType.Category.values()));
+    private boolean categoryBarExpanded = false;
+    private CreateStyleButton categoryExpandBtn;
+    private int rightDraggingCatIdx = -1;
     private final List<PaletteRow> paletteRows = new ArrayList<>();
     private double paletteScroll = 0.0;
     private int paletteContentHeight = 0;
@@ -504,36 +508,37 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
         });
         this.addRenderableWidget(this.globalSearchBox);
 
-        // 左侧 7 大分类 + 第 8 槽「设备」独立栏（完整 4×2 网格）
+        // 左侧分类标签栏：未展开时固定显示前 4 个分类（展开后前 4 个位置严格不动）+ 右键拖拽调序
         categoryButtons.clear();
-        NodeType.Category[] cats = NodeType.Category.values();
         int catY = y + TOP_BAR_H + 5;
         int catBaseX = x + TOOL_STRIP_W + 4;
-        for (int i = 0; i < cats.length; i++) {
-            NodeType.Category cat = cats[i];
+        int visibleCollapsedCount = 4;
+        for (int i = 0; i < categoryOrder.size(); i++) {
+            final int slotIdx = i;
+            NodeType.Category cat = categoryOrder.get(i);
+            // 展开时后半部分顺延排在下方，前 4 个坐标完全固定不变
+            int row = (i < visibleCollapsedCount) ? (i / 2) : ((i - visibleCollapsedCount) / 2 + 3);
             int cx = catBaseX + (i % 2) * 53;
-            int cy = catY + (i / 2) * 15;
+            int cy = catY + row * 15;
             CreateStyleButton cb = addRenderableWidget(new CreateStyleButton(
                     cx, cy, 51, 14,
                     Component.translatable(cat.getTranslationKey()),
                     b -> {
                         devicesTabSelected = false;
-                        selectedCategory = cat;
+                        selectedCategory = categoryOrder.get(slotIdx);
                         paletteScroll = 0.0;
                         updateCategorySelection();
                         rebuildPaletteButtons();
                     },
                     CreateStyleButton.Style.WOOD));
             cb.setSelected(!devicesTabSelected && cat == selectedCategory);
-            cb.visible = !projectTreeMode;
+            cb.visible = !projectTreeMode && (categoryBarExpanded || i < visibleCollapsedCount);
             categoryButtons.add(cb);
         }
-        int catRows = (cats.length + 1) / 2;
-        int devCx = (cats.length % 2 == 0) ? catBaseX : (catBaseX + 53);
-        int devCy = catY + ((cats.length % 2 == 0) ? catRows : (catRows - 1)) * 15;
-        int devW = (cats.length % 2 == 0) ? 104 : 51;
+        // 第 3 行固定放「设备」与「展开/收起」按钮，保证未展开行坐标永远稳定
+        int fixedRowY = catY + 2 * 15;
         this.devicesTabBtn = addRenderableWidget(new CreateStyleButton(
-                devCx, devCy, devW, 14,
+                catBaseX, fixedRowY, 51, 14,
                 Component.literal("设备"),
                 b -> {
                     devicesTabSelected = true;
@@ -544,6 +549,16 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
                 CreateStyleButton.Style.WOOD));
         this.devicesTabBtn.setSelected(devicesTabSelected);
         this.devicesTabBtn.visible = !projectTreeMode;
+
+        this.categoryExpandBtn = addRenderableWidget(new CreateStyleButton(
+                catBaseX + 53, fixedRowY, 51, 14,
+                Component.literal(categoryBarExpanded ? "收起▴" : "展开▾"),
+                b -> {
+                    categoryBarExpanded = !categoryBarExpanded;
+                    this.rebuildWidgets();
+                },
+                CreateStyleButton.Style.BRASS));
+        this.categoryExpandBtn.visible = !projectTreeMode;
 
         // 左侧栏内独立搜索框（只过滤当前栏）
         this.paletteSearchBox = new CreateStyleEditBox(this.font,
@@ -639,9 +654,8 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
     }
 
     private void updateCategorySelection() {
-        NodeType.Category[] cats = NodeType.Category.values();
-        for (int i = 0; i < categoryButtons.size() && i < cats.length; i++) {
-            categoryButtons.get(i).setSelected(!devicesTabSelected && cats[i] == selectedCategory);
+        for (int i = 0; i < categoryButtons.size() && i < categoryOrder.size(); i++) {
+            categoryButtons.get(i).setSelected(!devicesTabSelected && categoryOrder.get(i) == selectedCategory);
         }
         if (devicesTabBtn != null) {
             devicesTabBtn.setSelected(devicesTabSelected);
@@ -1643,7 +1657,10 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
     private void toggleSidebarHidden() {
         sidebarHidden = !sidebarHidden;
         boolean showPaletteWidgets = !sidebarHidden && !projectTreeMode;
-        for (CreateStyleButton cb : categoryButtons) cb.visible = showPaletteWidgets;
+        for (int ci = 0; ci < categoryButtons.size(); ci++) {
+            categoryButtons.get(ci).visible = showPaletteWidgets && (categoryBarExpanded || ci < 4);
+        }
+        if (categoryExpandBtn != null) categoryExpandBtn.visible = showPaletteWidgets;
         if (devicesTabBtn != null) devicesTabBtn.visible = showPaletteWidgets;
         if (paletteSearchBox != null) paletteSearchBox.setVisible(showPaletteWidgets);
     }
@@ -2220,6 +2237,17 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
                 storageWarningOpen = false;
             }
             return true;
+        }
+
+        // 0.3 右键拖拽分类标签调整分组排列顺序（未展开前 4 个位置固定）
+        if (button == 1 && !projectTreeMode && !sidebarHidden) {
+            for (int ci = 0; ci < categoryButtons.size(); ci++) {
+                CreateStyleButton cb = categoryButtons.get(ci);
+                if (cb.visible && cb.isMouseOver(mouseX, mouseY)) {
+                    rightDraggingCatIdx = ci;
+                    return true;
+                }
+            }
         }
 
         // 0.5 左下角类 IDEA 错误栏图标与面板拦截
@@ -2971,8 +2999,13 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
                         nx = Math.max(4, Math.min(Math.max(4, sw - NODE_W - 4), nx));
                         ny = Math.max(4, Math.min(Math.max(4, sh - nh - 4), ny));
                     }
+                    int stepDx = nx - sn.x;
+                    int stepDy = ny - sn.y;
                     sn.x = nx;
                     sn.y = ny;
+                    if (sn.type == NodeType.BUS_HUB && (stepDx != 0 || stepDy != 0)) {
+                        TerminalHubAndCommentHelper.moveSnappedChildrenWithHub(target, sn, stepDx, stepDy);
+                    }
                 }
             }
             return true;
@@ -2998,6 +3031,34 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
 
     @Override
     public boolean mouseReleased(double mouseX, double mouseY, int button) {
+        if (button == 1 && rightDraggingCatIdx >= 0) {
+            int fromIdx = rightDraggingCatIdx;
+            rightDraggingCatIdx = -1;
+            for (int ci = 0; ci < categoryButtons.size(); ci++) {
+                CreateStyleButton cb = categoryButtons.get(ci);
+                if (cb.visible && cb.isMouseOver(mouseX, mouseY) && ci != fromIdx && fromIdx < categoryOrder.size() && ci < categoryOrder.size()) {
+                    NodeType.Category moved = categoryOrder.remove(fromIdx);
+                    categoryOrder.add(ci, moved);
+                    this.rebuildWidgets();
+                    showToast("已调整节点分类顺序");
+                    return true;
+                }
+            }
+            return true;
+        }
+        if (button == 0 && draggingSelection && !selectedNodeIds.isEmpty()) {
+            boolean snappedAny = false;
+            for (int nid : selectedNodeIds) {
+                GraphNode dn = activeGraph().getNode(nid);
+                if (dn != null && TerminalHubAndCommentHelper.trySnapAndAutoWire(activeGraph(), dn)) {
+                    snappedAny = true;
+                }
+            }
+            if (snappedAny) {
+                syncGraphToServer();
+                showToast("已自动吸附至集线器并建立端口连线");
+            }
+        }
         this.setDragging(false);
         if (zDraggingWire != null && button == 0) {
             NodeGraph target = activeGraph();

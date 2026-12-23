@@ -6,154 +6,735 @@
     "停机冷却": 0.0
   },
   "nodes": [
-    { "id": 1,  "type": "net_device_read",    "x": 20,   "y": 40,  "textParam": "stress_pct" },
-    { "id": 2,  "type": "constant",           "x": 20,   "y": 120, "paramA": 1.0,   "textParam": "常开节拍" },
-    { "id": 3,  "type": "var_get",            "x": 20,   "y": 200, "textParam": "目标转速" },
-    { "id": 4,  "type": "constant",           "x": 20,   "y": 280, "paramA": 256.0, "textParam": "最大转速" },
-    { "id": 5,  "type": "constant",           "x": 20,   "y": 360, "paramA": 16.0,  "textParam": "最小转速" },
-    { "id": 6,  "type": "constant",           "x": 20,   "y": 440, "paramA": 95.0,  "textParam": "目标应力占比%" },
-    { "id": 7,  "type": "constant",           "x": 20,   "y": 520, "paramA": 99.9,  "textParam": "过载阈值%" },
-    { "id": 8,  "type": "var_get",            "x": 20,   "y": 600, "textParam": "停机冷却" },
-    { "id": 9,  "type": "constant",           "x": 20,   "y": 680, "paramA": 5.0,   "textParam": "重启冷却周期" },
-
-    { "id": 10, "type": "clock",              "x": 195,  "y": 120, "paramA": 30.0 },
-    { "id": 11, "type": "constant",           "x": 195,  "y": 40,  "paramA": 0.1,   "textParam": "防除零下限" },
-    { "id": 12, "type": "max",                "x": 360,  "y": 40 },
-    { "id": 13, "type": "mul",                "x": 195,  "y": 220 },
-    { "id": 14, "type": "gte",                "x": 195,  "y": 480 },
-    { "id": 15, "type": "constant",           "x": 195,  "y": 310, "paramA": 0.0,   "textParam": "停机转速" },
-    { "id": 16, "type": "constant",           "x": 195,  "y": 395, "paramA": 2.0,   "textParam": "防抖死区RPM" },
-    { "id": 17, "type": "constant",           "x": 195,  "y": 680, "paramA": 1.0,   "textParam": "冷却步进" },
-
-    { "id": 18, "type": "rising_edge",        "x": 360,  "y": 120 },
-    { "id": 19, "type": "div",                "x": 525,  "y": 190 },
-    { "id": 20, "type": "gt",                 "x": 360,  "y": 280 },
-    { "id": 21, "type": "sub",                "x": 360,  "y": 600 },
-    { "id": 22, "type": "gt",                 "x": 360,  "y": 510 },
-
-    { "id": 23, "type": "floor",              "x": 685,  "y": 190 },
-    { "id": 24, "type": "min",                "x": 845,  "y": 190 },
-    { "id": 25, "type": "gte",                "x": 1005, "y": 120 },
-    { "id": 26, "type": "max",                "x": 1005, "y": 260 },
-    { "id": 27, "type": "max",                "x": 525,  "y": 600 },
-    { "id": 28, "type": "or",                 "x": 525,  "y": 500 },
-
-    { "id": 29, "type": "switch",             "x": 1165, "y": 120 },
-    { "id": 30, "type": "switch",             "x": 1325, "y": 200 },
-    { "id": 31, "type": "sub",                "x": 1485, "y": 280 },
-    { "id": 32, "type": "abs",                "x": 1645, "y": 280 },
-    { "id": 33, "type": "lte",                "x": 1805, "y": 280 },
-    { "id": 34, "type": "not",                "x": 1645, "y": 380 },
-    { "id": 35, "type": "switch",             "x": 685,  "y": 500 },
-
-    { "id": 36, "type": "and",                "x": 1965, "y": 320 },
-    { "id": 37, "type": "switch",             "x": 2125, "y": 220 },
-    { "id": 38, "type": "is_zero",            "x": 2125, "y": 360 },
-    { "id": 39, "type": "and",                "x": 2285, "y": 360 },
-
-    { "id": 40, "type": "switch",             "x": 2285, "y": 220 },
-    { "id": 41, "type": "switch",             "x": 2445, "y": 460 },
-
-    { "id": 42, "type": "switch",             "x": 2445, "y": 140 },
-    { "id": 43, "type": "switch",             "x": 2605, "y": 460 },
-
-    { "id": 44, "type": "var_set",            "x": 2610, "y": 60,  "textParam": "目标转速" },
-    { "id": 45, "type": "output_display",     "x": 2610, "y": 170, "paramA": 1.0 },
-    { "id": 46, "type": "net_device_actuate", "x": 2775, "y": 170, "textParam": "speed_ctrl" },
-    { "id": 47, "type": "var_set",            "x": 2775, "y": 460, "textParam": "停机冷却" }
+    {
+      "id": 1,
+      "type": "net_device_read",
+      "x": 20,
+      "y": 40,
+      "textParam": "stress_pct"
+    },
+    {
+      "id": 2,
+      "type": "constant",
+      "x": 20,
+      "y": 120,
+      "paramA": 1.0,
+      "textParam": "常开节拍"
+    },
+    {
+      "id": 3,
+      "type": "var_get",
+      "x": 20,
+      "y": 200,
+      "textParam": "目标转速"
+    },
+    {
+      "id": 4,
+      "type": "constant",
+      "x": 20,
+      "y": 280,
+      "paramA": 256.0,
+      "textParam": "最大转速"
+    },
+    {
+      "id": 5,
+      "type": "constant",
+      "x": 20,
+      "y": 360,
+      "paramA": 16.0,
+      "textParam": "最小转速"
+    },
+    {
+      "id": 6,
+      "type": "constant",
+      "x": 20,
+      "y": 440,
+      "paramA": 95.0,
+      "textParam": "目标应力占比%"
+    },
+    {
+      "id": 7,
+      "type": "constant",
+      "x": 20,
+      "y": 520,
+      "paramA": 99.9,
+      "textParam": "过载阈值%"
+    },
+    {
+      "id": 8,
+      "type": "var_get",
+      "x": 20,
+      "y": 600,
+      "textParam": "停机冷却"
+    },
+    {
+      "id": 9,
+      "type": "constant",
+      "x": 20,
+      "y": 680,
+      "paramA": 5.0,
+      "textParam": "重启冷却周期"
+    },
+    {
+      "id": 10,
+      "type": "clock",
+      "x": 195,
+      "y": 120,
+      "paramA": 30.0
+    },
+    {
+      "id": 11,
+      "type": "constant",
+      "x": 195,
+      "y": 40,
+      "paramA": 0.1,
+      "textParam": "防除零下限"
+    },
+    {
+      "id": 12,
+      "type": "max",
+      "x": 360,
+      "y": 40
+    },
+    {
+      "id": 13,
+      "type": "mul",
+      "x": 195,
+      "y": 220
+    },
+    {
+      "id": 14,
+      "type": "gte",
+      "x": 195,
+      "y": 480
+    },
+    {
+      "id": 15,
+      "type": "constant",
+      "x": 195,
+      "y": 310,
+      "paramA": 0.0,
+      "textParam": "停机转速"
+    },
+    {
+      "id": 16,
+      "type": "constant",
+      "x": 195,
+      "y": 395,
+      "paramA": 2.0,
+      "textParam": "防抖死区RPM"
+    },
+    {
+      "id": 17,
+      "type": "constant",
+      "x": 195,
+      "y": 680,
+      "paramA": 1.0,
+      "textParam": "冷却步进"
+    },
+    {
+      "id": 18,
+      "type": "rising_edge",
+      "x": 360,
+      "y": 120
+    },
+    {
+      "id": 19,
+      "type": "div",
+      "x": 525,
+      "y": 190
+    },
+    {
+      "id": 20,
+      "type": "gt",
+      "x": 360,
+      "y": 280
+    },
+    {
+      "id": 21,
+      "type": "sub",
+      "x": 360,
+      "y": 600
+    },
+    {
+      "id": 22,
+      "type": "gt",
+      "x": 360,
+      "y": 510
+    },
+    {
+      "id": 23,
+      "type": "floor",
+      "x": 685,
+      "y": 190
+    },
+    {
+      "id": 24,
+      "type": "min",
+      "x": 845,
+      "y": 190
+    },
+    {
+      "id": 25,
+      "type": "gte",
+      "x": 1005,
+      "y": 120
+    },
+    {
+      "id": 26,
+      "type": "max",
+      "x": 1005,
+      "y": 260
+    },
+    {
+      "id": 27,
+      "type": "max",
+      "x": 525,
+      "y": 600
+    },
+    {
+      "id": 28,
+      "type": "or",
+      "x": 525,
+      "y": 500
+    },
+    {
+      "id": 29,
+      "type": "switch",
+      "x": 1165,
+      "y": 120
+    },
+    {
+      "id": 30,
+      "type": "switch",
+      "x": 1325,
+      "y": 200
+    },
+    {
+      "id": 31,
+      "type": "sub",
+      "x": 1485,
+      "y": 280
+    },
+    {
+      "id": 32,
+      "type": "abs",
+      "x": 1645,
+      "y": 280
+    },
+    {
+      "id": 33,
+      "type": "lte",
+      "x": 1805,
+      "y": 280
+    },
+    {
+      "id": 34,
+      "type": "not",
+      "x": 1645,
+      "y": 380
+    },
+    {
+      "id": 35,
+      "type": "switch",
+      "x": 685,
+      "y": 500
+    },
+    {
+      "id": 36,
+      "type": "and",
+      "x": 1965,
+      "y": 320
+    },
+    {
+      "id": 37,
+      "type": "switch",
+      "x": 2125,
+      "y": 220
+    },
+    {
+      "id": 38,
+      "type": "is_zero",
+      "x": 2125,
+      "y": 360
+    },
+    {
+      "id": 39,
+      "type": "and",
+      "x": 2285,
+      "y": 360
+    },
+    {
+      "id": 40,
+      "type": "switch",
+      "x": 2285,
+      "y": 220
+    },
+    {
+      "id": 41,
+      "type": "switch",
+      "x": 2445,
+      "y": 460
+    },
+    {
+      "id": 42,
+      "type": "switch",
+      "x": 2445,
+      "y": 140
+    },
+    {
+      "id": 43,
+      "type": "switch",
+      "x": 2605,
+      "y": 460
+    },
+    {
+      "id": 44,
+      "type": "var_set",
+      "x": 2610,
+      "y": 60,
+      "textParam": "目标转速"
+    },
+    {
+      "id": 45,
+      "type": "output_display",
+      "x": 2610,
+      "y": 170,
+      "paramA": 1.0
+    },
+    {
+      "id": 46,
+      "type": "net_device_actuate",
+      "x": 2775,
+      "y": 170,
+      "textParam": "speed_ctrl"
+    },
+    {
+      "id": 47,
+      "type": "var_set",
+      "x": 2775,
+      "y": 460,
+      "textParam": "停机冷却"
+    }
   ],
   "wires": [
-    { "from": 2,  "fromPin": 0, "to": 10, "toPin": 0 },
-    { "from": 10, "fromPin": 0, "to": 18, "toPin": 0 },
-
-    { "from": 1,  "fromPin": 0, "to": 12, "toPin": 0 },
-    { "from": 11, "fromPin": 0, "to": 12, "toPin": 1 },
-
-    { "from": 3,  "fromPin": 0, "to": 13, "toPin": 0 },
-    { "from": 6,  "fromPin": 0, "to": 13, "toPin": 1 },
-
-    { "from": 1,  "fromPin": 0, "to": 14, "toPin": 0 },
-    { "from": 7,  "fromPin": 0, "to": 14, "toPin": 1 },
-
-    { "from": 13, "fromPin": 0, "to": 19, "toPin": 0 },
-    { "from": 12, "fromPin": 0, "to": 19, "toPin": 1 },
-
-    { "from": 3,  "fromPin": 0, "to": 20, "toPin": 0 },
-    { "from": 15, "fromPin": 0, "to": 20, "toPin": 1 },
-
-    { "from": 8,  "fromPin": 0, "to": 21, "toPin": 0 },
-    { "from": 17, "fromPin": 0, "to": 21, "toPin": 1 },
-
-    { "from": 8,  "fromPin": 0, "to": 22, "toPin": 0 },
-    { "from": 15, "fromPin": 0, "to": 22, "toPin": 1 },
-
-    { "from": 19, "fromPin": 0, "to": 23, "toPin": 0 },
-    { "from": 23, "fromPin": 0, "to": 24, "toPin": 0 },
-    { "from": 4,  "fromPin": 0, "to": 24, "toPin": 1 },
-
-    { "from": 24, "fromPin": 0, "to": 25, "toPin": 0 },
-    { "from": 5,  "fromPin": 0, "to": 25, "toPin": 1 },
-
-    { "from": 24, "fromPin": 0, "to": 26, "toPin": 0 },
-    { "from": 5,  "fromPin": 0, "to": 26, "toPin": 1 },
-
-    { "from": 21, "fromPin": 0, "to": 27, "toPin": 0 },
-    { "from": 15, "fromPin": 0, "to": 27, "toPin": 1 },
-
-    { "from": 22, "fromPin": 0, "to": 28, "toPin": 0 },
-    { "from": 14, "fromPin": 0, "to": 28, "toPin": 1 },
-
-    { "from": 25, "fromPin": 0, "to": 29, "toPin": 0 },
-    { "from": 24, "fromPin": 0, "to": 29, "toPin": 1 },
-    { "from": 15, "fromPin": 0, "to": 29, "toPin": 2 },
-
-    { "from": 14, "fromPin": 0, "to": 30, "toPin": 0 },
-    { "from": 29, "fromPin": 0, "to": 30, "toPin": 1 },
-    { "from": 26, "fromPin": 0, "to": 30, "toPin": 2 },
-
-    { "from": 30, "fromPin": 0, "to": 31, "toPin": 0 },
-    { "from": 3,  "fromPin": 0, "to": 31, "toPin": 1 },
-    { "from": 31, "fromPin": 0, "to": 32, "toPin": 0 },
-
-    { "from": 32, "fromPin": 0, "to": 33, "toPin": 0 },
-    { "from": 16, "fromPin": 0, "to": 33, "toPin": 1 },
-
-    { "from": 14, "fromPin": 0, "to": 34, "toPin": 0 },
-
-    { "from": 28, "fromPin": 0, "to": 35, "toPin": 0 },
-    { "from": 15, "fromPin": 0, "to": 35, "toPin": 1 },
-    { "from": 5,  "fromPin": 0, "to": 35, "toPin": 2 },
-
-    { "from": 34, "fromPin": 0, "to": 36, "toPin": 0 },
-    { "from": 33, "fromPin": 0, "to": 36, "toPin": 1 },
-
-    { "from": 36, "fromPin": 0, "to": 37, "toPin": 0 },
-    { "from": 3,  "fromPin": 0, "to": 37, "toPin": 1 },
-    { "from": 30, "fromPin": 0, "to": 37, "toPin": 2 },
-
-    { "from": 37, "fromPin": 0, "to": 38, "toPin": 0 },
-    { "from": 20, "fromPin": 0, "to": 39, "toPin": 0 },
-    { "from": 38, "fromPin": 0, "to": 39, "toPin": 1 },
-
-    { "from": 20, "fromPin": 0, "to": 40, "toPin": 0 },
-    { "from": 37, "fromPin": 0, "to": 40, "toPin": 1 },
-    { "from": 35, "fromPin": 0, "to": 40, "toPin": 2 },
-
-    { "from": 39, "fromPin": 0, "to": 41, "toPin": 0 },
-    { "from": 9,  "fromPin": 0, "to": 41, "toPin": 1 },
-    { "from": 27, "fromPin": 0, "to": 41, "toPin": 2 },
-
-    { "from": 18, "fromPin": 0, "to": 42, "toPin": 0 },
-    { "from": 40, "fromPin": 0, "to": 42, "toPin": 1 },
-    { "from": 3,  "fromPin": 0, "to": 42, "toPin": 2 },
-
-    { "from": 18, "fromPin": 0, "to": 43, "toPin": 0 },
-    { "from": 41, "fromPin": 0, "to": 43, "toPin": 1 },
-    { "from": 8,  "fromPin": 0, "to": 43, "toPin": 2 },
-
-    { "from": 42, "fromPin": 0, "to": 44, "toPin": 0 },
-    { "from": 42, "fromPin": 0, "to": 45, "toPin": 0 },
-    { "from": 45, "fromPin": 0, "to": 46, "toPin": 0 },
-    { "from": 43, "fromPin": 0, "to": 47, "toPin": 0 }
+    {
+      "from": 2,
+      "fromPin": 0,
+      "to": 10,
+      "toPin": 0
+    },
+    {
+      "from": 10,
+      "fromPin": 0,
+      "to": 18,
+      "toPin": 0
+    },
+    {
+      "from": 1,
+      "fromPin": 0,
+      "to": 12,
+      "toPin": 0
+    },
+    {
+      "from": 11,
+      "fromPin": 0,
+      "to": 12,
+      "toPin": 1
+    },
+    {
+      "from": 3,
+      "fromPin": 0,
+      "to": 13,
+      "toPin": 0
+    },
+    {
+      "from": 6,
+      "fromPin": 0,
+      "to": 13,
+      "toPin": 1
+    },
+    {
+      "from": 1,
+      "fromPin": 0,
+      "to": 14,
+      "toPin": 0
+    },
+    {
+      "from": 7,
+      "fromPin": 0,
+      "to": 14,
+      "toPin": 1
+    },
+    {
+      "from": 13,
+      "fromPin": 0,
+      "to": 19,
+      "toPin": 0
+    },
+    {
+      "from": 12,
+      "fromPin": 0,
+      "to": 19,
+      "toPin": 1
+    },
+    {
+      "from": 3,
+      "fromPin": 0,
+      "to": 20,
+      "toPin": 0
+    },
+    {
+      "from": 15,
+      "fromPin": 0,
+      "to": 20,
+      "toPin": 1
+    },
+    {
+      "from": 8,
+      "fromPin": 0,
+      "to": 21,
+      "toPin": 0
+    },
+    {
+      "from": 17,
+      "fromPin": 0,
+      "to": 21,
+      "toPin": 1
+    },
+    {
+      "from": 8,
+      "fromPin": 0,
+      "to": 22,
+      "toPin": 0
+    },
+    {
+      "from": 15,
+      "fromPin": 0,
+      "to": 22,
+      "toPin": 1
+    },
+    {
+      "from": 19,
+      "fromPin": 0,
+      "to": 23,
+      "toPin": 0
+    },
+    {
+      "from": 23,
+      "fromPin": 0,
+      "to": 24,
+      "toPin": 0
+    },
+    {
+      "from": 4,
+      "fromPin": 0,
+      "to": 24,
+      "toPin": 1
+    },
+    {
+      "from": 24,
+      "fromPin": 0,
+      "to": 25,
+      "toPin": 0
+    },
+    {
+      "from": 5,
+      "fromPin": 0,
+      "to": 25,
+      "toPin": 1
+    },
+    {
+      "from": 24,
+      "fromPin": 0,
+      "to": 26,
+      "toPin": 0
+    },
+    {
+      "from": 5,
+      "fromPin": 0,
+      "to": 26,
+      "toPin": 1
+    },
+    {
+      "from": 21,
+      "fromPin": 0,
+      "to": 27,
+      "toPin": 0
+    },
+    {
+      "from": 15,
+      "fromPin": 0,
+      "to": 27,
+      "toPin": 1
+    },
+    {
+      "from": 22,
+      "fromPin": 0,
+      "to": 28,
+      "toPin": 0
+    },
+    {
+      "from": 14,
+      "fromPin": 0,
+      "to": 28,
+      "toPin": 1
+    },
+    {
+      "from": 25,
+      "fromPin": 0,
+      "to": 29,
+      "toPin": 0
+    },
+    {
+      "from": 24,
+      "fromPin": 0,
+      "to": 29,
+      "toPin": 1
+    },
+    {
+      "from": 15,
+      "fromPin": 0,
+      "to": 29,
+      "toPin": 2
+    },
+    {
+      "from": 14,
+      "fromPin": 0,
+      "to": 30,
+      "toPin": 0
+    },
+    {
+      "from": 29,
+      "fromPin": 0,
+      "to": 30,
+      "toPin": 1
+    },
+    {
+      "from": 26,
+      "fromPin": 0,
+      "to": 30,
+      "toPin": 2
+    },
+    {
+      "from": 30,
+      "fromPin": 0,
+      "to": 31,
+      "toPin": 0
+    },
+    {
+      "from": 3,
+      "fromPin": 0,
+      "to": 31,
+      "toPin": 1
+    },
+    {
+      "from": 31,
+      "fromPin": 0,
+      "to": 32,
+      "toPin": 0
+    },
+    {
+      "from": 32,
+      "fromPin": 0,
+      "to": 33,
+      "toPin": 0
+    },
+    {
+      "from": 16,
+      "fromPin": 0,
+      "to": 33,
+      "toPin": 1
+    },
+    {
+      "from": 14,
+      "fromPin": 0,
+      "to": 34,
+      "toPin": 0
+    },
+    {
+      "from": 28,
+      "fromPin": 0,
+      "to": 35,
+      "toPin": 0
+    },
+    {
+      "from": 15,
+      "fromPin": 0,
+      "to": 35,
+      "toPin": 1
+    },
+    {
+      "from": 5,
+      "fromPin": 0,
+      "to": 35,
+      "toPin": 2
+    },
+    {
+      "from": 34,
+      "fromPin": 0,
+      "to": 36,
+      "toPin": 0
+    },
+    {
+      "from": 33,
+      "fromPin": 0,
+      "to": 36,
+      "toPin": 1
+    },
+    {
+      "from": 36,
+      "fromPin": 0,
+      "to": 37,
+      "toPin": 0
+    },
+    {
+      "from": 3,
+      "fromPin": 0,
+      "to": 37,
+      "toPin": 1
+    },
+    {
+      "from": 30,
+      "fromPin": 0,
+      "to": 37,
+      "toPin": 2
+    },
+    {
+      "from": 37,
+      "fromPin": 0,
+      "to": 38,
+      "toPin": 0
+    },
+    {
+      "from": 20,
+      "fromPin": 0,
+      "to": 39,
+      "toPin": 0
+    },
+    {
+      "from": 38,
+      "fromPin": 0,
+      "to": 39,
+      "toPin": 1
+    },
+    {
+      "from": 20,
+      "fromPin": 0,
+      "to": 40,
+      "toPin": 0
+    },
+    {
+      "from": 37,
+      "fromPin": 0,
+      "to": 40,
+      "toPin": 1
+    },
+    {
+      "from": 35,
+      "fromPin": 0,
+      "to": 40,
+      "toPin": 2
+    },
+    {
+      "from": 39,
+      "fromPin": 0,
+      "to": 41,
+      "toPin": 0
+    },
+    {
+      "from": 9,
+      "fromPin": 0,
+      "to": 41,
+      "toPin": 1
+    },
+    {
+      "from": 27,
+      "fromPin": 0,
+      "to": 41,
+      "toPin": 2
+    },
+    {
+      "from": 18,
+      "fromPin": 0,
+      "to": 42,
+      "toPin": 0
+    },
+    {
+      "from": 40,
+      "fromPin": 0,
+      "to": 42,
+      "toPin": 1
+    },
+    {
+      "from": 3,
+      "fromPin": 0,
+      "to": 42,
+      "toPin": 2
+    },
+    {
+      "from": 18,
+      "fromPin": 0,
+      "to": 43,
+      "toPin": 0
+    },
+    {
+      "from": 41,
+      "fromPin": 0,
+      "to": 43,
+      "toPin": 1
+    },
+    {
+      "from": 8,
+      "fromPin": 0,
+      "to": 43,
+      "toPin": 2
+    },
+    {
+      "from": 42,
+      "fromPin": 0,
+      "to": 44,
+      "toPin": 0
+    },
+    {
+      "from": 42,
+      "fromPin": 0,
+      "to": 45,
+      "toPin": 0
+    },
+    {
+      "from": 45,
+      "fromPin": 0,
+      "to": 46,
+      "toPin": 0
+    },
+    {
+      "from": 43,
+      "fromPin": 0,
+      "to": 47,
+      "toPin": 0
+    }
+  ],
+  "comments": [
+    {
+      "x": 20,
+      "y": 15,
+      "w": 420,
+      "h": 140,
+      "title": "应力自动调速预设",
+      "body": "实时读取应力表百分比并动态调节转速控制器，在接近满载时自动降速防止过载。",
+      "color": 4282280841,
+      "isBox": true
+    },
+    {
+      "x": 460,
+      "y": 20,
+      "w": 210,
+      "h": 90,
+      "title": "快速说明",
+      "body": "可直接使用集线器或连接面板接入应力表与转速控制器。",
+      "color": 4292125514,
+      "isBox": false
+    }
   ]
 }
