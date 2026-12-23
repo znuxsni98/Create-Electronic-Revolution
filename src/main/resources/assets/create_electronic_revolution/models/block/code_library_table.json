@@ -1,12 +1,352 @@
 {
-  "parent": "minecraft:block/cube",
+  "parent": "minecraft:block/block",
   "textures": {
-    "north": "create_electronic_revolution:block/disk_writer_front",
-    "south": "create_electronic_revolution:block/rack_side",
-    "east": "create_electronic_revolution:block/rack_side",
-    "west": "create_electronic_revolution:block/rack_side",
-    "up": "create_electronic_revolution:block/cer_tuner_top",
-    "down": "create_electronic_revolution:block/create_brass_casing",
-    "particle": "create_electronic_revolution:block/create_brass_casing"
-  }
+    "iron": "create_electronic_revolution:block/aero_forged_iron",
+    "brass": "create_electronic_revolution:block/aero_brass_trim",
+    "wood": "create_electronic_revolution:block/aero_timber_frame",
+    "bp": "create_electronic_revolution:block/code_library_blueprint",
+    "slot": "create_electronic_revolution:block/code_library_slot",
+    "particle": "create_electronic_revolution:block/aero_timber_frame"
+  },
+  "elements": [
+    {
+      "name": "leg_nw",
+      "from": [
+        1,
+        0,
+        1
+      ],
+      "to": [
+        3,
+        10,
+        3
+      ],
+      "faces": {
+        "north": {
+          "texture": "#iron"
+        },
+        "south": {
+          "texture": "#iron"
+        },
+        "east": {
+          "texture": "#iron"
+        },
+        "west": {
+          "texture": "#iron"
+        },
+        "up": {
+          "texture": "#iron"
+        },
+        "down": {
+          "texture": "#iron"
+        }
+      }
+    },
+    {
+      "name": "leg_ne",
+      "from": [
+        13,
+        0,
+        1
+      ],
+      "to": [
+        15,
+        10,
+        3
+      ],
+      "faces": {
+        "north": {
+          "texture": "#iron"
+        },
+        "south": {
+          "texture": "#iron"
+        },
+        "east": {
+          "texture": "#iron"
+        },
+        "west": {
+          "texture": "#iron"
+        },
+        "up": {
+          "texture": "#iron"
+        },
+        "down": {
+          "texture": "#iron"
+        }
+      }
+    },
+    {
+      "name": "leg_sw",
+      "from": [
+        1,
+        0,
+        13
+      ],
+      "to": [
+        3,
+        10,
+        15
+      ],
+      "faces": {
+        "north": {
+          "texture": "#iron"
+        },
+        "south": {
+          "texture": "#iron"
+        },
+        "east": {
+          "texture": "#iron"
+        },
+        "west": {
+          "texture": "#iron"
+        },
+        "up": {
+          "texture": "#iron"
+        },
+        "down": {
+          "texture": "#iron"
+        }
+      }
+    },
+    {
+      "name": "leg_se",
+      "from": [
+        13,
+        0,
+        13
+      ],
+      "to": [
+        15,
+        10,
+        15
+      ],
+      "faces": {
+        "north": {
+          "texture": "#iron"
+        },
+        "south": {
+          "texture": "#iron"
+        },
+        "east": {
+          "texture": "#iron"
+        },
+        "west": {
+          "texture": "#iron"
+        },
+        "up": {
+          "texture": "#iron"
+        },
+        "down": {
+          "texture": "#iron"
+        }
+      }
+    },
+    {
+      "name": "lower_shelf",
+      "from": [
+        2.5,
+        3,
+        2.5
+      ],
+      "to": [
+        13.5,
+        4.2,
+        13.5
+      ],
+      "faces": {
+        "north": {
+          "texture": "#wood"
+        },
+        "south": {
+          "texture": "#wood"
+        },
+        "east": {
+          "texture": "#wood"
+        },
+        "west": {
+          "texture": "#wood"
+        },
+        "up": {
+          "texture": "#wood"
+        },
+        "down": {
+          "texture": "#wood"
+        }
+      }
+    },
+    {
+      "name": "rolled_bp",
+      "from": [
+        3.5,
+        4.2,
+        4.0
+      ],
+      "to": [
+        11.5,
+        6.2,
+        6.0
+      ],
+      "faces": {
+        "north": {
+          "texture": "#bp"
+        },
+        "south": {
+          "texture": "#bp"
+        },
+        "east": {
+          "texture": "#bp"
+        },
+        "west": {
+          "texture": "#bp"
+        },
+        "up": {
+          "texture": "#bp"
+        },
+        "down": {
+          "texture": "#bp"
+        }
+      }
+    },
+    {
+      "name": "desk_deck",
+      "from": [
+        0.5,
+        10,
+        0.5
+      ],
+      "to": [
+        15.5,
+        12.2,
+        15.5
+      ],
+      "faces": {
+        "north": {
+          "texture": "#wood"
+        },
+        "south": {
+          "texture": "#wood"
+        },
+        "east": {
+          "texture": "#wood"
+        },
+        "west": {
+          "texture": "#wood"
+        },
+        "up": {
+          "texture": "#wood"
+        },
+        "down": {
+          "texture": "#wood"
+        }
+      }
+    },
+    {
+      "name": "desk_brass_front",
+      "from": [
+        0.4,
+        10.2,
+        0.3
+      ],
+      "to": [
+        15.6,
+        12.0,
+        1.0
+      ],
+      "faces": {
+        "north": {
+          "texture": "#brass"
+        },
+        "south": {
+          "texture": "#brass"
+        },
+        "east": {
+          "texture": "#brass"
+        },
+        "west": {
+          "texture": "#brass"
+        },
+        "up": {
+          "texture": "#brass"
+        },
+        "down": {
+          "texture": "#brass"
+        }
+      }
+    },
+    {
+      "name": "disk_dock",
+      "from": [
+        10.5,
+        12.2,
+        2.0
+      ],
+      "to": [
+        15.2,
+        15.6,
+        13.5
+      ],
+      "faces": {
+        "north": {
+          "texture": "#slot"
+        },
+        "south": {
+          "texture": "#iron"
+        },
+        "east": {
+          "texture": "#iron"
+        },
+        "west": {
+          "texture": "#iron"
+        },
+        "up": {
+          "texture": "#brass"
+        },
+        "down": {
+          "texture": "#iron"
+        }
+      }
+    },
+    {
+      "name": "drafting_board",
+      "from": [
+        1.0,
+        12.6,
+        1.5
+      ],
+      "to": [
+        10.0,
+        13.6,
+        13.8
+      ],
+      "rotation": {
+        "origin": [
+          5.5,
+          12.6,
+          1.5
+        ],
+        "axis": "x",
+        "angle": 22.5
+      },
+      "faces": {
+        "up": {
+          "texture": "#bp"
+        },
+        "down": {
+          "texture": "#wood"
+        },
+        "north": {
+          "texture": "#brass"
+        },
+        "south": {
+          "texture": "#brass"
+        },
+        "east": {
+          "texture": "#brass"
+        },
+        "west": {
+          "texture": "#brass"
+        }
+      }
+    }
+  ]
 }

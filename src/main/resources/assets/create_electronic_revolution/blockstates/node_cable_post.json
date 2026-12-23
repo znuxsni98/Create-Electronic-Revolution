@@ -1,7 +1,30 @@
 {
   "variants": {
-    "": {
+    "facing=up": {
       "model": "create_electronic_revolution:block/node_cable_post"
+    },
+    "facing=down": {
+      "model": "create_electronic_revolution:block/node_cable_post",
+      "x": 180
+    },
+    "facing=north": {
+      "model": "create_electronic_revolution:block/node_cable_post",
+      "x": 90
+    },
+    "facing=south": {
+      "model": "create_electronic_revolution:block/node_cable_post",
+      "x": 90,
+      "y": 180
+    },
+    "facing=east": {
+      "model": "create_electronic_revolution:block/node_cable_post",
+      "x": 90,
+      "y": 90
+    },
+    "facing=west": {
+      "model": "create_electronic_revolution:block/node_cable_post",
+      "x": 90,
+      "y": 270
     }
   }
 }

@@ -26,9 +26,11 @@ import java.util.List;
 public class ArticulatedMountRenderer implements BlockEntityRenderer<ArticulatedMountBlockEntity> {
 
     private static final ResourceLocation TEX_BRASS =
-            ResourceLocation.fromNamespaceAndPath(CreateElectronicRevolution.MOD_ID, "textures/block/create_brass_casing.png");
+            ResourceLocation.fromNamespaceAndPath(CreateElectronicRevolution.MOD_ID, "textures/block/aero_brass_trim.png");
     private static final ResourceLocation TEX_ANDESITE =
-            ResourceLocation.fromNamespaceAndPath(CreateElectronicRevolution.MOD_ID, "textures/block/create_andesite_casing.png");
+            ResourceLocation.fromNamespaceAndPath(CreateElectronicRevolution.MOD_ID, "textures/block/aero_forged_iron.png");
+    private static final ResourceLocation TEX_COPPER =
+            ResourceLocation.fromNamespaceAndPath(CreateElectronicRevolution.MOD_ID, "textures/block/aero_copper_braid.png");
 
     private final Font font;
 
@@ -64,15 +66,26 @@ public class ArticulatedMountRenderer implements BlockEntityRenderer<Articulated
 
         VertexConsumer brassVc = Rack3DPrimitives.texturedSolidConsumer(buffer, TEX_BRASS);
         VertexConsumer andesiteVc = Rack3DPrimitives.texturedSolidConsumer(buffer, TEX_ANDESITE);
+        VertexConsumer copperVc = Rack3DPrimitives.texturedSolidConsumer(buffer, TEX_COPPER);
         VertexConsumer solidVc = Rack3DPrimitives.solidConsumer(buffer);
 
-        // 1. 工业底盘（底座法兰 + 四个螺栓 + 底部旋转座）
+        // 1. 航空工业底盘（铆接锻铁法兰 + 4 颗黄铜地脚螺栓 + 阶梯黄铜旋转座）
         Rack3DPrimitives.drawTexturedBox(andesiteVc, poseStack,
-                -0.36F, 0.00F, -0.36F, 0.36F, 0.12F, 0.36F,
-                0F, 0F, 1F, 1F, 0.92F, 0.92F, 0.94F, 1.0F, packedLight, packedOverlay);
+                -0.38F, 0.00F, -0.38F, 0.38F, 0.11F, 0.38F,
+                0F, 0F, 1F, 1F, 0.95F, 0.95F, 0.97F, 1.0F, packedLight, packedOverlay);
+        for (float bx : new float[]{-0.30F, 0.24F}) {
+            for (float bz : new float[]{-0.30F, 0.24F}) {
+                Rack3DPrimitives.drawTexturedBox(brassVc, poseStack,
+                        bx, 0.11F, bz, bx + 0.06F, 0.15F, bz + 0.06F,
+                        0F, 0F, 1F, 1F, 1.0F, 0.96F, 0.88F, 1.0F, packedLight, packedOverlay);
+            }
+        }
         Rack3DPrimitives.drawTexturedBox(brassVc, poseStack,
-                -0.22F, 0.12F, -0.22F, 0.22F, 0.24F, 0.22F,
+                -0.23F, 0.11F, -0.23F, 0.23F, 0.21F, 0.23F,
                 0F, 0F, 1F, 1F, 0.98F, 0.95F, 0.90F, 1.0F, packedLight, packedOverlay);
+        Rack3DPrimitives.drawTexturedBox(andesiteVc, poseStack,
+                -0.16F, 0.21F, -0.16F, 0.16F, 0.26F, 0.16F,
+                0F, 0F, 1F, 1F, 0.92F, 0.94F, 0.96F, 1.0F, packedLight, packedOverlay);
         poseStack.translate(0.0, 0.24, 0.0);
 
         // 2. 逐节渲染旋转轴与伸缩连杆
@@ -96,11 +109,19 @@ public class ArticulatedMountRenderer implements BlockEntityRenderer<Articulated
             Rack3DPrimitives.drawTexturedBox(andesiteVc, poseStack,
                     -r, 0.05F, -r, r, len, r,
                     0F, 0F, 1F, 1F, 0.88F, 0.90F, 0.92F, 1.0F, packedLight, packedOverlay);
-            // 连杆中段黄铜加固箍
+            // 连杆中段黄铜加固箍 + 侧挂铜编织随动线缆与液压稳杆
             Rack3DPrimitives.drawTexturedBox(brassVc, poseStack,
-                    -(r + 0.015F), len * 0.45F, -(r + 0.015F),
-                    (r + 0.015F), len * 0.55F, (r + 0.015F),
+                    -(r + 0.018F), len * 0.44F, -(r + 0.018F),
+                    (r + 0.018F), len * 0.56F, (r + 0.018F),
                     0F, 0F, 1F, 1F, 1.0F, 0.94F, 0.82F, 1.0F, packedLight, packedOverlay);
+            Rack3DPrimitives.drawTexturedBox(copperVc, poseStack,
+                    r + 0.008F, 0.08F, -0.022F,
+                    r + 0.042F, len - 0.06F, 0.022F,
+                    0F, 0F, 1F, 1F, 0.98F, 0.92F, 0.86F, 1.0F, packedLight, packedOverlay);
+            Rack3DPrimitives.drawTexturedBox(brassVc, poseStack,
+                    -(r + 0.036F), 0.10F, -0.018F,
+                    -(r + 0.010F), len * 0.65F, 0.018F,
+                    0F, 0F, 1F, 1F, 1.0F, 0.95F, 0.84F, 1.0F, packedLight, packedOverlay);
 
             poseStack.translate(0.0, len, 0.0);
         }
@@ -121,10 +142,17 @@ public class ArticulatedMountRenderer implements BlockEntityRenderer<Articulated
         float halfH = ph * 0.5F;
         float depth = block.isDisplay() ? 0.10F : 0.16F;
 
-        // 末端面板外壳
+        // 末端面板外壳（锻铁主壳 + 四周黄铜铆接包边）
         Rack3DPrimitives.drawTexturedBox(andesiteVc, poseStack,
                 -halfW, -halfH, 0.04F, halfW, halfH, 0.04F + depth,
-                0F, 0F, 1F, 1F, 0.92F, 0.92F, 0.94F, 1.0F, packedLight, packedOverlay);
+                0F, 0F, 1F, 1F, 0.94F, 0.94F, 0.96F, 1.0F, packedLight, packedOverlay);
+        float bezel = 0.045F;
+        Rack3DPrimitives.drawTexturedBox(brassVc, poseStack,
+                -halfW - 0.01F, halfH - bezel, 0.035F, halfW + 0.01F, halfH + 0.01F, 0.05F + depth,
+                0F, 0F, 1F, 1F, 1.0F, 0.95F, 0.86F, 1.0F, packedLight, packedOverlay);
+        Rack3DPrimitives.drawTexturedBox(brassVc, poseStack,
+                -halfW - 0.01F, -halfH - 0.01F, 0.035F, halfW + 0.01F, -halfH + bezel, 0.05F + depth,
+                0F, 0F, 1F, 1F, 1.0F, 0.95F, 0.86F, 1.0F, packedLight, packedOverlay);
 
         float frontZ = 0.04F + depth + 0.005F;
         float rim = 0.055F;

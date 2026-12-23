@@ -1,21 +1,57 @@
 {
   "parent": "minecraft:block/block",
   "textures": {
-    "brass": "create_electronic_revolution:block/create_brass_casing",
-    "coil": "create_electronic_revolution:block/create_copper_coil",
-    "particle": "create_electronic_revolution:block/create_brass_casing"
+    "iron": "create_electronic_revolution:block/aero_forged_iron",
+    "brass": "create_electronic_revolution:block/aero_brass_trim",
+    "ceramic": "create_electronic_revolution:block/aero_ceramic_insulator",
+    "copper": "create_electronic_revolution:block/aero_copper_braid",
+    "particle": "create_electronic_revolution:block/aero_ceramic_insulator"
   },
   "elements": [
     {
+      "name": "iron_flange",
       "from": [
-        5,
+        4,
         0,
-        5
+        4
       ],
       "to": [
-        11,
-        3,
-        11
+        12,
+        1.8,
+        12
+      ],
+      "faces": {
+        "north": {
+          "texture": "#iron"
+        },
+        "south": {
+          "texture": "#iron"
+        },
+        "east": {
+          "texture": "#iron"
+        },
+        "west": {
+          "texture": "#iron"
+        },
+        "up": {
+          "texture": "#iron"
+        },
+        "down": {
+          "texture": "#iron"
+        }
+      }
+    },
+    {
+      "name": "brass_nut",
+      "from": [
+        5.2,
+        1.8,
+        5.2
+      ],
+      "to": [
+        10.8,
+        3.2,
+        10.8
       ],
       "faces": {
         "north": {
@@ -39,34 +75,200 @@
       }
     },
     {
+      "name": "insulator_core",
       "from": [
-        6.5,
-        3,
-        6.5
+        6.2,
+        3.2,
+        6.2
       ],
       "to": [
-        9.5,
-        10,
-        9.5
+        9.8,
+        9.2,
+        9.8
       ],
       "faces": {
         "north": {
-          "texture": "#coil"
+          "texture": "#ceramic"
         },
         "south": {
-          "texture": "#coil"
+          "texture": "#ceramic"
         },
         "east": {
-          "texture": "#coil"
+          "texture": "#ceramic"
         },
         "west": {
-          "texture": "#coil"
+          "texture": "#ceramic"
         },
         "up": {
-          "texture": "#coil"
+          "texture": "#ceramic"
         },
         "down": {
-          "texture": "#coil"
+          "texture": "#ceramic"
+        }
+      }
+    },
+    {
+      "name": "rib_1",
+      "from": [
+        5.3,
+        4.0,
+        5.3
+      ],
+      "to": [
+        10.7,
+        5.0,
+        10.7
+      ],
+      "faces": {
+        "north": {
+          "texture": "#ceramic"
+        },
+        "south": {
+          "texture": "#ceramic"
+        },
+        "east": {
+          "texture": "#ceramic"
+        },
+        "west": {
+          "texture": "#ceramic"
+        },
+        "up": {
+          "texture": "#ceramic"
+        },
+        "down": {
+          "texture": "#ceramic"
+        }
+      }
+    },
+    {
+      "name": "rib_2",
+      "from": [
+        5.3,
+        6.0,
+        5.3
+      ],
+      "to": [
+        10.7,
+        7.0,
+        10.7
+      ],
+      "faces": {
+        "north": {
+          "texture": "#ceramic"
+        },
+        "south": {
+          "texture": "#ceramic"
+        },
+        "east": {
+          "texture": "#ceramic"
+        },
+        "west": {
+          "texture": "#ceramic"
+        },
+        "up": {
+          "texture": "#ceramic"
+        },
+        "down": {
+          "texture": "#ceramic"
+        }
+      }
+    },
+    {
+      "name": "rib_3",
+      "from": [
+        5.5,
+        8.0,
+        5.5
+      ],
+      "to": [
+        10.5,
+        8.9,
+        10.5
+      ],
+      "faces": {
+        "north": {
+          "texture": "#ceramic"
+        },
+        "south": {
+          "texture": "#ceramic"
+        },
+        "east": {
+          "texture": "#ceramic"
+        },
+        "west": {
+          "texture": "#ceramic"
+        },
+        "up": {
+          "texture": "#ceramic"
+        },
+        "down": {
+          "texture": "#ceramic"
+        }
+      }
+    },
+    {
+      "name": "copper_post",
+      "from": [
+        6.6,
+        9.2,
+        6.6
+      ],
+      "to": [
+        9.4,
+        11.4,
+        9.4
+      ],
+      "faces": {
+        "north": {
+          "texture": "#copper"
+        },
+        "south": {
+          "texture": "#copper"
+        },
+        "east": {
+          "texture": "#copper"
+        },
+        "west": {
+          "texture": "#copper"
+        },
+        "up": {
+          "texture": "#copper"
+        },
+        "down": {
+          "texture": "#copper"
+        }
+      }
+    },
+    {
+      "name": "brass_cap",
+      "from": [
+        6.0,
+        11.4,
+        6.0
+      ],
+      "to": [
+        10.0,
+        12.6,
+        10.0
+      ],
+      "faces": {
+        "north": {
+          "texture": "#brass"
+        },
+        "south": {
+          "texture": "#brass"
+        },
+        "east": {
+          "texture": "#brass"
+        },
+        "west": {
+          "texture": "#brass"
+        },
+        "up": {
+          "texture": "#brass"
+        },
+        "down": {
+          "texture": "#brass"
         }
       }
     }

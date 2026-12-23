@@ -1,6 +1,238 @@
 {
-  "parent": "minecraft:block/cube_all",
+  "parent": "minecraft:block/block",
   "textures": {
-    "all": "create_electronic_revolution:block/create_brass_casing"
-  }
+    "iron": "create_electronic_revolution:block/aero_forged_iron",
+    "brass": "create_electronic_revolution:block/aero_brass_trim",
+    "copper": "create_electronic_revolution:block/aero_copper_braid",
+    "screen": "create_electronic_revolution:block/code_library_blueprint",
+    "panel": "create_electronic_revolution:block/connection_panel_front",
+    "particle": "create_electronic_revolution:block/aero_brass_trim"
+  },
+  "elements": [
+    {
+      "name": "base_plate",
+      "from": [
+        3,
+        0,
+        3
+      ],
+      "to": [
+        13,
+        1.8,
+        13
+      ],
+      "faces": {
+        "north": {
+          "texture": "#iron"
+        },
+        "south": {
+          "texture": "#iron"
+        },
+        "east": {
+          "texture": "#iron"
+        },
+        "west": {
+          "texture": "#iron"
+        },
+        "up": {
+          "texture": "#iron"
+        },
+        "down": {
+          "texture": "#iron"
+        }
+      }
+    },
+    {
+      "name": "swivel_turret",
+      "from": [
+        5.2,
+        1.8,
+        5.2
+      ],
+      "to": [
+        10.8,
+        4.0,
+        10.8
+      ],
+      "faces": {
+        "north": {
+          "texture": "#brass"
+        },
+        "south": {
+          "texture": "#brass"
+        },
+        "east": {
+          "texture": "#brass"
+        },
+        "west": {
+          "texture": "#brass"
+        },
+        "up": {
+          "texture": "#brass"
+        },
+        "down": {
+          "texture": "#brass"
+        }
+      }
+    },
+    {
+      "name": "lower_boom",
+      "from": [
+        6.8,
+        3.6,
+        6.8
+      ],
+      "to": [
+        9.2,
+        10.6,
+        9.2
+      ],
+      "faces": {
+        "north": {
+          "texture": "#iron"
+        },
+        "south": {
+          "texture": "#iron"
+        },
+        "east": {
+          "texture": "#iron"
+        },
+        "west": {
+          "texture": "#iron"
+        },
+        "up": {
+          "texture": "#iron"
+        },
+        "down": {
+          "texture": "#iron"
+        }
+      },
+      "rotation": {
+        "origin": [
+          8,
+          3.6,
+          8
+        ],
+        "axis": "x",
+        "angle": -22.5
+      }
+    },
+    {
+      "name": "boom_collar",
+      "from": [
+        6.3,
+        6.5,
+        6.3
+      ],
+      "to": [
+        9.7,
+        7.8,
+        9.7
+      ],
+      "faces": {
+        "north": {
+          "texture": "#brass"
+        },
+        "south": {
+          "texture": "#brass"
+        },
+        "east": {
+          "texture": "#brass"
+        },
+        "west": {
+          "texture": "#brass"
+        },
+        "up": {
+          "texture": "#brass"
+        },
+        "down": {
+          "texture": "#brass"
+        }
+      },
+      "rotation": {
+        "origin": [
+          8,
+          3.6,
+          8
+        ],
+        "axis": "x",
+        "angle": -22.5
+      }
+    },
+    {
+      "name": "head_joint",
+      "from": [
+        6.4,
+        9.5,
+        4.2
+      ],
+      "to": [
+        9.6,
+        11.6,
+        7.0
+      ],
+      "faces": {
+        "north": {
+          "texture": "#brass"
+        },
+        "south": {
+          "texture": "#brass"
+        },
+        "east": {
+          "texture": "#brass"
+        },
+        "west": {
+          "texture": "#brass"
+        },
+        "up": {
+          "texture": "#brass"
+        },
+        "down": {
+          "texture": "#brass"
+        }
+      }
+    },
+    {
+      "name": "head_panel",
+      "from": [
+        2.2,
+        9.4,
+        1.6
+      ],
+      "to": [
+        13.8,
+        15.6,
+        4.4
+      ],
+      "rotation": {
+        "origin": [
+          8,
+          11,
+          4.2
+        ],
+        "axis": "x",
+        "angle": 22.5
+      },
+      "faces": {
+        "north": {
+          "texture": "#panel"
+        },
+        "south": {
+          "texture": "#iron"
+        },
+        "east": {
+          "texture": "#brass"
+        },
+        "west": {
+          "texture": "#brass"
+        },
+        "up": {
+          "texture": "#brass"
+        },
+        "down": {
+          "texture": "#brass"
+        }
+      }
+    }
+  ]
 }

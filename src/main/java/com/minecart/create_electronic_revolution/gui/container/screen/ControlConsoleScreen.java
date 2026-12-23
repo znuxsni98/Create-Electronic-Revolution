@@ -213,10 +213,16 @@ public class ControlConsoleScreen extends Screen {
             selectedIndex = draftWidgets.size() - 1;
         }
 
-        // 顶部工具栏：8 种设备快速添加按钮
+        // 右侧属性侧边栏坐标先算，确保顶部工具栏按钮绝不越界重叠右侧输入框
+        int sideW = 166;
+        int rx = this.width - sideW - 6;
+
+        // 顶部工具栏：9 种设备快速添加按钮（自动在右侧边栏左边界前换行，杜绝重叠）
         addTypeBtns.clear();
         addTypeBtnTypes.clear();
         int bx = 8;
+        int by = 22;
+        int maxToolbarX = Math.max(120, rx - 8);
         int[] types = {
                 ControlConsoleBlockEntity.TYPE_BUTTON,
                 ControlConsoleBlockEntity.TYPE_LEVER,
@@ -230,18 +236,23 @@ public class ControlConsoleScreen extends Screen {
         };
         for (int t : types) {
             String lbl = "+" + ControlConsoleBlockEntity.TYPE_NAMES[t];
-            int bw = Math.max(38, this.font.width(lbl) + 10);
+            int bw = Math.max(36, this.font.width(lbl) + 8);
+            if (bx > 8 && bx + bw > maxToolbarX) {
+                bx = 8;
+                by += 19;
+            }
             final int type = t;
-            CreateStyleButton addBtn = this.addRenderableWidget(new CreateStyleButton(bx, 22, bw, 17, Component.literal(lbl),
+            CreateStyleButton addBtn = this.addRenderableWidget(new CreateStyleButton(bx, by, bw, 17, Component.literal(lbl),
                     b -> addNewWidget(type), CreateStyleButton.Style.WOOD));
             addTypeBtns.add(addBtn);
             addTypeBtnTypes.add(type);
             bx += bw + 3;
         }
-
-        // 右侧属性侧边栏
-        int sideW = 166;
-        int rx = this.width - sideW - 6;
+        // 根据工具栏实际行数动态下移网格区域，避免与第二行按钮重叠
+        int toolbarBottom = by + 22;
+        if (this.gridY < toolbarBottom) {
+            this.gridY = toolbarBottom;
+        }
         int ry = 22;
 
         this.addRenderableWidget(new CreateStyleButton(rx + 6, ry + 21, sideW - 12, 16,

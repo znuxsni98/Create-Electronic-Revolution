@@ -1,40 +1,175 @@
 {
   "parent": "minecraft:block/block",
   "textures": {
-    "front": "create_electronic_revolution:block/network_connector",
-    "side": "create_electronic_revolution:block/create_brass_casing",
-    "particle": "create_electronic_revolution:block/network_connector"
+    "iron": "create_electronic_revolution:block/aero_forged_iron",
+    "brass": "create_electronic_revolution:block/aero_brass_trim",
+    "front": "create_electronic_revolution:block/connection_panel_front",
+    "copper": "create_electronic_revolution:block/aero_copper_braid",
+    "particle": "create_electronic_revolution:block/aero_brass_trim"
   },
   "elements": [
     {
+      "name": "back_plate",
       "from": [
-        2,
-        2,
-        12
+        1.5,
+        1.5,
+        13.5
       ],
       "to": [
-        14,
-        14,
+        14.5,
+        14.5,
         16
+      ],
+      "faces": {
+        "north": {
+          "texture": "#iron"
+        },
+        "south": {
+          "texture": "#iron"
+        },
+        "east": {
+          "texture": "#iron"
+        },
+        "west": {
+          "texture": "#iron"
+        },
+        "up": {
+          "texture": "#iron"
+        },
+        "down": {
+          "texture": "#iron"
+        }
+      }
+    },
+    {
+      "name": "panel_body",
+      "from": [
+        2.2,
+        2.2,
+        11.2
+      ],
+      "to": [
+        13.8,
+        13.8,
+        13.8
       ],
       "faces": {
         "north": {
           "texture": "#front"
         },
         "south": {
-          "texture": "#side"
+          "texture": "#iron"
         },
         "east": {
-          "texture": "#side"
+          "texture": "#brass"
         },
         "west": {
-          "texture": "#side"
+          "texture": "#brass"
         },
         "up": {
-          "texture": "#side"
+          "texture": "#brass"
         },
         "down": {
-          "texture": "#side"
+          "texture": "#brass"
+        }
+      }
+    },
+    {
+      "name": "rim_top",
+      "from": [
+        1.8,
+        13.2,
+        10.6
+      ],
+      "to": [
+        14.2,
+        14.4,
+        13.8
+      ],
+      "faces": {
+        "north": {
+          "texture": "#brass"
+        },
+        "south": {
+          "texture": "#brass"
+        },
+        "east": {
+          "texture": "#brass"
+        },
+        "west": {
+          "texture": "#brass"
+        },
+        "up": {
+          "texture": "#brass"
+        },
+        "down": {
+          "texture": "#brass"
+        }
+      }
+    },
+    {
+      "name": "rim_bot",
+      "from": [
+        1.8,
+        1.6,
+        10.6
+      ],
+      "to": [
+        14.2,
+        2.8,
+        13.8
+      ],
+      "faces": {
+        "north": {
+          "texture": "#brass"
+        },
+        "south": {
+          "texture": "#brass"
+        },
+        "east": {
+          "texture": "#brass"
+        },
+        "west": {
+          "texture": "#brass"
+        },
+        "up": {
+          "texture": "#brass"
+        },
+        "down": {
+          "texture": "#brass"
+        }
+      }
+    },
+    {
+      "name": "cable_gland",
+      "from": [
+        6.5,
+        0.2,
+        11.8
+      ],
+      "to": [
+        9.5,
+        2.0,
+        14.6
+      ],
+      "faces": {
+        "north": {
+          "texture": "#copper"
+        },
+        "south": {
+          "texture": "#copper"
+        },
+        "east": {
+          "texture": "#copper"
+        },
+        "west": {
+          "texture": "#copper"
+        },
+        "up": {
+          "texture": "#copper"
+        },
+        "down": {
+          "texture": "#copper"
         }
       }
     }

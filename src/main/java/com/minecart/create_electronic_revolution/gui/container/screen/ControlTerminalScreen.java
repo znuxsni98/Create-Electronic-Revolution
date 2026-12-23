@@ -508,18 +508,28 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
         });
         this.addRenderableWidget(this.globalSearchBox);
 
-        // 左侧分类标签栏：未展开时固定显示前 4 个分类（展开后前 4 个位置严格不动）+ 右键拖拽调序
+        // 左侧分类标签栏：未展开时固定显示前 4 个分类；展开时向右侧弹出（前 4 个及设备/展开按钮位置严格不动）+ 右键拖拽调序
         categoryButtons.clear();
         int catY = y + TOP_BAR_H + 5;
         int catBaseX = x + TOOL_STRIP_W + 4;
         int visibleCollapsedCount = 4;
+        int flyoutBaseX = x + TOOL_STRIP_W + PALETTE_W + 4;
         for (int i = 0; i < categoryOrder.size(); i++) {
             final int slotIdx = i;
             NodeType.Category cat = categoryOrder.get(i);
-            // 展开时后半部分顺延排在下方，前 4 个坐标完全固定不变
-            int row = (i < visibleCollapsedCount) ? (i / 2) : ((i - visibleCollapsedCount) / 2 + 3);
-            int cx = catBaseX + (i % 2) * 53;
-            int cy = catY + row * 15;
+            int cx;
+            int cy;
+            if (i < visibleCollapsedCount) {
+                cx = catBaseX + (i % 2) * 53;
+                cy = catY + (i / 2) * 15;
+            } else {
+                // 向右展开：按 3 行对齐左侧固定分类区向右排布
+                int extraIdx = i - visibleCollapsedCount;
+                int col = extraIdx / 3;
+                int row = extraIdx % 3;
+                cx = flyoutBaseX + col * 53;
+                cy = catY + row * 15;
+            }
             CreateStyleButton cb = addRenderableWidget(new CreateStyleButton(
                     cx, cy, 51, 14,
                     Component.translatable(cat.getTranslationKey()),
@@ -535,7 +545,7 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
             cb.visible = !projectTreeMode && (categoryBarExpanded || i < visibleCollapsedCount);
             categoryButtons.add(cb);
         }
-        // 第 3 行固定放「设备」与「展开/收起」按钮，保证未展开行坐标永远稳定
+        // 第 3 行固定放「设备」与「展开▸ / 收起◂」按钮，保证未展开行坐标永远稳定
         int fixedRowY = catY + 2 * 15;
         this.devicesTabBtn = addRenderableWidget(new CreateStyleButton(
                 catBaseX, fixedRowY, 51, 14,
@@ -552,7 +562,7 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
 
         this.categoryExpandBtn = addRenderableWidget(new CreateStyleButton(
                 catBaseX + 53, fixedRowY, 51, 14,
-                Component.literal(categoryBarExpanded ? "收起▴" : "展开▾"),
+                Component.literal(categoryBarExpanded ? "收起◂" : "展开▸"),
                 b -> {
                     categoryBarExpanded = !categoryBarExpanded;
                     this.rebuildWidgets();
@@ -697,8 +707,8 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
         if (textApplyBtn != null) textApplyBtn.visible = false;
         lastWireCacheSig = Long.MIN_VALUE;
     }
-    private int paletteDividerY() { return this.topPos + TOP_BAR_H + 82; }
-    private int paletteListTop() { return this.topPos + TOP_BAR_H + 105; }
+    private int paletteDividerY() { return this.topPos + TOP_BAR_H + 54; }
+    private int paletteListTop() { return this.topPos + TOP_BAR_H + 76; }
     private int paletteListBottom() { return this.topPos + this.imageHeight - 6; }
 
     private boolean insidePaletteList(double mx, double my) {
@@ -3416,6 +3426,15 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
         int sideRight = x + TOOL_STRIP_W + PALETTE_W - 1;
         gui.fill(sideLeft, y + TOP_BAR_H + 2, sideRight, y + imageHeight - 3, COL_WOOD_OUTER);
         gui.fill(sideLeft + 1, y + TOP_BAR_H + 3, sideRight - 1, y + imageHeight - 4, COL_WOOD_WELL);
+        if (categoryBarExpanded && !projectTreeMode && !sidebarHidden && categoryOrder.size() > 4) {
+            int extraCols = (categoryOrder.size() - 4 + 2) / 3;
+            int fx1 = x + TOOL_STRIP_W + PALETTE_W + 1;
+            int fy1 = y + TOP_BAR_H + 2;
+            int fx2 = fx1 + extraCols * 53 + 4;
+            int fy2 = fy1 + 3 * 15 + 6;
+            gui.fill(fx1, fy1, fx2, fy2, COL_WOOD_OUTER);
+            gui.fill(fx1 + 1, fy1 + 1, fx2 - 1, fy2 - 1, COL_WOOD_WELL);
+        }
 
         if (projectTreeMode) {
             projectTreePanel.render(gui, mouseX, mouseY, partialTick);
@@ -3857,33 +3876,46 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
                 String modeTag = snap.mainframeMode ? "大型机" : "迷你核";
                 int usedStorage = localGraph.computeStorageUsage();
                 int maxStorage = Math.max(1, snap.maxStorage);
-                String prefix = String.format("[%s] %s | 储存 %d/%d",
-                        modeTag, stateText.getString(), usedStorage, maxStorage);
+                int maxLabelRight = (powerButton != null ? (powerButton.getX() - this.leftPos - 6) : 230);
+                // 左列：模式状态 / 频率与电量
+                String col1Top = String.format("[%s] %s", modeTag, stateText.getString());
+                String col1Bot = String.format("%.1fHz | %dFE", snap.getClockHz(), snap.totalEnergyStored);
+                gui.drawString(this.font, col1Top, 8, 5, 0xFF3A2618, false);
+                gui.drawString(this.font, col1Bot, 8, 18, 0xFF5D4635, false);
+
+                // 中列：储存值（上）与计算值（下）垂直对齐，右侧各带图标
+                int col2X = 8 + Math.max(this.font.width(col1Top), this.font.width(col1Bot)) + 8;
+                String storageStr = String.format("储存 %d/%d", usedStorage, maxStorage);
+                String computeStr = String.format("计算 %d", snap.maxCompute);
                 int storageColor = usedStorage > maxStorage ? 0xFFB82626 : 0xFF3A2618;
-                gui.drawString(this.font, prefix, 8, 6, storageColor, false);
-                int diskIconX = 8 + this.font.width(prefix) + 2;
-                gui.pose().pushPose();
-                gui.pose().translate(diskIconX, 3.0F, 0.0F);
-                gui.pose().scale(0.68F, 0.68F, 1.0F);
-                gui.renderFakeItem(new ItemStack(ModItems.STORAGE_DRIVE.get()), 0, 0);
-                gui.pose().popPose();
+                if (col2X + this.font.width(storageStr) + 14 <= maxLabelRight) {
+                    gui.drawString(this.font, storageStr, col2X, 5, storageColor, false);
+                    int diskIconX = col2X + this.font.width(storageStr) + 2;
+                    gui.pose().pushPose();
+                    gui.pose().translate(diskIconX, 2.5F, 0.0F);
+                    gui.pose().scale(0.65F, 0.65F, 1.0F);
+                    gui.renderFakeItem(new ItemStack(ModItems.STORAGE_DRIVE.get()), 0, 0);
+                    gui.pose().popPose();
 
-                String compPart = String.format("| 计算 %d", snap.maxCompute);
-                int compX = diskIconX + 14;
-                gui.drawString(this.font, compPart, compX, 6, 0xFF3A2618, false);
-                int tubeIconX = compX + this.font.width(compPart) + 2;
-                gui.pose().pushPose();
-                gui.pose().translate(tubeIconX, 3.0F, 0.0F);
-                gui.pose().scale(0.68F, 0.68F, 1.0F);
-                gui.renderFakeItem(AllItems.ELECTRON_TUBE.asStack(), 0, 0);
-                gui.pose().popPose();
+                    gui.drawString(this.font, computeStr, col2X, 18, 0xFF3A2618, false);
+                    int tubeIconX = col2X + this.font.width(computeStr) + 2;
+                    gui.pose().pushPose();
+                    gui.pose().translate(tubeIconX, 15.5F, 0.0F);
+                    gui.pose().scale(0.65F, 0.65F, 1.0F);
+                    gui.renderFakeItem(AllItems.ELECTRON_TUBE.asStack(), 0, 0);
+                    gui.pose().popPose();
+                }
 
-                String fePart = String.format("| %d FE", snap.totalEnergyStored);
-                gui.drawString(this.font, fePart, tubeIconX + 14, 6, 0xFF3A2618, false);
-
-                String subLine = String.format("%.1fHz | 通道%d | %dFE/t | 时序:%s",
-                        snap.getClockHz(), snap.maxChannels, snap.energyPerTick, snap.timingUnlocked ? "开" : "锁");
-                gui.drawString(this.font, subLine, 8, 18, 0xFF5D4635, false);
+                // 右列：通道 / 功耗与时序（仅在空间足够、绝不碰触启动按钮时显示）
+                int col2W = Math.max(this.font.width(storageStr), this.font.width(computeStr)) + 16;
+                int col3X = col2X + col2W + 6;
+                String col3Top = String.format("通道%d | 时序:%s", snap.maxChannels, snap.timingUnlocked ? "开" : "锁");
+                String col3Bot = String.format("%dFE/t", snap.energyPerTick);
+                int col3W = Math.max(this.font.width(col3Top), this.font.width(col3Bot));
+                if (col3X + col3W <= maxLabelRight) {
+                    gui.drawString(this.font, col3Top, col3X, 5, 0xFF5D4635, false);
+                    gui.drawString(this.font, col3Bot, col3X, 18, 0xFF5D4635, false);
+                }
             }
         }
 

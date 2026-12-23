@@ -1,7 +1,50 @@
 {
   "variants": {
-    "": {
+    "facing=north,active=false": {
       "model": "create_electronic_revolution:block/connection_panel"
+    },
+    "facing=south,active=false": {
+      "model": "create_electronic_revolution:block/connection_panel",
+      "y": 180
+    },
+    "facing=east,active=false": {
+      "model": "create_electronic_revolution:block/connection_panel",
+      "y": 90
+    },
+    "facing=west,active=false": {
+      "model": "create_electronic_revolution:block/connection_panel",
+      "y": 270
+    },
+    "facing=up,active=false": {
+      "model": "create_electronic_revolution:block/connection_panel",
+      "x": 90
+    },
+    "facing=down,active=false": {
+      "model": "create_electronic_revolution:block/connection_panel",
+      "x": 270
+    },
+    "facing=north,active=true": {
+      "model": "create_electronic_revolution:block/connection_panel"
+    },
+    "facing=south,active=true": {
+      "model": "create_electronic_revolution:block/connection_panel",
+      "y": 180
+    },
+    "facing=east,active=true": {
+      "model": "create_electronic_revolution:block/connection_panel",
+      "y": 90
+    },
+    "facing=west,active=true": {
+      "model": "create_electronic_revolution:block/connection_panel",
+      "y": 270
+    },
+    "facing=up,active=true": {
+      "model": "create_electronic_revolution:block/connection_panel",
+      "x": 90
+    },
+    "facing=down,active=true": {
+      "model": "create_electronic_revolution:block/connection_panel",
+      "x": 270
     }
   }
 }
