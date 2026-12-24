@@ -28,6 +28,9 @@ import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.NbtIo;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.Packet;
@@ -719,7 +722,13 @@ public class ControlTerminalBlockEntity extends BlockEntity implements MenuProvi
         buf.writeBoolean(autoBoot);
         buf.writeVarInt(bootTicksRemaining);
         snapshot.toBytes(buf);
-        buf.writeNbt(nodeGraph.toNbt());
+        try {
+            ByteArrayOutputStream baos = new ByteArrayOutputStream();
+            NbtIo.writeCompressed(nodeGraph.toNbt(), baos);
+            buf.writeByteArray(baos.toByteArray());
+        } catch (Exception e) {
+            buf.writeByteArray(new byte[0]);
+        }
         buf.writeNbt(evaluator.serializeLiveValues());
         buf.writeNbt(evaluator.serializeLiveMultiOutputs());
         buf.writeNbt(evaluator.serializeLiveVariables());
@@ -731,7 +740,17 @@ public class ControlTerminalBlockEntity extends BlockEntity implements MenuProvi
         this.autoBoot = buf.readBoolean();
         this.bootTicksRemaining = buf.readVarInt();
         this.snapshot = RackClusterSnapshot.fromBytes(buf);
-        this.nodeGraph = NodeGraph.fromNbt(buf.readNbt());
+        byte[] compressedGraph = buf.readByteArray();
+        if (compressedGraph.length > 0) {
+            try {
+                CompoundTag gTag = NbtIo.readCompressed(new ByteArrayInputStream(compressedGraph));
+                this.nodeGraph = NodeGraph.fromNbt(gTag);
+            } catch (Exception e) {
+                this.nodeGraph = new NodeGraph();
+            }
+        } else {
+            this.nodeGraph = new NodeGraph();
+        }
         this.clientLiveValues = GraphEvaluator.deserializeLiveValues(buf.readNbt());
         this.clientLiveMultiOutputs = GraphEvaluator.deserializeLiveMultiOutputs(buf.readNbt());
         this.clientLiveVariables = GraphEvaluator.deserializeLiveVariables(buf.readNbt());

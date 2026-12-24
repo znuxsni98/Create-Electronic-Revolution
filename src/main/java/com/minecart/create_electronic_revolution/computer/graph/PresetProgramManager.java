@@ -182,12 +182,11 @@ public final class PresetProgramManager {
                 String cBody = cobj.has("body") ? cobj.get("body").getAsString() : "";
                 int cColor = cobj.has("color") ? cobj.get("color").getAsInt() : 0xFF3E6B89;
                 boolean isBox = !cobj.has("isBox") || cobj.get("isBox").getAsBoolean();
-                graph.addComment(cx, cy, cw, ch, cTitle, cBody, cColor, isBox);
                 if (isBox) {
                     graph.addLabelBox(cx, cy, cw, ch, cTitle.isEmpty() ? cBody : cTitle, cColor);
                 } else {
                     String noteTxt = (cTitle.isEmpty() ? "" : (cTitle + "\n")) + cBody;
-                    graph.addStickyNote(cx, cy, Math.max(110, cw), Math.max(58, ch), noteTxt, cColor);
+                    graph.addStickyNote(cx, cy, Math.max(140, cw), Math.max(64, ch), noteTxt, cColor);
                 }
             }
         }
@@ -227,13 +226,15 @@ public final class PresetProgramManager {
             if (!name.endsWith(".cer")) name += ".cer";
 
             NodeGraph subGraph = buildSingleGraphFromJson(fobj);
-            if ("main.cer".equalsIgnoreCase(name) && !mainLoaded) {
+            boolean isMainFile = (fobj.has("main") && fobj.get("main").getAsBoolean()) || "main.cer".equalsIgnoreCase(name) || "主网调度.cer".equalsIgnoreCase(name);
+            if (isMainFile && !mainLoaded) {
                 // 主文件直接装载到 mainGraph 和 file_main
                 mainGraph = subGraph;
                 tree = mainGraph.getProjectTree();
                 tree.ensureInitialized();
                 ProjectFileTree.Entry mainEntry = tree.findById("file_main");
                 if (mainEntry != null) {
+                    mainEntry.name = name;
                     mainEntry.graphNbt = subGraph.toWorkingCanvasNbt();
                 }
                 mainLoaded = true;
@@ -249,7 +250,8 @@ public final class PresetProgramManager {
             String folder = fobj.has("folder") ? fobj.get("folder").getAsString().trim() : "";
             String name = fobj.has("name") ? fobj.get("name").getAsString().trim() : "circuit.cer";
             if (!name.endsWith(".cer")) name += ".cer";
-            if ("main.cer".equalsIgnoreCase(name)) {
+            boolean isMainFile2 = (fobj.has("main") && fobj.get("main").getAsBoolean()) || "main.cer".equalsIgnoreCase(name) || "主网调度.cer".equalsIgnoreCase(name);
+            if (isMainFile2) {
                 ProjectFileTree.Entry mainEntry = tree.findById("file_main");
                 if (mainEntry != null) {
                     mainEntry.graphNbt = mainGraph.toWorkingCanvasNbt();
@@ -324,12 +326,11 @@ public final class PresetProgramManager {
                 String cBody = cobj.has("body") ? cobj.get("body").getAsString() : "";
                 int cColor = cobj.has("color") ? cobj.get("color").getAsInt() : 0xFF3E6B89;
                 boolean isBox = !cobj.has("isBox") || cobj.get("isBox").getAsBoolean();
-                graph.addComment(cx, cy, cw, ch, cTitle, cBody, cColor, isBox);
                 if (isBox) {
                     graph.addLabelBox(cx, cy, cw, ch, cTitle.isEmpty() ? cBody : cTitle, cColor);
                 } else {
                     String noteTxt = (cTitle.isEmpty() ? "" : (cTitle + "\n")) + cBody;
-                    graph.addStickyNote(cx, cy, Math.max(110, cw), Math.max(58, ch), noteTxt, cColor);
+                    graph.addStickyNote(cx, cy, Math.max(140, cw), Math.max(64, ch), noteTxt, cColor);
                 }
             }
         }
