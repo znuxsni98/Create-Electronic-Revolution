@@ -127,6 +127,7 @@ public final class WirelessNetworkManager {
     private static final Map<ResourceKey<Level>, Map<BlockPos, Map<BlockPos, NetworkDeviceInfo>>> DEVICES_BY_TERMINAL = new ConcurrentHashMap<>();
     private static final Map<ResourceKey<Level>, Map<BlockPos, NetworkDeviceInfo>> LOADED_DEVICES = new ConcurrentHashMap<>();
     private static final Map<ResourceKey<Level>, Map<BlockPos, List<NetworkDeviceInfo>>> LOADED_CONSOLE_WIDGETS = new ConcurrentHashMap<>();
+    private static final Map<ResourceKey<Level>, Map<BlockPos, BlockPos>> LOADED_CONSOLE_BINDINGS = new ConcurrentHashMap<>();
 
     private WirelessNetworkManager() {
     }
@@ -207,14 +208,27 @@ public final class WirelessNetworkManager {
     }
 
     public static void registerLoadedConsoleWidgets(Level level, BlockPos controllerPos, List<NetworkDeviceInfo> widgets) {
+        registerLoadedConsoleWidgets(level, controllerPos, widgets, null);
+    }
+
+    public static void registerLoadedConsoleWidgets(Level level, BlockPos controllerPos,
+                                                    List<NetworkDeviceInfo> widgets, @Nullable BlockPos boundTerminal) {
         if (level == null || level.isClientSide || controllerPos == null) return;
         if (widgets == null || widgets.isEmpty()) {
             unregisterLoadedConsoleWidgets(level, controllerPos);
             return;
         }
+        BlockPos key = controllerPos.immutable();
         LOADED_CONSOLE_WIDGETS
                 .computeIfAbsent(level.dimension(), k -> new ConcurrentHashMap<>())
-                .put(controllerPos.immutable(), List.copyOf(widgets));
+                .put(key, List.copyOf(widgets));
+        Map<BlockPos, BlockPos> bindMap = LOADED_CONSOLE_BINDINGS
+                .computeIfAbsent(level.dimension(), k -> new ConcurrentHashMap<>());
+        if (boundTerminal != null) {
+            bindMap.put(key, resolveAnchor(level, boundTerminal));
+        } else {
+            bindMap.remove(key);
+        }
     }
 
     public static void unregisterLoadedConsoleWidgets(Level level, BlockPos controllerPos) {
@@ -222,6 +236,10 @@ public final class WirelessNetworkManager {
         Map<BlockPos, List<NetworkDeviceInfo>> dimMap = LOADED_CONSOLE_WIDGETS.get(level.dimension());
         if (dimMap != null) {
             dimMap.remove(controllerPos);
+        }
+        Map<BlockPos, BlockPos> bindMap = LOADED_CONSOLE_BINDINGS.get(level.dimension());
+        if (bindMap != null) {
+            bindMap.remove(controllerPos);
         }
     }
 
@@ -383,13 +401,17 @@ public final class WirelessNetworkManager {
             }
             list.add(enriched);
         }
-        // 追加同维度已加载控制台的功能结构条目（自带控制台分组名，若控制台关闭自动分组则为空）
+        // 追加同维度已加载控制台的功能结构条目：若控制台已绑定特定主机则仅归属该主机，未绑定时全局可发现
         Map<BlockPos, List<NetworkDeviceInfo>> consoleMap = LOADED_CONSOLE_WIDGETS.get(level.dimension());
+        Map<BlockPos, BlockPos> consoleBindMap = LOADED_CONSOLE_BINDINGS.get(level.dimension());
         if (consoleMap != null && !consoleMap.isEmpty()) {
             for (Map.Entry<BlockPos, List<NetworkDeviceInfo>> ce : consoleMap.entrySet()) {
-                if (level.isLoaded(ce.getKey())) {
-                    list.addAll(ce.getValue());
+                if (!level.isLoaded(ce.getKey())) continue;
+                BlockPos boundAnchor = consoleBindMap != null ? consoleBindMap.get(ce.getKey()) : null;
+                if (boundAnchor != null && !boundAnchor.equals(anchor)) {
+                    continue;
                 }
+                list.addAll(ce.getValue());
             }
         }
         if (list.isEmpty()) {
@@ -515,11 +537,74 @@ public final class WirelessNetworkManager {
         return new LinkStatus(true, false, -1, minDist);
     }
 
+    /**
+     * 按附着设备名称自动分配唯一编号频段名（如 "应力表-1"、"应力表-2"）。
+     */
+    public static String allocateUniqueFrequency(Level level, @Nullable BlockPos terminalPos, String rawBaseName) {
+        String base = (rawBaseName == null || rawBaseName.isBlank() || "未知设备".equals(rawBaseName.trim()))
+                ? "设备" : rawBaseName.trim();
+        Set<String> used = new HashSet<>();
+        if (level != null) {
+            Map<BlockPos, NetworkDeviceInfo> loaded = LOADED_DEVICES.get(level.dimension());
+            if (loaded != null) {
+                for (NetworkDeviceInfo d : loaded.values()) {
+                    if (d.frequency() != null && !d.frequency().isBlank()) used.add(d.frequency());
+                }
+            }
+            Map<BlockPos, Map<BlockPos, NetworkDeviceInfo>> byTerm = DEVICES_BY_TERMINAL.get(level.dimension());
+            if (byTerm != null) {
+                if (terminalPos != null) {
+                    Map<BlockPos, NetworkDeviceInfo> tm = byTerm.get(resolveAnchor(level, terminalPos));
+                    if (tm != null) {
+                        for (NetworkDeviceInfo d : tm.values()) {
+                            if (d.frequency() != null && !d.frequency().isBlank()) used.add(d.frequency());
+                        }
+                    }
+                } else {
+                    for (Map<BlockPos, NetworkDeviceInfo> tm : byTerm.values()) {
+                        for (NetworkDeviceInfo d : tm.values()) {
+                            if (d.frequency() != null && !d.frequency().isBlank()) used.add(d.frequency());
+                        }
+                    }
+                }
+            }
+        }
+        for (int idx = 1; idx <= 999; idx++) {
+            String candidate = base + "-" + idx;
+            if (!used.contains(candidate)) {
+                return candidate;
+            }
+        }
+        return base + "-1";
+    }
+
+    /**
+     * 当设备自定义名称或频段 ID 修改后，立即同步到绑定主机（以及同维度已知主机）的节点图中。
+     */
+    public static void notifyDeviceRenamed(Level level, @Nullable BlockPos terminalPos,
+                                           String oldFreq, String newFreq, String newLabel) {
+        if (level == null || level.isClientSide) return;
+        Set<BlockPos> targets = new java.util.LinkedHashSet<>();
+        if (terminalPos != null) {
+            targets.add(resolveAnchor(level, terminalPos));
+        }
+        Map<BlockPos, Map<BlockPos, NetworkDeviceInfo>> byTerm = DEVICES_BY_TERMINAL.get(level.dimension());
+        if (byTerm != null) {
+            targets.addAll(byTerm.keySet());
+        }
+        for (BlockPos tPos : targets) {
+            if (level.isLoaded(tPos) && level.getBlockEntity(tPos) instanceof ControlTerminalBlockEntity terminal) {
+                terminal.resolvePrimaryTerminal().syncDeviceRename(oldFreq, newFreq, newLabel);
+            }
+        }
+    }
+
     public static void clearAll() {
         RELAYS_BY_TERMINAL.clear();
         HUBS_BY_TERMINAL.clear();
         DEVICES_BY_TERMINAL.clear();
         LOADED_DEVICES.clear();
         LOADED_CONSOLE_WIDGETS.clear();
+        LOADED_CONSOLE_BINDINGS.clear();
     }
 }

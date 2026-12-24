@@ -147,4 +147,13 @@ public class NetworkConnectorBlock extends DirectionalBlock implements EntityBlo
                 ? (lvl, p, st, be) -> ((NetworkConnectorBlockEntity) be).serverTick(lvl, p, st)
                 : null;
     }
+
+    @Override
+    public void onPlace(BlockState state, Level level, BlockPos pos, BlockState oldState, boolean movedByPiston) {
+        super.onPlace(state, level, pos, oldState, movedByPiston);
+        if (!level.isClientSide && !state.is(oldState.getBlock())
+                && level.getBlockEntity(pos) instanceof NetworkConnectorBlockEntity connector) {
+            connector.autoSelectDefaultMode();
+        }
+    }
 }

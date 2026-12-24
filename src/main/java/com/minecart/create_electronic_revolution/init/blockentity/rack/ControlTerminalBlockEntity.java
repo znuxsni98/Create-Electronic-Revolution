@@ -705,6 +705,74 @@ public class ControlTerminalBlockEntity extends BlockEntity implements MenuProvi
         return h;
     }
 
+    /**
+     * 当绑定的网络设备/控制台组件重命名或修改频段后，同步更新主图、全部项目文件与封装子图中的对应节点。
+     */
+    public void syncDeviceRename(String oldFreq, String newFreq, String newLabel) {
+        if (level == null || level.isClientSide || oldFreq == null || oldFreq.isBlank()) return;
+        String effectiveFreq = (newFreq == null || newFreq.isBlank()) ? oldFreq : newFreq.trim();
+        String effectiveLabel = newLabel == null ? "" : newLabel.trim();
+        boolean changed = false;
+        changed |= renameNodesInGraph(this.nodeGraph, oldFreq, effectiveFreq, effectiveLabel);
+        String activeId = this.nodeGraph.getProjectTree().getActiveFileId();
+        for (com.minecart.create_electronic_revolution.computer.graph.ProjectFileTree.Entry entry
+                : this.nodeGraph.getProjectTree().getEntries()) {
+            if (entry == null || entry.folder || entry.id.equals(activeId)) continue;
+            if (entry.graphNbt != null && !entry.graphNbt.isEmpty()) {
+                NodeGraph fileGraph = NodeGraph.fromNbt(entry.graphNbt);
+                if (renameNodesInGraph(fileGraph, oldFreq, effectiveFreq, effectiveLabel)) {
+                    entry.graphNbt = fileGraph.toNbt();
+                    changed = true;
+                }
+            }
+        }
+        for (com.minecart.create_electronic_revolution.computer.graph.GraphNode mod
+                : this.nodeGraph.getModuleLibrary()) {
+            if (mod != null && mod.subGraph != null) {
+                changed |= renameNodesInGraph(mod.subGraph, oldFreq, effectiveFreq, effectiveLabel);
+            }
+        }
+        if (changed) {
+            this.nodeGraph.getProjectTree().snapshotActiveFrom(this.nodeGraph);
+            setChanged();
+            syncToClients();
+        }
+    }
+
+    private static boolean renameNodesInGraph(NodeGraph g, String oldFreq, String newFreq, String newLabel) {
+        if (g == null) return false;
+        boolean changed = false;
+        for (com.minecart.create_electronic_revolution.computer.graph.GraphNode n : g.getNodes()) {
+            if (n == null) continue;
+            if (n.subGraph != null) {
+                changed |= renameNodesInGraph(n.subGraph, oldFreq, newFreq, newLabel);
+            }
+            if (n.textParam == null) continue;
+            if (!oldFreq.equals(n.textParam.trim())) continue;
+            switch (n.type) {
+                case NET_DEVICE_READ, NET_DEVICE_ACTUATE, STOCK_READ, STOCK_REQUEST, TRAIN_STATUS -> {
+                    if (!newFreq.equals(n.textParam)) {
+                        n.textParam = newFreq;
+                        changed = true;
+                    }
+                    if (!newLabel.isEmpty() && !newLabel.equals(n.itemParamA)) {
+                        n.itemParamA = newLabel;
+                        changed = true;
+                    }
+                }
+                case CHANNEL_IN, CHANNEL_OUT, DISPLAY_WRITE, DISPLAY_BAR, DISPLAY_STATUS,
+                     DISPLAY_TITLE, DISPLAY_THEME, DISPLAY_CLEAR -> {
+                    if (!newFreq.equals(n.textParam)) {
+                        n.textParam = newFreq;
+                        changed = true;
+                    }
+                }
+                default -> {}
+            }
+        }
+        return changed;
+    }
+
     private void syncToClients() {
         if (level instanceof ServerLevel serverLevel) {
             lastSyncedSignature = computeSyncSignature();

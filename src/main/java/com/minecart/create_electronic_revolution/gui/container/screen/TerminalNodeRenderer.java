@@ -299,11 +299,21 @@ final class TerminalNodeRenderer {
                 yield (node.itemParamA == null || node.itemParamA.isBlank()) ? ("@" + ch) : "";
             }
             case NET_DEVICE_READ, NET_DEVICE_ACTUATE, STOCK_READ, STOCK_REQUEST, TRAIN_STATUS -> {
-                String devLbl = (node.itemParamA != null && !node.itemParamA.isEmpty()
+                String freq = (node.textParam == null || node.textParam.isEmpty()) ? "" : node.textParam.trim();
+                String liveLbl = "";
+                ControlTerminalBlockEntity netBe = s.getMenu().getBlockEntity();
+                if (netBe != null && !freq.isEmpty()) {
+                    for (WirelessNetworkManager.NetworkDeviceInfo dev : netBe.getNetworkDevices()) {
+                        if (freq.equals(dev.frequency()) && dev.label() != null && !dev.label().isBlank()) {
+                            liveLbl = dev.label().trim();
+                            break;
+                        }
+                    }
+                }
+                String cachedLbl = (node.itemParamA != null && !node.itemParamA.isEmpty()
                         && !CreateFilterHelper.isFilterParam(node.itemParamA)
-                        && !node.itemParamA.contains(":")) ? node.itemParamA : "";
-                String freq = (node.textParam == null || node.textParam.isEmpty()) ? "link_1" : node.textParam;
-                String txt = devLbl.isEmpty() ? ("名称:" + freq) : (devLbl + "[" + freq + "]");
+                        && !node.itemParamA.contains(":")) ? node.itemParamA.trim() : "";
+                String txt = !liveLbl.isEmpty() ? liveLbl : (!cachedLbl.isEmpty() ? cachedLbl : (freq.isEmpty() ? "未指定设备" : freq));
                 yield txt.length() > 12 ? txt.substring(0, 12) + ".." : txt;
             }
             case VAR_GET, VAR_SET -> {

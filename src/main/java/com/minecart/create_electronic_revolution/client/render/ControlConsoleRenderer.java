@@ -299,13 +299,36 @@ public class ControlConsoleRenderer implements BlockEntityRenderer<ControlConsol
                     double hi = Math.max(w.minValue, w.maxValue);
                     float frac = (hi > lo + 1e-6) ? (float) Math.max(0.0, Math.min(1.0, (w.currentValue - lo) / (hi - lo))) : 0.0F;
                     float angle = -135.0F + frac * 270.0F;
-                    float rad = Math.min(ww, wd) * 0.30F;
+                    float rad = Math.min(ww, wd) * 0.26F;
+                    float tickRad = Math.min(ww, wd) * 0.40F;
+                    // 13 档精细环形刻度（-135°~+135°），便于按点击位置精确定位
+                    int ticks = 13;
+                    for (int t = 0; t < ticks; t++) {
+                        float tf = t / (float) (ticks - 1);
+                        float tAngle = -135.0F + tf * 270.0F;
+                        boolean lit = tf <= frac + 0.015F;
+                        int segCol = w.getScaleColorForFraction(tf);
+                        float tr = ((segCol >> 16) & 0xFF) / 255.0F * (lit ? 1.0F : 0.32F);
+                        float tg = ((segCol >> 8) & 0xFF) / 255.0F * (lit ? 1.0F : 0.32F);
+                        float tb = (segCol & 0xFF) / 255.0F * (lit ? 1.0F : 0.32F);
+                        boolean major = (t % 3 == 0);
+                        float tw = major ? 0.009F : 0.006F;
+                        float tl = major ? 0.022F : 0.014F;
+                        poseStack.pushPose();
+                        poseStack.translate(cx, baseTop + 0.002F, cz);
+                        poseStack.mulPose(Axis.YP.rotationDegrees(-tAngle));
+                        Rack3DPrimitives.drawBox(solid, poseStack,
+                                -tw, 0.0F, -tickRad - tl * 0.5F,
+                                tw, 0.008F, -tickRad + tl * 0.5F,
+                                tr, tg, tb, 1.0F, lit ? LightTexture.FULL_BRIGHT : ambientLight, packedOverlay);
+                        poseStack.popPose();
+                    }
                     poseStack.pushPose();
                     poseStack.translate(cx, baseTop + 0.002F, cz);
                     poseStack.mulPose(Axis.YP.rotationDegrees(-angle));
                     Rack3DPrimitives.drawBox(solid, poseStack, -rad, 0.0F, -rad, rad, 0.042F, rad,
                             0.76F, 0.58F, 0.26F, 1.0F, ambientLight, packedOverlay);
-                    Rack3DPrimitives.drawBox(solid, poseStack, -0.010F, 0.043F, -rad * 0.92F, 0.010F, 0.054F, 0.005F,
+                    Rack3DPrimitives.drawBox(solid, poseStack, -0.008F, 0.043F, -rad * 0.96F, 0.008F, 0.054F, 0.004F,
                             cr, cg, cb, 1.0F, LightTexture.FULL_BRIGHT, packedOverlay);
                     poseStack.popPose();
                 }

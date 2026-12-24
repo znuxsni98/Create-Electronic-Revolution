@@ -12,7 +12,9 @@ import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
+import com.minecart.create_electronic_revolution.init.item.custom.NetworkConnectorItem;
 import net.minecraft.world.item.AxeItem;
+import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.context.BlockPlaceContext;
@@ -184,8 +186,16 @@ public class ControlConsoleBlock extends HorizontalDirectionalBlock implements E
             return InteractionResult.sidedSuccess(level.isClientSide);
         }
 
-        // 3. 潜行右键：打开编辑器（涂蜡后禁止修改）
+        // 2.5 持有网络连接器物品右键：交由物品本身绑定控制台到目标主机
+        if (held.getItem() instanceof NetworkConnectorItem) {
+            return InteractionResult.PASS;
+        }
+
+        // 3. 潜行右键：若手持方块则放行以支持潜行放置方块；否则打开编辑器（涂蜡后禁止修改）
         if (player.isShiftKeyDown()) {
+            if (held.getItem() instanceof BlockItem) {
+                return InteractionResult.PASS;
+            }
             if (ctrl.isWaxed()) {
                 if (!level.isClientSide) {
                     player.displayClientMessage(Component.literal("控制台已涂蜡锁定，请先使用斧头除蜡")
@@ -220,6 +230,11 @@ public class ControlConsoleBlock extends HorizontalDirectionalBlock implements E
                     return InteractionResult.sidedSuccess(level.isClientSide);
                 }
             }
+        }
+
+        // 未命中交互控件且手持物品/方块时，交还给方块放置或物品交互逻辑
+        if (!held.isEmpty()) {
+            return InteractionResult.PASS;
         }
 
         if (!level.isClientSide) {
@@ -298,6 +313,9 @@ public class ControlConsoleBlock extends HorizontalDirectionalBlock implements E
             if (event.getHand() != InteractionHand.MAIN_HAND) return;
             BlockState st = event.getLevel().getBlockState(event.getPos());
             if (st.getBlock() instanceof ControlConsoleBlock) {
+                if (event.getItemStack().getItem() instanceof BlockItem) {
+                    return;
+                }
                 event.setUseBlock(net.minecraftforge.eventbus.api.Event.Result.ALLOW);
             }
         }

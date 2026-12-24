@@ -2,6 +2,7 @@ package com.minecart.create_electronic_revolution.wireless;
 
 import com.minecart.create_electronic_revolution.init.block.custom.wireless.CableHubBlock;
 import com.minecart.create_electronic_revolution.init.block.custom.wireless.SolidCableBlock;
+import com.minecart.create_electronic_revolution.init.blockentity.frontend.ControlConsoleBlockEntity;
 import com.minecart.create_electronic_revolution.init.blockentity.rack.ControlTerminalBlockEntity;
 import com.minecart.create_electronic_revolution.init.blockentity.wireless.ConnectionPanelBlockEntity;
 import net.minecraft.core.BlockPos;
@@ -58,14 +59,19 @@ public final class CableNetworkManager {
                 }
             }
 
-            // 2. 实体线缆与紧邻集线器/接线柱/连接面板（6 向相邻）
+            // 2. 实体线缆与紧邻集线器/接线柱/连接面板（6 向相邻），并自动桥接相邻自定义控制台
             for (Direction dir : Direction.values()) {
                 BlockPos nb = cur.relative(dir);
-                if (visited.contains(nb) || !level.isLoaded(nb)) continue;
+                if (!level.isLoaded(nb)) continue;
+                BlockEntity nbBe = level.getBlockEntity(nb);
+                if (nbBe instanceof ControlConsoleBlockEntity consoleBe) {
+                    consoleBe.setWiredTerminal(terminalPos);
+                }
+                if (visited.contains(nb)) continue;
                 BlockState ns = level.getBlockState(nb);
                 if (ns.getBlock() instanceof SolidCableBlock
                         || ns.getBlock() instanceof CableHubBlock
-                        || level.getBlockEntity(nb) instanceof ICableEndpoint) {
+                        || nbBe instanceof ICableEndpoint) {
                     visited.add(nb.immutable());
                     queue.add(nb.immutable());
                 }

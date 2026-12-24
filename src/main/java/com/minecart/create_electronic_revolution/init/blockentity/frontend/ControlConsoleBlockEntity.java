@@ -1,6 +1,8 @@
 package com.minecart.create_electronic_revolution.init.blockentity.frontend;
 
 import com.minecart.create_electronic_revolution.computer.graph.SimpleChannelBus;
+import com.minecart.create_electronic_revolution.Config;
+import com.minecart.create_electronic_revolution.init.item.custom.NetworkConnectorItem;
 import com.minecart.create_electronic_revolution.wireless.WirelessNetworkManager;
 import com.minecart.create_electronic_revolution.init.ModBlockEntities;
 import com.minecart.create_electronic_revolution.init.block.custom.frontend.ControlConsoleBlock;
@@ -44,7 +46,7 @@ import java.util.Set;
  * - 支持 8 种可自由摆放与缩放（受尺寸限制）的 3D 控件：按钮、拉杆、二态开关、滑杆、旋钮、机械表盘、指示灯、微型屏。
  * - 支持为按钮/开关/灯等自定义颜色，为滑杆与机械表盘设置低/中/高三段刻度颜色。
  */
-public class ControlConsoleBlockEntity extends BlockEntity implements IHaveGoggleInformation {
+public class ControlConsoleBlockEntity extends BlockEntity implements NetworkConnectorItem.IWirelessBindable, IHaveGoggleInformation {
 
     public static final int GRID_PER_BLOCK = 32;
     public static final int MAX_MERGE_SPAN = 4;
@@ -142,7 +144,7 @@ public class ControlConsoleBlockEntity extends BlockEntity implements IHaveGoggl
             this.highSplit = 0.80F;
             this.minValue = 0.0;
             this.maxValue = (this.type == TYPE_SLIDER || this.type == TYPE_DIAL || this.type == TYPE_GAUGE) ? 100.0 : 1.0;
-            this.step = (this.type == TYPE_SLIDER || this.type == TYPE_DIAL) ? 10.0 : 1.0;
+            this.step = (this.type == TYPE_SLIDER) ? 10.0 : 1.0;
             this.currentValue = 0.0;
             this.pulseTicks = 0;
         }
@@ -224,7 +226,7 @@ public class ControlConsoleBlockEntity extends BlockEntity implements IHaveGoggl
         }
 
         public static ConsoleWidget fromNbt(CompoundTag t) {
-            int type = Math.max(1, Math.min(TYPE_MINI_DISPLAY, t.getInt("Type")));
+            int type = Math.max(1, Math.min(TYPE_KEYPAD, t.getInt("Type")));
             ConsoleWidget w = new ConsoleWidget(Math.max(1, t.getInt("Id")), type, t.getInt("GX"), t.getInt("GY"));
             w.gw = t.contains("GW") ? t.getInt("GW") : w.gw;
             w.gh = t.contains("GH") ? t.getInt("GH") : w.gh;
@@ -260,6 +262,93 @@ public class ControlConsoleBlockEntity extends BlockEntity implements IHaveGoggl
     /** 动力合成器式共享边断开掩码（按 6 向 Direction.get3DDataValue() 位标记） */
     private int crafterSeveredMask = 0;
     private int netSyncTicker = 0;
+    private @Nullable BlockPos boundTerminal = null;
+    private long wiredRefreshTick = -1000L;
+    private boolean signalOnline = false;
+    private int lastHops = -1;
+
+    @Override
+    public void bindToTerminal(BlockPos terminalPos) {
+        ControlConsoleBlockEntity ctrl = resolveController();
+        if (terminalPos == null) return;
+        ctrl.boundTerminal = terminalPos.immutable();
+        ctrl.netSyncTicker = 20;
+        ctrl.setChanged();
+        ctrl.syncToTrackingClients();
+    }
+
+    public @Nullable BlockPos getBoundTerminal() {
+        return resolveController().boundTerminal;
+    }
+
+    public void setWiredTerminal(BlockPos terminalPos) {
+        ControlConsoleBlockEntity ctrl = resolveController();
+        if (terminalPos == null) return;
+        boolean changed = !terminalPos.equals(ctrl.boundTerminal);
+        ctrl.boundTerminal = terminalPos.immutable();
+        if (ctrl.level != null) {
+            ctrl.wiredRefreshTick = ctrl.level.getGameTime();
+        }
+        if (changed) {
+            ctrl.netSyncTicker = 20;
+            ctrl.setChanged();
+            ctrl.syncToTrackingClients();
+        }
+    }
+
+    public void refreshExternalNetworkLink(@Nullable BlockPos terminalPos, boolean wired) {
+        ControlConsoleBlockEntity ctrl = resolveController();
+        if (terminalPos != null && ctrl.boundTerminal == null) {
+            ctrl.boundTerminal = terminalPos.immutable();
+            ctrl.setChanged();
+        }
+        if (wired && ctrl.level != null) {
+            ctrl.wiredRefreshTick = ctrl.level.getGameTime();
+        }
+    }
+
+    public boolean isWiredLinked() {
+        ControlConsoleBlockEntity ctrl = resolveController();
+        return ctrl.level != null && (ctrl.level.getGameTime() - ctrl.wiredRefreshTick) <= 80L;
+    }
+
+    public double readWidgetChannel(String channelName) {
+        ControlConsoleBlockEntity ctrl = resolveController();
+        if (channelName != null && !channelName.isBlank()) {
+            for (ConsoleWidget w : ctrl.widgets) {
+                if (w != null && channelName.equals(w.channel)) {
+                    return w.currentValue;
+                }
+            }
+        }
+        for (ConsoleWidget w : ctrl.widgets) {
+            if (w != null && (w.type == TYPE_BUTTON || w.type == TYPE_LEVER || w.type == TYPE_SWITCH
+                    || w.type == TYPE_SLIDER || w.type == TYPE_DIAL || w.type == TYPE_KEYPAD)) {
+                return w.currentValue;
+            }
+        }
+        return 0.0;
+    }
+
+    public boolean writeWidgetChannel(String channelName, double value) {
+        ControlConsoleBlockEntity ctrl = resolveController();
+        boolean updated = false;
+        for (ConsoleWidget w : ctrl.widgets) {
+            if (w == null) continue;
+            boolean isInputWidget = (w.type == TYPE_LAMP || w.type == TYPE_MINI_DISPLAY || w.type == TYPE_GAUGE);
+            if (!isInputWidget) continue;
+            if ((channelName == null || channelName.isBlank() || channelName.equals(w.channel))
+                    && Math.abs(w.currentValue - value) > 1e-4) {
+                w.currentValue = value;
+                updated = true;
+            }
+        }
+        if (updated) {
+            ctrl.setChanged();
+            ctrl.syncToTrackingClients();
+        }
+        return updated;
+    }
 
     public boolean isAutoGroupEnabled() { return resolveController().autoGroupEnabled; }
     public void setAutoGroupEnabled(boolean enabled) {
@@ -462,9 +551,11 @@ public class ControlConsoleBlockEntity extends BlockEntity implements IHaveGoggl
         // 计算在玩家视角本地 (U, V) 坐标系下的最小/最大坐标
         Direction nearDir = vertical ? Direction.UP : nearDirection(facing);
         boolean preservedWaxed = false;
+        BlockPos preservedBound = null;
         for (BlockPos p : visited) {
-            if (level.getBlockEntity(p) instanceof ControlConsoleBlockEntity be && be.waxed) {
-                preservedWaxed = true;
+            if (level.getBlockEntity(p) instanceof ControlConsoleBlockEntity be) {
+                if (be.waxed) preservedWaxed = true;
+                if (preservedBound == null && be.boundTerminal != null) preservedBound = be.boundTerminal;
             }
         }
 
@@ -496,6 +587,7 @@ public class ControlConsoleBlockEntity extends BlockEntity implements IHaveGoggl
                     if (p.equals(ctrlPos)) {
                         be.consoleTitle = preservedTitle;
                         be.waxed = preservedWaxed;
+                        be.boundTerminal = preservedBound;
                         be.widgets.clear();
                         int maxW = rectW * GRID_PER_BLOCK;
                         int maxH = rectD * GRID_PER_BLOCK;
@@ -673,6 +765,12 @@ public class ControlConsoleBlockEntity extends BlockEntity implements IHaveGoggl
 
     public void applyConfig(String title, List<ConsoleWidget> updated) {
         ControlConsoleBlockEntity ctrl = resolveController();
+        java.util.Map<Integer, String> oldChById = new java.util.HashMap<>();
+        for (ConsoleWidget ow : ctrl.widgets) {
+            if (ow != null && ow.channel != null && !ow.channel.isBlank()) {
+                oldChById.put(ow.id, ow.channel);
+            }
+        }
         ctrl.consoleTitle = (title == null || title.isBlank()) ? "自定义控制台" : title.trim();
         ctrl.widgets.clear();
         int maxW = ctrl.getTotalGridW();
@@ -700,6 +798,16 @@ public class ControlConsoleBlockEntity extends BlockEntity implements IHaveGoggl
         }
         ctrl.nextWidgetId = Math.max(ctrl.nextWidgetId, maxId + 1);
         if (ctrl.level != null && !ctrl.level.isClientSide) {
+            for (ConsoleWidget nw : ctrl.widgets) {
+                String oldCh = oldChById.get(nw.id);
+                if (oldCh != null && nw.channel != null && !nw.channel.isBlank()) {
+                    String lbl = (nw.label == null || nw.label.isBlank())
+                            ? TYPE_NAMES[Math.max(0, Math.min(TYPE_KEYPAD, nw.type))]
+                            : nw.label.trim();
+                    WirelessNetworkManager.notifyDeviceRenamed(ctrl.level, ctrl.boundTerminal, oldCh, nw.channel.trim(), lbl);
+                }
+            }
+            ctrl.netSyncTicker = 20;
             ctrl.pushOutputChannels(ctrl.level);
             ctrl.pollInputChannels(ctrl.level);
         }
@@ -758,18 +866,47 @@ public class ControlConsoleBlockEntity extends BlockEntity implements IHaveGoggl
             }
             handled = true;
         } else if (w.type == TYPE_DIAL) {
-            double step = Math.max(0.01, w.step);
-            double next = w.currentValue + (reverse ? -step : step);
             double lo = Math.min(w.minValue, w.maxValue);
             double hi = Math.max(w.minValue, w.maxValue);
-            if (next > hi + 1e-6) next = lo;
-            if (next < lo - 1e-6) next = hi;
-            w.currentValue = Math.max(lo, Math.min(hi, next));
+            double range = Math.max(1e-6, hi - lo);
+            // 精细步进：默认步进不超过量程的 1/50（若玩家显式设了更小步进则按玩家步进）
+            double fineStep = w.step > 0.0 ? Math.min(w.step, Math.max(0.01, range / 50.0)) : Math.max(0.01, range / 100.0);
+            double centerX = w.gx + w.gw * 0.5;
+            double centerY = w.gy + w.gh * 0.5;
+            double dx = gx - centerX;
+            double dy = gy - centerY;
+            double dist = Math.hypot(dx, dy);
+            double frac;
+            if (dist < 0.35) {
+                // 点在旋钮正中心时按精细步进微调
+                double next = w.currentValue + (reverse ? -fineStep : fineStep);
+                if (next > hi + 1e-6) next = lo;
+                if (next < lo - 1e-6) next = hi;
+                w.currentValue = Math.max(lo, Math.min(hi, Math.round(next * 100.0) / 100.0));
+                frac = Math.max(0.0, Math.min(1.0, (w.currentValue - lo) / range));
+            } else {
+                // 按点击点相对旋钮中心的顺时针角度 (-135°~+135°) 精确定位
+                double deg = Math.toDegrees(Math.atan2(dx, -dy));
+                if (deg < -135.0) {
+                    frac = 0.0;
+                } else if (deg > 135.0) {
+                    frac = 1.0;
+                } else {
+                    frac = (deg + 135.0) / 270.0;
+                }
+                double rawVal = lo + frac * range;
+                if (fineStep >= 0.01) {
+                    rawVal = lo + Math.round((rawVal - lo) / fineStep) * fineStep;
+                }
+                w.currentValue = Math.max(lo, Math.min(hi, Math.round(rawVal * 100.0) / 100.0));
+                frac = Math.max(0.0, Math.min(1.0, (w.currentValue - lo) / range));
+            }
             if (!w.channel.isBlank()) SimpleChannelBus.write(ctrl.level, w.channel, w.currentValue);
-            ctrl.level.playSound(null, ctrl.worldPosition, SoundEvents.UI_BUTTON_CLICK.value(), SoundSource.BLOCKS, 0.45F, reverse ? 0.9F : 1.25F);
+            ctrl.level.playSound(null, ctrl.worldPosition, SoundEvents.UI_BUTTON_CLICK.value(), SoundSource.BLOCKS, 0.45F, 0.85F + (float) frac * 0.55F);
             if (player != null) {
                 String name = w.label.isBlank() ? "旋钮" : w.label;
-                player.displayClientMessage(Component.literal(name + ": " + DisplayMonitorBlockEntity.formatNum(w.currentValue)), true);
+                int pct = (int) Math.round(frac * 100.0);
+                player.displayClientMessage(Component.literal(name + ": " + DisplayMonitorBlockEntity.formatNum(w.currentValue) + " (" + pct + "%)"), true);
             }
             handled = true;
         } else if (w.type == TYPE_KEYPAD) {
@@ -837,6 +974,18 @@ public class ControlConsoleBlockEntity extends BlockEntity implements IHaveGoggl
                 WirelessNetworkManager.unregisterLoadedConsoleWidgets(level, worldPosition);
             } else if (++netSyncTicker >= 20) {
                 netSyncTicker = 0;
+                boolean wired = isWiredLinked();
+                boolean online = true;
+                int hops = 0;
+                if (boundTerminal != null && !wired) {
+                    int range = Config.SPEC.isLoaded() ? Config.WIRELESS_TERMINAL_RANGE.get() : 64;
+                    WirelessNetworkManager.LinkStatus st = WirelessNetworkManager.checkLink(level, boundTerminal, pos, range);
+                    online = st.terminalOnline() && st.inRange();
+                    hops = st.hops();
+                }
+                this.signalOnline = online;
+                this.lastHops = hops;
+
                 List<WirelessNetworkManager.NetworkDeviceInfo> entries = new ArrayList<>();
                 String grpName = autoGroupEnabled
                         ? ("控制台: " + (consoleTitle == null || consoleTitle.isBlank() ? "自定义控制台" : consoleTitle)
@@ -849,9 +998,9 @@ public class ControlConsoleBlockEntity extends BlockEntity implements IHaveGoggl
                             + " [" + w.channel + "]";
                     String key = "console:" + pos.getX() + "," + pos.getY() + "," + pos.getZ() + ":" + w.id;
                     entries.add(new WirelessNetworkManager.NetworkDeviceInfo(
-                            pos, "console_widget", lbl, w.channel, isActuator, true, 0, w.currentValue, true, grpName, key));
+                            pos, "console_widget", lbl, w.channel, isActuator, online, hops, w.currentValue, true, grpName, key));
                 }
-                WirelessNetworkManager.registerLoadedConsoleWidgets(level, pos, entries);
+                WirelessNetworkManager.registerLoadedConsoleWidgets(level, pos, entries, boundTerminal);
             }
         }
         if (level.isClientSide || !isController()) {
@@ -932,6 +1081,12 @@ public class ControlConsoleBlockEntity extends BlockEntity implements IHaveGoggl
         tooltip.add(Component.literal("    ").append(
                 Component.literal(ctrl.consoleTitle + " (" + ctrl.getSpanW() + "×" + ctrl.getSpanD() + ")")
                         .withStyle(ChatFormatting.GOLD)));
+        if (ctrl.boundTerminal != null) {
+            String linkTag = ctrl.isWiredLinked() ? "有线直连"
+                    : (ctrl.signalOnline ? ("无线在线(" + Math.max(0, ctrl.lastHops) + "跳)") : "无线离线");
+            tooltip.add(Component.literal("    网络: " + linkTag + " → " + ctrl.boundTerminal.toShortString())
+                    .withStyle(ctrl.signalOnline || ctrl.isWiredLinked() ? ChatFormatting.GREEN : ChatFormatting.RED));
+        }
         int shown = 0;
         for (ConsoleWidget w : ctrl.widgets) {
             shown++;
@@ -961,6 +1116,11 @@ public class ControlConsoleBlockEntity extends BlockEntity implements IHaveGoggl
         tag.putBoolean("Waxed", waxed);
         tag.putBoolean("AutoGroup", autoGroupEnabled);
         tag.putInt("SeveredMask", crafterSeveredMask);
+        if (boundTerminal != null) {
+            tag.putLong("BoundTerminal", boundTerminal.asLong());
+        }
+        tag.putBoolean("SigOnline", signalOnline);
+        tag.putInt("LastHops", lastHops);
         ListTag list = new ListTag();
         for (ConsoleWidget w : widgets) {
             list.add(w.toNbt());
@@ -981,6 +1141,9 @@ public class ControlConsoleBlockEntity extends BlockEntity implements IHaveGoggl
         this.waxed = tag.getBoolean("Waxed");
         this.autoGroupEnabled = !tag.contains("AutoGroup") || tag.getBoolean("AutoGroup");
         this.crafterSeveredMask = tag.getInt("SeveredMask");
+        this.boundTerminal = tag.contains("BoundTerminal") ? BlockPos.of(tag.getLong("BoundTerminal")) : null;
+        this.signalOnline = tag.getBoolean("SigOnline");
+        this.lastHops = tag.contains("LastHops") ? tag.getInt("LastHops") : -1;
         this.widgets.clear();
         if (tag.contains("Widgets", Tag.TAG_LIST)) {
             ListTag list = tag.getList("Widgets", Tag.TAG_COMPOUND);

@@ -1,6 +1,7 @@
 package com.minecart.create_electronic_revolution.init.blockentity.wireless;
 
 import com.minecart.create_electronic_revolution.init.block.custom.wireless.NetworkConnectorBlock;
+import com.minecart.create_electronic_revolution.init.blockentity.frontend.ControlConsoleBlockEntity;
 import com.minecart.create_electronic_revolution.init.item.custom.NetworkConnectorItem;
 import com.minecart.create_electronic_revolution.wireless.WirelessNetworkManager;
 
@@ -222,6 +223,9 @@ public class NetworkConnectorBlockEntity extends BlockEntity
         } else {
             this.mode = MODE_AUTO_READ;
         }
+        if (this.frequency == null || this.frequency.isBlank() || "link_1".equals(this.frequency)) {
+            this.frequency = WirelessNetworkManager.allocateUniqueFrequency(level, boundTerminal, getAttachedBlockName());
+        }
         setChanged();
         syncToClient();
     }
@@ -281,6 +285,7 @@ public class NetworkConnectorBlockEntity extends BlockEntity
     }
 
     public void applyGuiConfig(int nextMode, String nextFreq, String nextLabel, int nextLine, int nextRefresh) {
+        String oldFreq = this.frequency;
         this.mode = Math.max(0, Math.min(MODE_COUNT - 1, nextMode));
         if (nextFreq != null && !nextFreq.isBlank()) {
             this.frequency = nextFreq.trim();
@@ -294,6 +299,18 @@ public class NetworkConnectorBlockEntity extends BlockEntity
             if (level != null) {
                 notifyTargetRedstone(level, worldPosition, getBlockState());
             }
+        }
+        if (level != null && !level.isClientSide) {
+            String effectiveLabel = (this.customLabel != null && !this.customLabel.isBlank())
+                    ? this.customLabel : getAttachedBlockName();
+            WirelessNetworkManager.NetworkDeviceInfo updatedInfo = new WirelessNetworkManager.NetworkDeviceInfo(
+                    worldPosition, "connector", effectiveLabel, this.frequency,
+                    isActuatorMode(), signalOnline, lastHops, liveValue, boundTerminal != null);
+            WirelessNetworkManager.registerLoadedDevice(level, updatedInfo);
+            if (boundTerminal != null) {
+                WirelessNetworkManager.registerDevice(level, boundTerminal, updatedInfo);
+            }
+            WirelessNetworkManager.notifyDeviceRenamed(level, boundTerminal, oldFreq, this.frequency, effectiveLabel);
         }
         setChanged();
         syncToClient();
@@ -384,6 +401,9 @@ public class NetworkConnectorBlockEntity extends BlockEntity
         double nextVal = 0.0;
 
         if (online) {
+            if (level.getBlockEntity(targetPos) instanceof ControlConsoleBlockEntity attachedConsole) {
+                attachedConsole.refreshExternalNetworkLink(boundTerminal, this instanceof ConnectionPanelBlockEntity);
+            }
             if (isActuatorMode()) {
                 nextVal = SimpleChannelBus.read(level, frequency);
                 boolean active = Math.abs(nextVal) > 1e-4;
@@ -408,7 +428,11 @@ public class NetworkConnectorBlockEntity extends BlockEntity
                 lastReqTrigger = reqActive;
             } else if (mode == MODE_ACTUATE_DISPLAY) {
                     if (SimpleChannelBus.hasValue(level, frequency)) {
-                        applyDisplayTargetText(level, targetPos, nextVal);
+                        if (level.getBlockEntity(targetPos) instanceof ControlConsoleBlockEntity attachedConsole) {
+                            attachedConsole.writeWidgetChannel(frequency, nextVal);
+                        } else {
+                            applyDisplayTargetText(level, targetPos, nextVal);
+                        }
                     }
                 }
             } else {
@@ -487,6 +511,9 @@ public class NetworkConnectorBlockEntity extends BlockEntity
             case MODE_READ_STOCK_TYPES -> readCreateStockTypes(targetBe);
             case MODE_READ_TRAIN_STATE -> readCreateTrainState(targetBe);
             default -> {
+                if (targetBe instanceof ControlConsoleBlockEntity attachedConsole) {
+                    yield attachedConsole.readWidgetChannel(frequency);
+                }
                 // MODE_AUTO_READ：按 物品 -> 流体 -> 能量 -> 转速表RPM -> 机械动力应力占比 -> 其他动力RPM -> 比较器/红石 顺序自动识别
                 Optional<Double> items = readItemsFillPercent(targetBe, querySide);
                 if (items.isPresent()) yield items.get();
