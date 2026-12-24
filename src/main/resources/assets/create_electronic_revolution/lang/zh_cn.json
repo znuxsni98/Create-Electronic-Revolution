@@ -264,5 +264,11 @@
   "node.create_electronic_revolution.group_device_actuate": "组设备控制",
   "node.create_electronic_revolution.bus_hub": "节点集线器",
   "node.create_electronic_revolution.mount_pose": "万向支架预制动作",
-  "node.create_electronic_revolution.mount_angle": "万向支架实时角度"
+  "node.create_electronic_revolution.mount_angle": "万向支架实时角度",
+  "gui.create_electronic_revolution.node_cat.display_audio": "显示/音频",
+  "gui.create_electronic_revolution.node.group_device_read": "组设备读取",
+  "gui.create_electronic_revolution.node.group_device_actuate": "组设备控制",
+  "gui.create_electronic_revolution.node.bus_hub": "节点集线器",
+  "gui.create_electronic_revolution.node.mount_pose": "万向预制动作",
+  "gui.create_electronic_revolution.node.mount_angle": "万向实时角度"
 }

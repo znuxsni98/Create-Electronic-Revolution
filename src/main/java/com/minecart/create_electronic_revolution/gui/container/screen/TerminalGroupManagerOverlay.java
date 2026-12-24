@@ -33,6 +33,10 @@ final class TerminalGroupManagerOverlay {
     private boolean open = false;
     private int activeTab = 0; // 0=变量, 1=封装, 2=网络
     private int listScroll = 0;
+    private String draggingItemKey = null;
+    private String draggingItemLabel = "";
+    private double dragStartX = 0.0, dragStartY = 0.0;
+    private boolean draggingActive = false;
 
     private int leftPos;
     private int topPos;
@@ -403,7 +407,7 @@ final class TerminalGroupManagerOverlay {
                 GroupTreeData.FlatRow row = rows.get(idx);
                 if (row.isGroup() && row.group() != null) {
                     GroupTreeData.GroupNode grp = row.group();
-                    if (mouseX >= vx + 194 && mouseX <= vx + 220) {
+                    if (mouseX >= vx + 194 && mouseX <= vx + 216) {
                         if (tree.getGroupDepth(grp.id) < GroupTreeData.MAX_DEPTH) {
                             String subName = nameBox.getValue().trim();
                             GroupTreeData.GroupNode sub = tree.createGroup(grp.id, subName.isEmpty() ? null : subName);
@@ -417,7 +421,7 @@ final class TerminalGroupManagerOverlay {
                         }
                         return true;
                     }
-                    if (mouseX >= vx + 224 && mouseX <= vx + 246) {
+                    if (mouseX >= vx + 220 && mouseX <= vx + 242) {
                         String newName = nameBox.getValue().trim();
                         if (!newName.isEmpty() && tree.renameGroup(grp.id, newName)) {
                             host.syncGraphToServer();
@@ -430,14 +434,14 @@ final class TerminalGroupManagerOverlay {
                         }
                         return true;
                     }
-                    if (mouseX >= vx + 250 && mouseX <= vx + 272) {
+                    if (mouseX >= vx + 246 && mouseX <= vx + 268) {
                         tree.ungroup(grp.id);
                         host.syncGraphToServer();
                         host.rebuildPaletteButtons();
                         host.showToast("已解散分组：" + grp.name);
                         return true;
                     }
-                    if (mouseX >= vx + 276 && mouseX <= vx + 298) {
+                    if (mouseX >= vx + 272 && mouseX <= vx + 294) {
                         tree.deleteGroup(grp.id);
                         host.syncGraphToServer();
                         host.rebuildPaletteButtons();
@@ -540,9 +544,67 @@ final class TerminalGroupManagerOverlay {
                         return true;
                     }
                 }
+                // 按住条目左侧区域拖入目标分组或根目录
+                if (mouseX < vx + 166) {
+                    draggingItemKey = key;
+                    draggingItemLabel = key;
+                    dragStartX = mouseX;
+                    dragStartY = mouseY;
+                    draggingActive = false;
+                    return true;
+                }
             }
         }
         return false;
+    }
+
+    boolean mouseDragged(double mouseX, double mouseY, int button) {
+        if (!open || button != 0 || draggingItemKey == null) return false;
+        if (!draggingActive && Math.hypot(mouseX - dragStartX, mouseY - dragStartY) > 4.0) {
+            draggingActive = true;
+        }
+        return true;
+    }
+
+    boolean mouseReleased(double mouseX, double mouseY, int button) {
+        if (!open || button != 0 || draggingItemKey == null) return false;
+        String key = draggingItemKey;
+        boolean wasDrag = draggingActive;
+        draggingItemKey = null;
+        draggingActive = false;
+        if (!wasDrag) return false;
+
+        int vx = leftPos + (imageWidth - PANEL_W) / 2;
+        int vy = topPos + (imageHeight - PANEL_H) / 2;
+        int listTop = vy + 78;
+        GroupTreeData tree = activeTree();
+        List<GroupTreeData.FlatRow> rows = collectFlatRows();
+        boolean assigned = false;
+        if (mouseX >= vx + 8 && mouseX <= vx + PANEL_W - 8 && mouseY >= listTop && mouseY <= listTop + 98) {
+            for (int i = 0; i < VISIBLE_ROWS; i++) {
+                int idx = listScroll + i;
+                if (idx >= rows.size()) break;
+                int ry = listTop + i * 16;
+                if (mouseY >= ry && mouseY < ry + 16) {
+                    GroupTreeData.FlatRow row = rows.get(idx);
+                    if (row.isGroup() && row.group() != null) {
+                        tree.assignItem(key, row.group().id);
+                        host.syncGraphToServer();
+                        host.rebuildPaletteButtons();
+                        host.showToast("已拖入分组：" + row.group().name);
+                        assigned = true;
+                        break;
+                    }
+                }
+            }
+            if (!assigned) {
+                tree.assignItem(key, null);
+                host.syncGraphToServer();
+                host.rebuildPaletteButtons();
+                host.showToast("已移回根目录");
+            }
+        }
+        return true;
     }
 
     void render(GuiGraphics gui, Font font, int mouseX, int mouseY, float partialTick) {
@@ -576,7 +638,7 @@ final class TerminalGroupManagerOverlay {
             valueBox.render(gui, mouseX, mouseY, partialTick);
             createAssignBtn.render(gui, mouseX, mouseY, partialTick);
         } else {
-            gui.drawString(font, "← 输入组名后点「+ 新建组」或组行「++」「名」", vx + 130, vy + 49, 0xFFD9CCB2, false);
+            // 已按用户要求移除冗长文本提示，改为图标按钮与拖拽分组
         }
 
         gui.drawString(font, "树形分组列表 (右键菜单)", vx + 10, vy + 64, 0xFFF2D272, false);
@@ -621,17 +683,21 @@ final class TerminalGroupManagerOverlay {
 
                 if (row.isGroup() && row.group() != null) {
                     GroupTreeData.GroupNode grp = row.group();
-                    gui.fill(vx + 10, ry, vx + PANEL_W - 10, ry + 15, 0xFF4B3728);
+                    boolean dropHov = draggingActive && mouseX >= vx + 10 && mouseX <= vx + PANEL_W - 10 && mouseY >= ry && mouseY < ry + 15;
+                    gui.fill(vx + 10, ry, vx + PANEL_W - 10, ry + 15, dropHov ? 0xFF6B5328 : 0xFF4B3728);
+                    if (dropHov) {
+                        gui.renderOutline(vx + 10, ry, PANEL_W - 20, 15, 0xFFF2D272);
+                    }
                     gui.fill(vx + 10, ry, vx + 12, ry + 15, ControlTerminalScreen.COL_BRASS_ACCENT);
                     String gLabel = (grp.collapsed ? "▶ " : "▼ ") + grp.name + " (" + row.groupItemCount() + ")";
                     if (gLabel.length() > 18) gLabel = gLabel.substring(0, 18) + "..";
                     gui.drawString(font, gLabel, vx + 14 + indent, ry + 4, ControlTerminalScreen.COL_SELECT_GOLD, false);
 
                     boolean canSub = tree.getGroupDepth(grp.id) < GroupTreeData.MAX_DEPTH;
-                    drawMiniPill(gui, font, vx + 194, ry + 1, 26, 13, "++", mouseX, mouseY, canSub ? 0xFF3E5E48 : 0xFF383838);
-                    drawMiniPill(gui, font, vx + 224, ry + 1, 22, 13, "名", mouseX, mouseY, 0xFF5A4A30);
-                    drawMiniPill(gui, font, vx + 250, ry + 1, 22, 13, "散", mouseX, mouseY, 0xFF4E4A66);
-                    drawMiniPill(gui, font, vx + 276, ry + 1, 22, 13, "×", mouseX, mouseY, 0xFF6B3532);
+                    drawGroupIconBtn(gui, vx + 194, ry + 1, 22, 13, 0, mouseX, mouseY, canSub ? 0xFF3E5E48 : 0xFF383838);
+                    drawGroupIconBtn(gui, vx + 220, ry + 1, 22, 13, 1, mouseX, mouseY, 0xFF5A4A30);
+                    drawGroupIconBtn(gui, vx + 246, ry + 1, 22, 13, 2, mouseX, mouseY, 0xFF4E4A66);
+                    drawGroupIconBtn(gui, vx + 272, ry + 1, 22, 13, 3, mouseX, mouseY, 0xFF6B3532);
                 } else if (row.itemKey() != null) {
                     String key = row.itemKey();
                     gui.fill(vx + 10, ry, vx + PANEL_W - 10, ry + 15, (i % 2 == 0) ? 0xFF3A291F : 0xFF33241B);
@@ -695,8 +761,58 @@ final class TerminalGroupManagerOverlay {
                 }
             }
         }
+        if (draggingActive && draggingItemKey != null) {
+            int gw = Math.min(120, font.width(draggingItemLabel) + 12);
+            int gx = mouseX + 8;
+            int gy = mouseY - 7;
+            gui.fill(gx - 1, gy - 1, gx + gw + 1, gy + 15, 0xFF2B1C14);
+            gui.fill(gx, gy, gx + gw, gy + 14, 0xE86B5328);
+            gui.drawString(font, font.plainSubstrByWidth(draggingItemLabel, gw - 8), gx + 4, gy + 3, 0xFFF2E6D0, false);
+        }
         closeBtn.render(gui, mouseX, mouseY, partialTick);
         listCtxMenu.render(gui, font, mouseX, mouseY);
+    }
+
+
+    /** 绘制 4 种组行像素图标按钮：0=新建子组(文件夹+), 1=重命名(铅笔), 2=解散(拆散箭头), 3=删除(叉号) */
+    private static void drawGroupIconBtn(GuiGraphics gui, int x, int y, int w, int h,
+                                         int iconType, int mx, int my, int baseCol) {
+        boolean hov = mx >= x && mx <= x + w && my >= y && my <= y + h;
+        gui.fill(x, y, x + w, y + h, hov ? ControlTerminalScreen.COL_BRASS_ACCENT : baseCol);
+        int fg = hov ? 0xFF2B1C14 : 0xFFF2E6D0;
+        int cx = x + w / 2;
+        int cy = y + h / 2;
+        switch (iconType) {
+            case 0 -> { // 文件夹 + 加号
+                gui.fill(cx - 5, cy - 3, cx - 1, cy - 2, fg);
+                gui.fill(cx - 5, cy - 2, cx + 1, cy + 3, fg);
+                gui.fill(cx - 4, cy - 1, cx, cy + 2, hov ? ControlTerminalScreen.COL_BRASS_ACCENT : baseCol);
+                gui.fill(cx + 2, cy, cx + 6, cy + 1, fg);
+                gui.fill(cx + 3, cy - 2, cx + 5, cy + 3, fg);
+            }
+            case 1 -> { // 斜向铅笔
+                gui.fill(cx + 2, cy - 4, cx + 4, cy - 2, fg);
+                gui.fill(cx + 1, cy - 3, cx + 3, cy - 1, fg);
+                gui.fill(cx, cy - 2, cx + 2, cy, fg);
+                gui.fill(cx - 1, cy - 1, cx + 1, cy + 1, fg);
+                gui.fill(cx - 2, cy, cx, cy + 2, fg);
+                gui.fill(cx - 3, cy + 1, cx - 1, cy + 3, fg);
+                gui.fill(cx - 4, cy + 2, cx - 2, cy + 4, fg);
+            }
+            case 2 -> { // 拆散双向箭头
+                gui.fill(cx - 1, cy - 1, cx + 1, cy + 1, fg);
+                gui.fill(cx - 5, cy, cx - 2, cy + 1, fg);
+                gui.fill(cx - 5, cy - 1, cx - 4, cy + 2, fg);
+                gui.fill(cx + 2, cy, cx + 5, cy + 1, fg);
+                gui.fill(cx + 4, cy - 1, cx + 5, cy + 2, fg);
+            }
+            default -> { // 删除叉号
+                for (int i = -3; i <= 3; i++) {
+                    gui.fill(cx + i, cy + i, cx + i + 1, cy + i + 1, fg);
+                    gui.fill(cx + i, cy - i, cx + i + 1, cy - i + 1, fg);
+                }
+            }
+        }
     }
 
     private static void drawMiniPill(GuiGraphics gui, Font font, int x, int y, int w, int h,

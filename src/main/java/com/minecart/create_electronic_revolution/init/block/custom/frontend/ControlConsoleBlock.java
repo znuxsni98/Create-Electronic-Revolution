@@ -194,7 +194,8 @@ public class ControlConsoleBlock extends HorizontalDirectionalBlock implements E
                 return InteractionResult.sidedSuccess(level.isClientSide);
             }
             if (level.isClientSide) {
-                DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> () -> ControlConsoleScreen.open(ctrl, facing));
+                Direction openFacing = ctrl.getBlockState().hasProperty(FACING) ? ctrl.getBlockState().getValue(FACING) : facing;
+                DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> () -> ControlConsoleScreen.open(ctrl, openFacing));
             }
             return InteractionResult.sidedSuccess(level.isClientSide);
         }
@@ -286,6 +287,19 @@ public class ControlConsoleBlock extends HorizontalDirectionalBlock implements E
                 return lx >= 0 ? Direction.EAST : Direction.WEST;
             }
             return lz >= 0 ? Direction.SOUTH : Direction.NORTH;
+        }
+    }
+
+    @net.minecraftforge.fml.common.Mod.EventBusSubscriber(modid = com.minecart.create_electronic_revolution.CreateElectronicRevolution.MOD_ID)
+    public static class ConsoleInteractFix {
+        @net.minecraftforge.eventbus.api.SubscribeEvent
+        public static void onSneakRightClick(net.minecraftforge.event.entity.player.PlayerInteractEvent.RightClickBlock event) {
+            if (!event.getEntity().isShiftKeyDown()) return;
+            if (event.getHand() != InteractionHand.MAIN_HAND) return;
+            BlockState st = event.getLevel().getBlockState(event.getPos());
+            if (st.getBlock() instanceof ControlConsoleBlock) {
+                event.setUseBlock(net.minecraftforge.eventbus.api.Event.Result.ALLOW);
+            }
         }
     }
 }

@@ -249,5 +249,11 @@
   "node.create_electronic_revolution.group_device_actuate": "Group Device Actuate",
   "node.create_electronic_revolution.bus_hub": "Node Bus Hub",
   "node.create_electronic_revolution.mount_pose": "Articulated Mount Pose",
-  "node.create_electronic_revolution.mount_angle": "Articulated Mount Angle"
+  "node.create_electronic_revolution.mount_angle": "Articulated Mount Angle",
+  "gui.create_electronic_revolution.node_cat.display_audio": "Display/Audio",
+  "gui.create_electronic_revolution.node.group_device_read": "Group Device Read",
+  "gui.create_electronic_revolution.node.group_device_actuate": "Group Device Actuate",
+  "gui.create_electronic_revolution.node.bus_hub": "Node Bus Hub",
+  "gui.create_electronic_revolution.node.mount_pose": "Mount Preset Pose",
+  "gui.create_electronic_revolution.node.mount_angle": "Mount Live Angle"
 }

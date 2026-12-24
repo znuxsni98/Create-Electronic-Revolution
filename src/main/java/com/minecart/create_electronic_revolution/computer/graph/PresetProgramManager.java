@@ -183,6 +183,12 @@ public final class PresetProgramManager {
                 int cColor = cobj.has("color") ? cobj.get("color").getAsInt() : 0xFF3E6B89;
                 boolean isBox = !cobj.has("isBox") || cobj.get("isBox").getAsBoolean();
                 graph.addComment(cx, cy, cw, ch, cTitle, cBody, cColor, isBox);
+                if (isBox) {
+                    graph.addLabelBox(cx, cy, cw, ch, cTitle.isEmpty() ? cBody : cTitle, cColor);
+                } else {
+                    String noteTxt = (cTitle.isEmpty() ? "" : (cTitle + "\n")) + cBody;
+                    graph.addStickyNote(cx, cy, Math.max(110, cw), Math.max(58, ch), noteTxt, cColor);
+                }
             }
         }
         return new PresetDefinition(fullId, title, desc, graph);
@@ -319,6 +325,12 @@ public final class PresetProgramManager {
                 int cColor = cobj.has("color") ? cobj.get("color").getAsInt() : 0xFF3E6B89;
                 boolean isBox = !cobj.has("isBox") || cobj.get("isBox").getAsBoolean();
                 graph.addComment(cx, cy, cw, ch, cTitle, cBody, cColor, isBox);
+                if (isBox) {
+                    graph.addLabelBox(cx, cy, cw, ch, cTitle.isEmpty() ? cBody : cTitle, cColor);
+                } else {
+                    String noteTxt = (cTitle.isEmpty() ? "" : (cTitle + "\n")) + cBody;
+                    graph.addStickyNote(cx, cy, Math.max(110, cw), Math.max(58, ch), noteTxt, cColor);
+                }
             }
         }
         return graph;

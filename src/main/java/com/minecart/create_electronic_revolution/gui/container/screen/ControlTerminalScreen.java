@@ -684,8 +684,11 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
         }
         this.projectTreeMode = showProjectTree;
         boolean showPaletteWidgets = !sidebarHidden && !projectTreeMode;
-        for (CreateStyleButton cb : categoryButtons) {
-            cb.visible = showPaletteWidgets;
+        for (int ci = 0; ci < categoryButtons.size(); ci++) {
+            categoryButtons.get(ci).visible = showPaletteWidgets && (categoryBarExpanded || ci < 4);
+        }
+        if (categoryExpandBtn != null) {
+            categoryExpandBtn.visible = showPaletteWidgets;
         }
         if (devicesTabBtn != null) {
             devicesTabBtn.visible = showPaletteWidgets;
@@ -844,6 +847,12 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
                         b -> openGroupManager(1),
                         CreateStyleButton.Style.WOOD);
                 paletteRows.add(new PaletteRow(newBtn, grpMgrBtn));
+                CreateStyleButton hubBtn = new CreateStyleButton(
+                        baseX, 0, fullW, btnH,
+                        Component.translatable(NodeType.BUS_HUB.getTranslationKey()),
+                        b -> addNodeToCanvas(NodeType.BUS_HUB),
+                        CreateStyleButton.Style.PALETTE_ITEM).withAccent(NodeType.Category.MODULE.getHeaderColor());
+                paletteRows.add(new PaletteRow(hubBtn, null));
 
                 int editW = 19;
                 int modW = fullW - editW - 2;
@@ -2181,7 +2190,7 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
 
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double delta) {
-        if (problemsOverlay.mouseScrolledPanel(mouseX, mouseY, delta, this.leftPos + 4, this.topPos + this.imageHeight - 18, Math.min(340, this.imageWidth - 16))) {
+        if (problemsOverlay.mouseScrolledPanel(mouseX, mouseY, delta, this.leftPos + TOOL_STRIP_W + 2, this.topPos + this.imageHeight - 4, Math.min(340, this.imageWidth - TOOL_STRIP_W - 10))) {
             return true;
         }
         if (itemPickerOverlay.mouseScrolled(mouseX, mouseY, delta)) return true;
@@ -2261,14 +2270,15 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
         }
 
         // 0.5 左下角类 IDEA 错误栏图标与面板拦截
-        int probBtnX = this.leftPos + 4;
-        int probBtnY = this.topPos + this.imageHeight - 16;
+        int probBtnX = this.leftPos + 2;
+        int probBtnY = this.topPos + this.imageHeight - 20;
         if (button == 0 && problemsOverlay.hitIconButton(mouseX, mouseY, probBtnX, probBtnY)) {
             problemsOverlay.toggle();
             return true;
         }
-        int probPanelW = Math.min(340, this.imageWidth - 16);
-        int probHitNode = problemsOverlay.mouseClickedPanel(mouseX, mouseY, probBtnX, probBtnY - 2, probPanelW);
+        int probPanelX = this.leftPos + TOOL_STRIP_W + 2;
+        int probPanelW = Math.min(340, this.imageWidth - TOOL_STRIP_W - 10);
+        int probHitNode = problemsOverlay.mouseClickedPanel(mouseX, mouseY, probPanelX, probBtnY + 16, probPanelW);
         if (probHitNode != -2) {
             if (probHitNode >= 0) {
                 GraphNode targetNode = activeGraph().getNode(probHitNode);
@@ -2915,6 +2925,7 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
 
     @Override
     public boolean mouseDragged(double mouseX, double mouseY, int button, double dragX, double dragY) {
+        if (groupManagerOverlay.mouseDragged(mouseX, mouseY, button)) return true;
         if (isAnyModalOpen()) {
             return true;
         }
@@ -3041,6 +3052,7 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
 
     @Override
     public boolean mouseReleased(double mouseX, double mouseY, int button) {
+        if (groupManagerOverlay.mouseReleased(mouseX, mouseY, button)) return true;
         if (button == 1 && rightDraggingCatIdx >= 0) {
             int fromIdx = rightDraggingCatIdx;
             rightDraggingCatIdx = -1;
@@ -3426,15 +3438,7 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
         int sideRight = x + TOOL_STRIP_W + PALETTE_W - 1;
         gui.fill(sideLeft, y + TOP_BAR_H + 2, sideRight, y + imageHeight - 3, COL_WOOD_OUTER);
         gui.fill(sideLeft + 1, y + TOP_BAR_H + 3, sideRight - 1, y + imageHeight - 4, COL_WOOD_WELL);
-        if (categoryBarExpanded && !projectTreeMode && !sidebarHidden && categoryOrder.size() > 4) {
-            int extraCols = (categoryOrder.size() - 4 + 2) / 3;
-            int fx1 = x + TOOL_STRIP_W + PALETTE_W + 1;
-            int fy1 = y + TOP_BAR_H + 2;
-            int fx2 = fx1 + extraCols * 53 + 4;
-            int fy2 = fy1 + 3 * 15 + 6;
-            gui.fill(fx1, fy1, fx2, fy2, COL_WOOD_OUTER);
-            gui.fill(fx1 + 1, fy1 + 1, fx2 - 1, fy2 - 1, COL_WOOD_WELL);
-        }
+        // 右侧展开分类栏已移至 Z=300 浮层中绘制，防止被画布节点遮挡
 
         if (projectTreeMode) {
             projectTreePanel.render(gui, mouseX, mouseY, partialTick);
@@ -3971,6 +3975,22 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
             }
             gui.flush();
         }
+        if (categoryBarExpanded && !projectTreeMode && !sidebarHidden && categoryOrder.size() > 4 && !isAnyModalOpen()) {
+            int extraCols = (categoryOrder.size() - 4 + 2) / 3;
+            int fx1 = this.leftPos + TOOL_STRIP_W + PALETTE_W + 1;
+            int fy1 = this.topPos + TOP_BAR_H + 2;
+            int fx2 = fx1 + extraCols * 53 + 4;
+            int fy2 = fy1 + 3 * 15 + 6;
+            gui.fill(fx1, fy1, fx2, fy2, COL_WOOD_OUTER);
+            gui.fill(fx1 + 1, fy1 + 1, fx2 - 1, fy2 - 1, COL_WOOD_WELL);
+            for (int ci = 4; ci < categoryButtons.size(); ci++) {
+                CreateStyleButton cb = categoryButtons.get(ci);
+                if (cb.visible) {
+                    cb.render(gui, mouseX, mouseY, partialTick);
+                }
+            }
+            gui.flush();
+        }
         contextMenuOverlay.render(gui, this.font, mouseX, mouseY);
         gui.flush();
         // 左侧栏右边缘折叠/展开标签按钮
@@ -4009,10 +4029,12 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
         // 左下角类 IDEA 错误栏图标与弹出面板
         ControlTerminalBlockEntity probBe = menu.getBlockEntity();
         problemsOverlay.analyze(activeGraph(), probBe != null ? probBe.getSnapshot() : null);
-        int probBtnX = this.leftPos + 4;
-        int probBtnY = this.topPos + this.imageHeight - 16;
+        int probBtnX = this.leftPos + 2;
+        int probBtnY = this.topPos + this.imageHeight - 20;
+        int probPanelX = this.leftPos + TOOL_STRIP_W + 2;
+        int probPanelW = Math.min(340, this.imageWidth - TOOL_STRIP_W - 10);
         problemsOverlay.renderIconButton(gui, this.font, probBtnX, probBtnY, mouseX, mouseY);
-        problemsOverlay.renderPanel(gui, this.font, probBtnX, probBtnY - 2, Math.min(340, this.imageWidth - 16), mouseX, mouseY);
+        problemsOverlay.renderPanel(gui, this.font, probPanelX, probBtnY + 16, probPanelW, mouseX, mouseY);
 
         // 储存值超限弹窗警告
         if (storageWarningOpen) {

@@ -142,30 +142,51 @@ public class TerminalProblemsOverlay {
         this.warningCount = warns;
     }
 
-    /** 绘制左下角问题栏图标按钮 */
+    /** 绘制左下角类 IDEA 圆形感叹号问题栏图标按钮（16×16 圆角方框 + 右上角状态角标） */
     public void renderIconButton(GuiGraphics gui, Font font, int btnX, int btnY, int mouseX, int mouseY) {
-        int btnW = 72;
-        int btnH = 14;
-        boolean hovered = mouseX >= btnX && mouseX <= btnX + btnW && mouseY >= btnY && mouseY <= btnY + btnH;
-        int bg = open ? 0xFF4F3A2B : (hovered ? 0xFF3E2D22 : 0xFF2B1E17);
-        int border = errorCount > 0 ? 0xFFE05252 : (warningCount > 0 ? 0xFFF2C94C : 0xFF7D6A56);
-        gui.fill(btnX, btnY, btnX + btnW, btnY + btnH, border);
-        gui.fill(btnX + 1, btnY + 1, btnX + btnW - 1, btnY + btnH - 1, bg);
+        int s = 16;
+        boolean hovered = mouseX >= btnX && mouseX <= btnX + s && mouseY >= btnY && mouseY <= btnY + s;
+        int bg = open ? 0xFF4A4E57 : (hovered ? 0xFF3E424A : 0xFF2B2D33);
+        int border = open ? 0xFFD8DEE9 : (errorCount > 0 ? 0xFFE05252 : (warningCount > 0 ? 0xFFF2C94C : 0xFF5E6470));
+        // 圆角矩形底（去四角 1px）
+        gui.fill(btnX + 1, btnY, btnX + s - 1, btnY + s, border);
+        gui.fill(btnX, btnY + 1, btnX + s, btnY + s - 1, border);
+        gui.fill(btnX + 1, btnY + 1, btnX + s - 1, btnY + s - 1, bg);
 
-        // 小型错误/警告圆点图标 + 计数
-        gui.fill(btnX + 4, btnY + 4, btnX + 10, btnY + 10, errorCount > 0 ? 0xFFE05252 : 0xFF55606E);
-        gui.drawString(font, Integer.toString(errorCount), btnX + 13, btnY + 3,
-                errorCount > 0 ? 0xFFFF8888 : 0xFF9EA6B2, false);
+        // 内部圆形描边与感叹号 (!)
+        int ring = errorCount > 0 ? 0xFFFF7A7A : (warningCount > 0 ? 0xFFF2C94C : 0xFFC8CED8);
+        gui.fill(btnX + 5, btnY + 3, btnX + 11, btnY + 4, ring);
+        gui.fill(btnX + 5, btnY + 12, btnX + 11, btnY + 13, ring);
+        gui.fill(btnX + 3, btnY + 5, btnX + 4, btnY + 11, ring);
+        gui.fill(btnX + 12, btnY + 5, btnX + 13, btnY + 11, ring);
+        gui.fill(btnX + 4, btnY + 4, btnX + 5, btnY + 5, ring);
+        gui.fill(btnX + 11, btnY + 4, btnX + 12, btnY + 5, ring);
+        gui.fill(btnX + 4, btnY + 11, btnX + 5, btnY + 12, ring);
+        gui.fill(btnX + 11, btnY + 11, btnX + 12, btnY + 12, ring);
+        // 感叹号竖线与点
+        gui.fill(btnX + 7, btnY + 5, btnX + 9, btnY + 9, ring);
+        gui.fill(btnX + 7, btnY + 10, btnX + 9, btnY + 11, ring);
 
-        gui.fill(btnX + 32, btnY + 4, btnX + 38, btnY + 10, warningCount > 0 ? 0xFFF2C94C : 0xFF55606E);
-        gui.drawString(font, Integer.toString(warningCount), btnX + 41, btnY + 3,
-                warningCount > 0 ? 0xFFF2D272 : 0xFF9EA6B2, false);
+        // 右上角错误/警告计数徽点
+        if (errorCount > 0 || warningCount > 0) {
+            int dotCol = errorCount > 0 ? 0xFFE05252 : 0xFFF2C94C;
+            gui.fill(btnX + s - 4, btnY, btnX + s, btnY + 4, dotCol);
+        }
 
-        gui.drawString(font, open ? "▼" : "▲", btnX + btnW - 10, btnY + 3, 0xFFD9CCB2, false);
+        // 悬停提示条（仿 IDEA "问题" 气泡）
+        if (hovered && !open) {
+            String tip = "问题  错误:" + errorCount + "  警告:" + warningCount;
+            int tw = font.width(tip) + 8;
+            int tx = btnX + s + 4;
+            int ty = btnY;
+            gui.fill(tx - 1, ty - 1, tx + tw + 1, ty + 15, 0xFF1E1F22);
+            gui.fill(tx, ty, tx + tw, ty + 14, 0xF02B2D33);
+            gui.drawString(font, tip, tx + 4, ty + 3, 0xFFE6EAF0, false);
+        }
     }
 
     public boolean hitIconButton(double mouseX, double mouseY, int btnX, int btnY) {
-        return mouseX >= btnX && mouseX <= btnX + 72 && mouseY >= btnY && mouseY <= btnY + 14;
+        return mouseX >= btnX && mouseX <= btnX + 16 && mouseY >= btnY && mouseY <= btnY + 16;
     }
 
     /** 绘制类似 IDEA 的底部问题面板 */
