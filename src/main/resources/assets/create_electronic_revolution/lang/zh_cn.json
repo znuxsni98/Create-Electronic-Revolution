@@ -270,5 +270,9 @@
   "gui.create_electronic_revolution.node.group_device_actuate": "组设备控制",
   "gui.create_electronic_revolution.node.bus_hub": "节点集线器",
   "gui.create_electronic_revolution.node.mount_pose": "万向预制动作",
-  "gui.create_electronic_revolution.node.mount_angle": "万向实时角度"
+  "gui.create_electronic_revolution.node.mount_angle": "万向实时角度",
+  "gui.create_electronic_revolution.connector.mode_clutch_tripped": "读取过应力离合器熔断状态",
+  "gui.create_electronic_revolution.connector.mode_clutch_reset": "复位过应力离合器",
+  "gui.create_electronic_revolution.connector.mode_battery_pct": "读取动力电池电量(%)",
+  "gui.create_electronic_revolution.connector.mode_battery_discharge": "控制动力电池放电"
 }

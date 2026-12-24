@@ -255,5 +255,9 @@
   "gui.create_electronic_revolution.node.group_device_actuate": "Group Device Actuate",
   "gui.create_electronic_revolution.node.bus_hub": "Node Bus Hub",
   "gui.create_electronic_revolution.node.mount_pose": "Mount Preset Pose",
-  "gui.create_electronic_revolution.node.mount_angle": "Mount Live Angle"
+  "gui.create_electronic_revolution.node.mount_angle": "Mount Live Angle",
+  "gui.create_electronic_revolution.connector.mode_clutch_tripped": "Read Overstress Clutch Tripped",
+  "gui.create_electronic_revolution.connector.mode_clutch_reset": "Reset Overstress Clutch",
+  "gui.create_electronic_revolution.connector.mode_battery_pct": "Read Kinetic Battery Charge (%)",
+  "gui.create_electronic_revolution.connector.mode_battery_discharge": "Control Kinetic Battery Discharge"
 }
