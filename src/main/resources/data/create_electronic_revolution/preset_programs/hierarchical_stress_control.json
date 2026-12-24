@@ -756,28 +756,13 @@
     {
       "folder": "lib",
       "name": "过载恢复.cer",
-      "variables": [
-        {
-          "name": "saved_alloc",
-          "value": 0.0
-        },
-        {
-          "name": "retry_count",
-          "value": 0.0
-        },
-        {
-          "name": "stable_ticks",
-          "value": 0.0
-        },
-        {
-          "name": "last_gauge",
-          "value": 0.0
-        },
-        {
-          "name": "fault_locked",
-          "value": 0.0
-        }
-      ],
+      "variables": {
+        "saved_alloc": 0.0,
+        "retry_count": 0.0,
+        "stable_ticks": 0.0,
+        "last_gauge": 0.0,
+        "fault_locked": 0.0
+      },
       "comments": [
         {
           "x": 6,
@@ -1100,7 +1085,8 @@
       "variables": {
         "net1_默认目标转速": 256.0,
         "net1_默认最低转速": 32.0,
-        "net1_每转应力": 8.0
+        "net1_每转应力": 8.0,
+        "net1_默认顺序": 1.0
       },
       "nodes": [
         {
@@ -1228,7 +1214,7 @@
           "type": "file_call",
           "x": 1210,
           "y": 260,
-          "textParam": "speed_calc.cer"
+          "textParam": "转速换算.cer"
         },
         {
           "id": 20,
@@ -1636,7 +1622,8 @@
       "variables": {
         "net2_默认目标转速": 128.0,
         "net2_默认最低转速": 16.0,
-        "net2_每转应力": 8.0
+        "net2_每转应力": 8.0,
+        "net2_默认顺序": 2.0
       },
       "nodes": [
         {
@@ -1764,7 +1751,7 @@
           "type": "file_call",
           "x": 1210,
           "y": 260,
-          "textParam": "speed_calc.cer"
+          "textParam": "转速换算.cer"
         },
         {
           "id": 20,
@@ -2172,7 +2159,8 @@
       "variables": {
         "net3_默认目标转速": 64.0,
         "net3_默认最低转速": 16.0,
-        "net3_每转应力": 6.0
+        "net3_每转应力": 6.0,
+        "net3_默认顺序": 3.0
       },
       "nodes": [
         {
@@ -2300,7 +2288,7 @@
           "type": "file_call",
           "x": 1210,
           "y": 260,
-          "textParam": "speed_calc.cer"
+          "textParam": "转速换算.cer"
         },
         {
           "id": 20,
@@ -2753,214 +2741,49 @@
           "type": "file_call",
           "x": 400,
           "y": 120,
-          "textParam": "source_manager.cer"
+          "textParam": "应力源管理.cer"
         },
         {
           "id": 8,
           "type": "channel_out",
           "x": 620,
-          "y": 60,
+          "y": 40,
           "textParam": "backup_src.enable"
         },
         {
           "id": 9,
           "type": "display_write",
           "x": 620,
-          "y": 130,
+          "y": 110,
           "textParam": "main.disp_budget"
         },
         {
           "id": 10,
           "type": "display_write",
           "x": 620,
-          "y": 200,
+          "y": 180,
           "textParam": "main.disp_load"
         },
         {
           "id": 11,
-          "type": "channel_in",
-          "x": 20,
-          "y": 430,
-          "textParam": "net1.order"
-        },
-        {
-          "id": 12,
-          "type": "channel_in",
-          "x": 20,
-          "y": 500,
-          "textParam": "main.net1_order"
-        },
-        {
-          "id": 13,
-          "type": "switch",
-          "x": 210,
-          "y": 460
-        },
-        {
-          "id": 14,
-          "type": "channel_in",
-          "x": 20,
-          "y": 590,
-          "textParam": "net2.order"
-        },
-        {
-          "id": 15,
-          "type": "channel_in",
-          "x": 20,
-          "y": 660,
-          "textParam": "main.net2_order"
-        },
-        {
-          "id": 16,
-          "type": "switch",
-          "x": 210,
-          "y": 620
-        },
-        {
-          "id": 17,
-          "type": "channel_in",
-          "x": 20,
-          "y": 750,
-          "textParam": "net3.order"
-        },
-        {
-          "id": 18,
-          "type": "channel_in",
-          "x": 20,
-          "y": 820,
-          "textParam": "main.net3_order"
-        },
-        {
-          "id": 19,
-          "type": "switch",
-          "x": 210,
-          "y": 780
-        },
-        {
-          "id": 20,
-          "type": "constant",
-          "x": 210,
-          "y": 380,
-          "paramA": 0.0,
-          "textParam": "初始空位"
-        },
-        {
-          "id": 21,
-          "type": "file_call",
-          "x": 420,
-          "y": 440,
-          "textParam": "order_resolver.cer"
-        },
-        {
-          "id": 22,
-          "type": "file_call",
-          "x": 640,
-          "y": 580,
-          "textParam": "order_resolver.cer"
-        },
-        {
-          "id": 23,
-          "type": "file_call",
-          "x": 860,
-          "y": 720,
-          "textParam": "order_resolver.cer"
-        },
-        {
-          "id": 24,
-          "type": "constant",
-          "x": 860,
-          "y": 240,
-          "paramA": 100.0
-        },
-        {
-          "id": 25,
-          "type": "sub",
-          "x": 1030,
-          "y": 200
-        },
-        {
-          "id": 26,
-          "type": "div",
-          "x": 1190,
-          "y": 200
-        },
-        {
-          "id": 27,
-          "type": "clamp",
-          "x": 1350,
-          "y": 200,
-          "paramA": 0.0,
-          "paramB": 1.0
-        },
-        {
-          "id": 28,
           "type": "var_get",
-          "x": 860,
-          "y": 330,
+          "x": 400,
+          "y": 280,
           "textParam": "主网总开关"
         },
         {
-          "id": 29,
-          "type": "file_call",
-          "x": 1540,
+          "id": 12,
+          "type": "file_bus_send",
+          "x": 620,
+          "y": 250,
+          "textParam": "main.avail_budget"
+        },
+        {
+          "id": 13,
+          "type": "file_bus_send",
+          "x": 620,
           "y": 320,
-          "textParam": "net_1.cer"
-        },
-        {
-          "id": 30,
-          "type": "file_call",
-          "x": 1760,
-          "y": 460,
-          "textParam": "net_2.cer"
-        },
-        {
-          "id": 31,
-          "type": "file_call",
-          "x": 1980,
-          "y": 600,
-          "textParam": "net_3.cer"
-        },
-        {
-          "id": 32,
-          "type": "display_write",
-          "x": 1760,
-          "y": 200,
-          "textParam": "main.disp_order1"
-        },
-        {
-          "id": 33,
-          "type": "display_write",
-          "x": 1980,
-          "y": 200,
-          "textParam": "main.disp_order2"
-        },
-        {
-          "id": 34,
-          "type": "display_write",
-          "x": 2200,
-          "y": 200,
-          "textParam": "main.disp_order3"
-        },
-        {
-          "id": 35,
-          "type": "display_write",
-          "x": 1760,
-          "y": 300,
-          "textParam": "main.disp_rpm1"
-        },
-        {
-          "id": 36,
-          "type": "display_write",
-          "x": 1980,
-          "y": 440,
-          "textParam": "main.disp_rpm2"
-        },
-        {
-          "id": 37,
-          "type": "display_write",
-          "x": 2200,
-          "y": 580,
-          "textParam": "main.disp_rpm3"
+          "textParam": "main.master_enable"
         }
       ],
       "wires": [
@@ -3025,267 +2848,15 @@
           "toPin": 0
         },
         {
-          "from": 12,
+          "from": 7,
           "fromPin": 0,
-          "to": 13,
+          "to": 12,
           "toPin": 0
-        },
-        {
-          "from": 12,
-          "fromPin": 0,
-          "to": 13,
-          "toPin": 1
         },
         {
           "from": 11,
           "fromPin": 0,
           "to": 13,
-          "toPin": 2
-        },
-        {
-          "from": 15,
-          "fromPin": 0,
-          "to": 16,
-          "toPin": 0
-        },
-        {
-          "from": 15,
-          "fromPin": 0,
-          "to": 16,
-          "toPin": 1
-        },
-        {
-          "from": 14,
-          "fromPin": 0,
-          "to": 16,
-          "toPin": 2
-        },
-        {
-          "from": 18,
-          "fromPin": 0,
-          "to": 19,
-          "toPin": 0
-        },
-        {
-          "from": 18,
-          "fromPin": 0,
-          "to": 19,
-          "toPin": 1
-        },
-        {
-          "from": 17,
-          "fromPin": 0,
-          "to": 19,
-          "toPin": 2
-        },
-        {
-          "from": 13,
-          "fromPin": 0,
-          "to": 21,
-          "toPin": 0
-        },
-        {
-          "from": 20,
-          "fromPin": 0,
-          "to": 21,
-          "toPin": 1
-        },
-        {
-          "from": 20,
-          "fromPin": 0,
-          "to": 21,
-          "toPin": 2
-        },
-        {
-          "from": 20,
-          "fromPin": 0,
-          "to": 21,
-          "toPin": 3
-        },
-        {
-          "from": 16,
-          "fromPin": 0,
-          "to": 22,
-          "toPin": 0
-        },
-        {
-          "from": 21,
-          "fromPin": 0,
-          "to": 22,
-          "toPin": 1
-        },
-        {
-          "from": 20,
-          "fromPin": 0,
-          "to": 22,
-          "toPin": 2
-        },
-        {
-          "from": 21,
-          "fromPin": 1,
-          "to": 22,
-          "toPin": 3
-        },
-        {
-          "from": 19,
-          "fromPin": 0,
-          "to": 23,
-          "toPin": 0
-        },
-        {
-          "from": 21,
-          "fromPin": 0,
-          "to": 23,
-          "toPin": 1
-        },
-        {
-          "from": 22,
-          "fromPin": 0,
-          "to": 23,
-          "toPin": 2
-        },
-        {
-          "from": 22,
-          "fromPin": 1,
-          "to": 23,
-          "toPin": 3
-        },
-        {
-          "from": 24,
-          "fromPin": 0,
-          "to": 25,
-          "toPin": 0
-        },
-        {
-          "from": 7,
-          "fromPin": 2,
-          "to": 25,
-          "toPin": 1
-        },
-        {
-          "from": 25,
-          "fromPin": 0,
-          "to": 26,
-          "toPin": 0
-        },
-        {
-          "from": 24,
-          "fromPin": 0,
-          "to": 26,
-          "toPin": 1
-        },
-        {
-          "from": 26,
-          "fromPin": 0,
-          "to": 27,
-          "toPin": 0
-        },
-        {
-          "from": 21,
-          "fromPin": 0,
-          "to": 29,
-          "toPin": 0
-        },
-        {
-          "from": 7,
-          "fromPin": 0,
-          "to": 29,
-          "toPin": 1
-        },
-        {
-          "from": 27,
-          "fromPin": 0,
-          "to": 29,
-          "toPin": 2
-        },
-        {
-          "from": 28,
-          "fromPin": 0,
-          "to": 29,
-          "toPin": 3
-        },
-        {
-          "from": 22,
-          "fromPin": 0,
-          "to": 30,
-          "toPin": 0
-        },
-        {
-          "from": 29,
-          "fromPin": 0,
-          "to": 30,
-          "toPin": 1
-        },
-        {
-          "from": 27,
-          "fromPin": 0,
-          "to": 30,
-          "toPin": 2
-        },
-        {
-          "from": 28,
-          "fromPin": 0,
-          "to": 30,
-          "toPin": 3
-        },
-        {
-          "from": 23,
-          "fromPin": 0,
-          "to": 31,
-          "toPin": 0
-        },
-        {
-          "from": 30,
-          "fromPin": 0,
-          "to": 31,
-          "toPin": 1
-        },
-        {
-          "from": 27,
-          "fromPin": 0,
-          "to": 31,
-          "toPin": 2
-        },
-        {
-          "from": 28,
-          "fromPin": 0,
-          "to": 31,
-          "toPin": 3
-        },
-        {
-          "from": 21,
-          "fromPin": 0,
-          "to": 32,
-          "toPin": 0
-        },
-        {
-          "from": 22,
-          "fromPin": 0,
-          "to": 33,
-          "toPin": 0
-        },
-        {
-          "from": 23,
-          "fromPin": 0,
-          "to": 34,
-          "toPin": 0
-        },
-        {
-          "from": 29,
-          "fromPin": 1,
-          "to": 35,
-          "toPin": 0
-        },
-        {
-          "from": 30,
-          "fromPin": 1,
-          "to": 36,
-          "toPin": 0
-        },
-        {
-          "from": 31,
-          "fromPin": 1,
-          "to": 37,
           "toPin": 0
         }
       ],
@@ -3303,9 +2874,9 @@
         {
           "x": -4,
           "y": 4,
-          "w": 2348,
-          "h": 920,
-          "title": "主网调度中枢（分层优先级 + 过载恢复）",
+          "w": 790,
+          "h": 392,
+          "title": "主网调度中枢（自动扫描 subnets 文件夹子网）",
           "body": "",
           "color": 4283402843,
           "isBox": true
@@ -3341,62 +2912,22 @@
           "isBox": false
         },
         {
-          "x": -215,
-          "y": 424,
-          "w": 200,
-          "h": 108,
-          "title": "子网1顺序 接什么",
-          "body": "net1.order:\n接子网1控制台「数字盘/旋钮」\nmain.net1_order:\n接主控台子网1顺序覆盖(>0生效)",
-          "color": 4294369919,
-          "isBox": false
-        },
-        {
-          "x": -215,
-          "y": 584,
-          "w": 200,
-          "h": 108,
-          "title": "子网2顺序 接什么",
-          "body": "net2.order:\n接子网2控制台「数字盘/旋钮」\nmain.net2_order:\n接主控台子网2顺序覆盖(>0生效)",
-          "color": 4294369919,
-          "isBox": false
-        },
-        {
-          "x": -215,
-          "y": 744,
-          "w": 200,
-          "h": 108,
-          "title": "子网3顺序 接什么",
-          "body": "net3.order:\n接子网3控制台「数字盘/旋钮」\nmain.net3_order:\n接主控台子网3顺序覆盖(>0生效)",
-          "color": 4294369919,
-          "isBox": false
-        },
-        {
-          "x": 770,
-          "y": 52,
-          "w": 225,
-          "h": 138,
+          "x": 808,
+          "y": 14,
+          "w": 250,
+          "h": 152,
           "title": "备用源与主网屏 接什么",
           "body": "backup_src.enable:\n接备用应力源「普通红石离合器/开关」\nmain.disp_budget:\n接主控室显示屏(可用预算SU)\nmain.disp_load:\n接主控室显示屏(主网负载%)",
           "color": 4290307256,
           "isBox": false
         },
         {
-          "x": 1760,
-          "y": 82,
-          "w": 265,
-          "h": 84,
-          "title": "disp_order1~3 接什么",
-          "body": "分别接主控室「显示屏/薄屏幕」\n实时展示子网1/2/3最终生效顺序\n(数字越小优先级越高)",
-          "color": 4289386485,
-          "isBox": false
-        },
-        {
-          "x": 2355,
-          "y": 296,
-          "w": 215,
-          "h": 118,
-          "title": "disp_rpm1~3 接什么",
-          "body": "main.disp_rpm1→子网1转速屏\nmain.disp_rpm2→子网2转速屏\nmain.disp_rpm3→子网3转速屏\n均接主控室显示屏或表盘",
+          "x": 808,
+          "y": 182,
+          "w": 250,
+          "h": 190,
+          "title": "一键扩展子网（无需改主网）",
+          "body": "在左侧文件树选中任意子网点「克隆」:\n1. 自动编号 net4/net5 并重映射通道\n2. 只改新子网里的默认转速/每转应力/顺序\n3. 主网自动按优先级发现并串行分配应力\n4. 自动推送 main.disp_orderN 与 disp_rpmN",
           "color": 4289386485,
           "isBox": false
         }

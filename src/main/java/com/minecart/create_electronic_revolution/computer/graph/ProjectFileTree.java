@@ -333,38 +333,73 @@ public class ProjectFileTree {
         }
         String srcName = src.name;
         String stem = srcName.endsWith(".cer") ? srcName.substring(0, srcName.length() - 4) : srcName;
-        // 提取尾部数字（例如 net_1 -> base="net_", num=1）
-        int digitStart = stem.length();
-        while (digitStart > 0 && Character.isDigit(stem.charAt(digitStart - 1))) {
-            digitStart--;
+        // 智能识别任意位置编号（支持 "子网1_有单向阀.cer" -> "子网4_有单向阀.cer" 以及 "net_1.cer" -> "net_2.cer"）
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("^(.*?)(\\d+)(.*)$").matcher(stem);
+        String prefixPart;
+        String suffixPart;
+        int oldNum;
+        if (m.matches()) {
+            prefixPart = m.group(1);
+            oldNum = Integer.parseInt(m.group(2));
+            suffixPart = m.group(3);
+        } else {
+            prefixPart = stem + "_";
+            oldNum = 1;
+            suffixPart = "";
         }
-        String baseStem = digitStart < stem.length() ? stem.substring(0, digitStart) : (stem + "_");
-        int oldNum = digitStart < stem.length() ? Integer.parseInt(stem.substring(digitStart)) : 1;
         int nextNum = oldNum + 1;
-        while (findFileByName(baseStem + nextNum + ".cer") != null && nextNum < 99) {
+        while (nextNum < 99) {
+            String cand = prefixPart + nextNum + suffixPart + ".cer";
+            boolean exists = findFileByName(cand) != null;
+            if (!exists && prefixPart.equals("子网")) {
+                // 避免与同编号其他子网冲突（如 子网3_无单向阀 存在时跳过 3）
+                for (Entry e : entries) {
+                    if (!e.folder && e.name.startsWith("子网" + nextNum + "_")) {
+                        exists = true;
+                        break;
+                    }
+                }
+            }
+            if (!exists) break;
             nextNum++;
         }
-        String newName = baseStem + nextNum + ".cer";
+        String newName = prefixPart + nextNum + suffixPart + ".cer";
         Entry cloned = createFile(src.parentId, newName);
         if (src.graphNbt != null && !src.graphNbt.isEmpty()) {
             NodeGraph copyGraph = NodeGraph.fromNbt(src.graphNbt);
-            String compactBase = baseStem.replace("_", "");
-            String oldP1 = compactBase + oldNum + ".";
-            String newP1 = compactBase + nextNum + ".";
-            String oldP2 = baseStem + oldNum + ".";
-            String newP2 = baseStem + nextNum + ".";
-            String oldP3 = compactBase + oldNum + "_";
-            String newP3 = compactBase + nextNum + "_";
-            for (GraphNode n : copyGraph.getNodes()) {
-                if (n.textParam != null && !n.textParam.isEmpty()) {
-                    String tp = n.textParam;
-                    if (!compactBase.isEmpty()) {
-                        tp = tp.replace(oldP1, newP1).replace(oldP3, newP3);
-                    }
-                    tp = tp.replace(oldP2, newP2);
-                    n.textParam = tp;
+            String compactBase = prefixPart.replace("_", "");
+            String oNum = Integer.toString(oldNum);
+            String nNum = Integer.toString(nextNum);
+            java.util.function.Function<String, String> remap = s -> {
+                if (s == null || s.isEmpty()) return s;
+                String r = s.replace("net" + oNum + ".", "net" + nNum + ".")
+                            .replace("net" + oNum + "_", "net" + nNum + "_")
+                            .replace("子网" + oNum, "子网" + nNum);
+                if (!compactBase.isEmpty() && !compactBase.equals("子网") && !compactBase.equals("net")) {
+                    r = r.replace(compactBase + oNum + ".", compactBase + nNum + ".")
+                         .replace(compactBase + oNum + "_", compactBase + nNum + "_");
                 }
+                return r;
+            };
+            for (GraphNode n : copyGraph.getNodes()) {
+                if (n.textParam != null && !n.textParam.isEmpty()) n.textParam = remap.apply(n.textParam);
+                if (n.itemParamA != null && !n.itemParamA.isEmpty()) n.itemParamA = remap.apply(n.itemParamA);
             }
+            for (NodeGraph.LabelBox lb : copyGraph.getLabelBoxes()) {
+                if (lb.title != null) lb.title = remap.apply(lb.title);
+            }
+            for (NodeGraph.StickyNote sn : copyGraph.getStickyNotes()) {
+                if (sn.text != null) sn.text = remap.apply(sn.text);
+            }
+            // 同步更新子网默认顺序变量，避免新克隆子网与原模板同序
+            java.util.Map<String, Double> remappedVars = new java.util.LinkedHashMap<>();
+            for (java.util.Map.Entry<String, Double> ve : copyGraph.getDeclaredVariables().entrySet()) {
+                String newKey = remap.apply(ve.getKey());
+                double newVal = newKey.endsWith("默认顺序") ? (double) nextNum : ve.getValue();
+                remappedVars.put(newKey, newVal);
+            }
+            copyGraph.getDeclaredVariables().clear();
+            copyGraph.getDeclaredVariables().putAll(remappedVars);
             cloned.graphNbt = copyGraph.toWorkingCanvasNbt();
         }
         return cloned;
