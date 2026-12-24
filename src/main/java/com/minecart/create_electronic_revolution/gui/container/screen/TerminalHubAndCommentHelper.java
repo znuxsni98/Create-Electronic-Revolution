@@ -152,7 +152,7 @@ final class TerminalHubAndCommentHelper {
             String freq = (info.frequency() != null && !info.frequency().isEmpty()) ? info.frequency() : info.label();
             if (freq == null || freq.isEmpty()) continue;
             freqs.add(freq);
-            labels.add(info.label() != null && !info.label().isEmpty() ? info.label() : freq);
+            labels.add(freq != null && !freq.isEmpty() ? freq : info.label());
         }
         for (GroupTreeData.GroupNode child : grp.children) {
             collectGroupDevicesRec(child, devMap, actuatorMode, freqs, labels);

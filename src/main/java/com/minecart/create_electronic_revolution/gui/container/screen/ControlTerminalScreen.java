@@ -788,7 +788,8 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
                 } else if (row.itemKey() != null) {
                     WirelessNetworkManager.NetworkDeviceInfo dev = devMap.get(row.itemKey());
                     if (dev == null) continue;
-                    String shortLabel = dev.label().length() > 6 ? dev.label().substring(0, 6) + ".." : dev.label();
+                    String displayName = (dev.frequency() != null && !dev.frequency().isBlank()) ? dev.frequency().trim() : dev.label();
+                    String shortLabel = displayName.length() > 6 ? displayName.substring(0, 6) + ".." : displayName;
                     if (!dev.bound()) {
                         int bindW = 24;
                         int scanDevW = fullW - bindW - 2;
@@ -1958,7 +1959,8 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
         if (be == null || dev == null) return;
         ModMessages.sendToServer(new TerminalActionPacket(
                 be.getBlockPos(), TerminalActionPacket.Action.BIND_DEVICE, dev.pos()));
-        showToast("已请求接入: " + dev.label());
+        String dn = (dev.frequency() != null && !dev.frequency().isBlank()) ? dev.frequency() : dev.label();
+        showToast("已请求接入: " + dn);
     }
 
     @Override

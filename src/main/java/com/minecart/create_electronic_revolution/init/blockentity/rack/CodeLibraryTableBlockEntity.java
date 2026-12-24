@@ -33,7 +33,8 @@ import java.util.List;
 import java.util.stream.Stream;
 
 /**
- * 代码库工作台方块实体：
+ * 代码库工作台方块实体（机械动力蓝图桌双槽位风格）：
+ * - 槽 0 为输入/上传盘槽，槽 1 为下载烧录完成输出槽；
  * - 真实分步进度条（按程序数据字节量计算写入/读取耗时，并非纯装饰）；
  * - 老旧硬盘（OldHardDriveItem）禁止上传，防止战利品预制盘被直接导出绕过；
  * - 文件存储在 <gameDir>/cer_code_library/*.json，方便跨存档/玩家分享。
@@ -46,12 +47,12 @@ public class CodeLibraryTableBlockEntity extends BlockEntity implements MenuProv
 
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
 
-    private final ItemStackHandler inventory = new ItemStackHandler(1) {
+    private final ItemStackHandler inventory = new ItemStackHandler(2) {
         @Override
         protected void onContentsChanged(int slot) {
             setChanged();
-            // 若盘被取出则中止进行中的传输
-            if (getStackInSlot(0).isEmpty() && activeTask != TASK_NONE) {
+            // 若输入槽磁盘被取出则中止进行中的传输
+            if (slot == 0 && getStackInSlot(0).isEmpty() && activeTask != TASK_NONE) {
                 cancelTask("磁盘已取出，传输中止");
             }
         }
@@ -128,7 +129,7 @@ public class CodeLibraryTableBlockEntity extends BlockEntity implements MenuProv
         if (level == null || level.isClientSide) return false;
         ItemStack stack = inventory.getStackInSlot(0);
         if (stack.isEmpty()) {
-            setStatus("槽位为空，请先放入程序盘");
+            setStatus("左侧槽位为空，请先放入程序盘");
             return false;
         }
         if (stack.getItem() instanceof OldHardDriveItem) {
@@ -168,12 +169,12 @@ public class CodeLibraryTableBlockEntity extends BlockEntity implements MenuProv
         if (level == null || level.isClientSide) return false;
         ItemStack stack = inventory.getStackInSlot(0);
         if (stack.isEmpty() || !(stack.getItem() instanceof ProgramDiskItem)) {
-            setStatus("请放入空白/可写程序盘以下载");
+            setStatus("请在左侧槽位放入可写程序盘");
             return false;
         }
         String clean = sanitizeFileName(rawFileName);
         if (clean.isEmpty()) {
-            setStatus("请先在代码库列表中选择一个 .json 文件");
+            setStatus("请先选择或输入一个 .json 代码文件");
             return false;
         }
         if (!clean.endsWith(".json")) clean += ".json";
@@ -220,10 +221,20 @@ public class CodeLibraryTableBlockEntity extends BlockEntity implements MenuProv
                     JsonObject obj = GSON.fromJson(pendingPayload, JsonObject.class);
                     if (obj != null && obj.has("snbt")) {
                         CompoundTag nbt = TagParser.parseTag(obj.get("snbt").getAsString());
-                        ProgramDiskItem.setGraphData(stack, nbt);
+                        ItemStack written = stack.copy();
+                        written.setCount(1);
+                        ProgramDiskItem.setGraphData(written, nbt);
                         String title = obj.has("name") ? obj.get("name").getAsString() : pendingFileName;
-                        stack.setHoverName(Component.literal("程序盘 [" + title + "]"));
-                        setStatus("下载烧录完成：" + pendingFileName);
+                        written.setHoverName(Component.literal("程序盘 [" + title + "]"));
+                        // 像机械动力蓝图桌一样：右侧输出槽为空时自动将成品盘输出到右槽
+                        if (inventory.getStackInSlot(1).isEmpty()) {
+                            stack.shrink(1);
+                            inventory.setStackInSlot(0, stack);
+                            inventory.setStackInSlot(1, written);
+                        } else {
+                            inventory.setStackInSlot(0, written);
+                        }
+                        setStatus("烧录完成：" + pendingFileName);
                     } else {
                         setStatus("不支持的 JSON 格式（缺少 snbt 字段）");
                     }
@@ -279,7 +290,16 @@ public class CodeLibraryTableBlockEntity extends BlockEntity implements MenuProv
     @Override
     public void load(CompoundTag tag) {
         super.load(tag);
-        if (tag.contains("Inv")) inventory.deserializeNBT(tag.getCompound("Inv"));
+        if (tag.contains("Inv")) {
+            CompoundTag invTag = tag.getCompound("Inv");
+            inventory.deserializeNBT(invTag);
+            // 兼容旧存档单槽位 NBT，确保始终保持 2 槽位
+            if (inventory.getSlots() < 2) {
+                ItemStack s0 = inventory.getSlots() > 0 ? inventory.getStackInSlot(0).copy() : ItemStack.EMPTY;
+                inventory.setSize(2);
+                inventory.setStackInSlot(0, s0);
+            }
+        }
         statusMessage = tag.getString("Status");
     }
 }

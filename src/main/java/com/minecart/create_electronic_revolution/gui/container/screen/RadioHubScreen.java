@@ -240,7 +240,7 @@ public class RadioHubScreen extends Screen {
                 }
 
                 // 第一行：名称 + 独立 ID
-                String title = dev.label();
+                String title = (dev.frequency() != null && !dev.frequency().isBlank()) ? dev.frequency() : dev.label();
                 if (dev.frequency() != null && !dev.frequency().isBlank()) {
                     title += "  §8ID:" + dev.frequency();
                 }

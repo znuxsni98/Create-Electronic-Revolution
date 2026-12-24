@@ -746,7 +746,7 @@ final class TerminalGroupManagerOverlay {
                                 gui.renderItem(devIcon, 0, 0);
                                 gui.pose().popPose();
                             }
-                            String devName = (dev.label() != null && !dev.label().isBlank()) ? dev.label() : dev.deviceType();
+                            String devName = (dev.frequency() != null && !dev.frequency().isBlank()) ? dev.frequency() : ((dev.label() != null && !dev.label().isBlank()) ? dev.label() : dev.deviceType());
                             String idSuffix = (dev.frequency() != null && !dev.frequency().isBlank() && !dev.frequency().equals(devName))
                                     ? (" §8#" + dev.frequency()) : "";
                             String valSuffix = " §7=" + ControlTerminalScreen.formatValue(dev.liveValue());
