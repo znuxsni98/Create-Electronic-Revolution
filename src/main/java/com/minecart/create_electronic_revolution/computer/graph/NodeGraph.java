@@ -243,6 +243,13 @@ public class NodeGraph {
         }
         tag.put("StickyNotes", noteList);
         tag.putInt("NextStickyNoteId", nextStickyNoteId);
+        if (!declaredVariables.isEmpty()) {
+            CompoundTag varTag = new CompoundTag();
+            for (Map.Entry<String, Double> entry : declaredVariables.entrySet()) {
+                varTag.putDouble(entry.getKey(), entry.getValue());
+            }
+            tag.put("Variables", varTag);
+        }
         return tag;
     }
 
@@ -283,6 +290,12 @@ public class NodeGraph {
             if (note.id > maxNoteId) maxNoteId = note.id;
         }
         nextStickyNoteId = Math.max(tag.getInt("NextStickyNoteId"), maxNoteId + 1);
+        if (tag.contains("Variables", Tag.TAG_COMPOUND)) {
+            CompoundTag varTag = tag.getCompound("Variables");
+            for (String key : varTag.getAllKeys()) {
+                declaredVariables.put(key, varTag.getDouble(key));
+            }
+        }
     }
 
     public void removeModuleFromLibrary(String moduleId) {

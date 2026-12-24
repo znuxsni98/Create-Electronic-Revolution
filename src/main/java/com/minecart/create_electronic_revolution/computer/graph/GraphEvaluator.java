@@ -1385,9 +1385,16 @@ public class GraphEvaluator {
                 subEval.recompile(item.parsed());
                 fileCallNbtHash.put(callKey, nbtHash);
             }
-            subEval.variables.putAll(this.variables);
+            // 先保证子网自身声明的变量（默认转速/每转应力/默认顺序）生效，再补充主网共享变量
+            for (Map.Entry<String, Double> ve : item.parsed().getDeclaredVariables().entrySet()) {
+                subEval.variables.putIfAbsent(ve.getKey(), ve.getValue());
+            }
+            for (Map.Entry<String, Double> ve : this.variables.entrySet()) {
+                subEval.variables.putIfAbsent(ve.getKey(), ve.getValue());
+            }
             subEval.internalBus.putAll(this.internalBus);
-            subEval.fileCallArgs = new double[]{remBudget, masterEn, finalOrder, 0.0};
+            // 对齐子网 file_input 引脚顺序：[0]=最终顺位, [1]=剩余应力预算, [2]=无序默认倍率(1.0), [3]=主网总开关
+            subEval.fileCallArgs = new double[]{finalOrder, remBudget, 1.0, masterEn};
             subEval.fileCallResults = new double[]{remBudget, 0.0, 0.0};
             subEval.evaluate(level, item.parsed(), incomingRedstone, timingUnlocked);
             this.variables.putAll(subEval.variables);

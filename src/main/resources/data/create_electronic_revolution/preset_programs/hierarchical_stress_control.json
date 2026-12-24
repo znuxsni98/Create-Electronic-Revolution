@@ -1257,7 +1257,7 @@
         },
         {
           "id": 26,
-          "type": "channel_out",
+          "type": "net_device_actuate",
           "x": 1420,
           "y": 240,
           "textParam": "net1.clutch"
@@ -1794,7 +1794,7 @@
         },
         {
           "id": 26,
-          "type": "channel_out",
+          "type": "net_device_actuate",
           "x": 1420,
           "y": 240,
           "textParam": "net2.clutch"
