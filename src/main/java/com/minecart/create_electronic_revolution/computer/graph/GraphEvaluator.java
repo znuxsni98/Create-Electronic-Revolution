@@ -348,6 +348,9 @@ public class GraphEvaluator {
     }
 
     public void evaluate(Level level, NodeGraph graph, int incomingRedstone, boolean timingUnlocked) {
+        if (callDepth == 0 && tryEvaluateAsActiveSubnet(level, graph, incomingRedstone, timingUnlocked)) {
+            return;
+        }
         evaluateWithInjectedInputs(level, graph, incomingRedstone, timingUnlocked, Collections.emptyMap());
     }
 
@@ -706,7 +709,7 @@ public class GraphEvaluator {
         this.lastInjectedInputs.clear();
         this.lastInjectedInputs.putAll(injectedInputs);
         if (callDepth == 0 && internalBus.containsKey("main.avail_budget")) {
-            autoDispatchSubnets(level, graph, incomingRedstone, timingUnlocked);
+            autoDispatchSubnets(level, graph, incomingRedstone, timingUnlocked, false);
         }
         this.initialized = true;
     }
@@ -1318,7 +1321,77 @@ public class GraphEvaluator {
      * 按「有顺序 > 无顺序、冲突自动顺延」规则排序并依次传递剩余应力预算执行。
      * 玩家只需克隆任意子网文件并在子网内配置参数即可自动接入调度，无需修改主网调度文件。
      */
-    private void autoDispatchSubnets(Level level, NodeGraph graph, int incomingRedstone, boolean timingUnlocked) {
+    private static boolean isRealSubnetEntry(ProjectFileTree.Entry e, Set<String> subnetFolderIds) {
+        if (e == null || e.folder || e.name == null) return false;
+        String lower = e.name.toLowerCase(java.util.Locale.ROOT);
+        if (e.name.contains("排序") || lower.contains("sort")) return false;
+        if (subnetFolderIds.contains(e.parentId)) return true;
+        return e.name.matches("^子网\\d+.*") || lower.matches("^net_?\\d+.*");
+    }
+
+    /**
+     * 当玩家在编辑器中切到某个子网标签页（含 file_input）查看或调试时，
+     * 自动在后台继续运行项目中的主网调度文件（发布 main.avail_budget），并把当前激活子网纳入调度，
+     * 同时将该子网的实时节点输出回填到主评估器，防止切到子网页后预算/总开关归零导致转速变 0。
+     */
+    private boolean tryEvaluateAsActiveSubnet(Level level, NodeGraph graph, int incomingRedstone, boolean timingUnlocked) {
+        if (graph == null) return false;
+        boolean hasFileInput = false;
+        boolean sendsMainBudget = false;
+        for (GraphNode n : graph.getNodes()) {
+            if (n.type == NodeType.FILE_INPUT) hasFileInput = true;
+            if (n.type == NodeType.FILE_BUS_SEND && "main.avail_budget".equals(n.textParam)) sendsMainBudget = true;
+        }
+        if (!hasFileInput || sendsMainBudget) return false;
+
+        ProjectFileTree tree = graph.getProjectTree();
+        if (tree == null) return false;
+        String activeId = tree.getActiveFileId();
+
+        ProjectFileTree.Entry mainEntry = null;
+        NodeGraph mainGraph = null;
+        for (ProjectFileTree.Entry e : tree.getEntries()) {
+            if (e == null || e.folder || e.id.equals(activeId)) continue;
+            if (e.graphNbt == null || e.graphNbt.isEmpty()) continue;
+            NodeGraph parsed = NodeGraph.fromNbt(e.graphNbt);
+            for (GraphNode n : parsed.getNodes()) {
+                if (n.type == NodeType.FILE_BUS_SEND && "main.avail_budget".equals(n.textParam)) {
+                    mainEntry = e;
+                    mainGraph = parsed;
+                    break;
+                }
+            }
+            if (mainEntry != null) break;
+        }
+        if (mainEntry == null || mainGraph == null) return false;
+
+        // 1. 后台运行主网调度文件，保持 main.avail_budget 与 main.master_enable 实时刷新
+        String mainKey = "auto_main_" + mainEntry.id;
+        GraphEvaluator mainEval = fileCallEvaluators.computeIfAbsent(mainKey, k -> new GraphEvaluator());
+        mainEval.callDepth = 1;
+        mainEval.rootProjectTree = tree;
+        int mainHash = mainEntry.graphNbt.hashCode();
+        Integer prevMainHash = fileCallNbtHash.get(mainKey);
+        if (prevMainHash == null || prevMainHash != mainHash || !mainEval.initialized) {
+            mainEval.recompile(mainGraph);
+            fileCallNbtHash.put(mainKey, mainHash);
+        }
+        for (Map.Entry<String, Double> ve : mainGraph.getDeclaredVariables().entrySet()) {
+            mainEval.variables.putIfAbsent(ve.getKey(), ve.getValue());
+        }
+        mainEval.evaluate(level, mainGraph, incomingRedstone, timingUnlocked);
+        this.variables.putAll(mainEval.variables);
+        this.internalBus.putAll(mainEval.internalBus);
+
+        // 2. 连同当前正在查看的子网标签页一起按顺位调度，并将当前子网的实时值回显到编辑器
+        autoDispatchSubnets(level, graph, incomingRedstone, timingUnlocked, true);
+        this.lastIncomingRedstone = incomingRedstone;
+        this.lastTimingUnlocked = timingUnlocked;
+        this.initialized = true;
+        return true;
+    }
+
+    private void autoDispatchSubnets(Level level, NodeGraph graph, int incomingRedstone, boolean timingUnlocked, boolean includeActive) {
         ProjectFileTree tree = this.rootProjectTree != null ? this.rootProjectTree : graph.getProjectTree();
         if (tree == null) return;
         String activeId = tree.getActiveFileId();
@@ -1328,17 +1401,21 @@ public class GraphEvaluator {
                 subnetFolderIds.add(e.id);
             }
         }
-        record SubnetItem(ProjectFileTree.Entry entry, int index, String prefix, int reqOrder, NodeGraph parsed) {}
+        record SubnetItem(ProjectFileTree.Entry entry, int index, String prefix, int reqOrder, NodeGraph parsed, boolean isActive) {}
         List<SubnetItem> items = new ArrayList<>();
         int fallbackIdx = 1;
         for (ProjectFileTree.Entry e : tree.getEntries()) {
-            if (e == null || e.folder || e.id.equals(activeId)) continue;
-            boolean isSubnet = subnetFolderIds.contains(e.parentId)
-                    || e.name.startsWith("子网")
-                    || e.name.toLowerCase(java.util.Locale.ROOT).startsWith("net_");
-            if (!isSubnet) continue;
-            if (e.graphNbt == null || e.graphNbt.isEmpty()) continue;
-            NodeGraph sub = NodeGraph.fromNbt(e.graphNbt);
+            if (e == null || e.folder) continue;
+            boolean isActive = e.id.equals(activeId);
+            if (isActive && !includeActive) continue;
+            if (!isRealSubnetEntry(e, subnetFolderIds)) continue;
+            NodeGraph sub;
+            if (isActive) {
+                sub = graph;
+            } else {
+                if (e.graphNbt == null || e.graphNbt.isEmpty()) continue;
+                sub = NodeGraph.fromNbt(e.graphNbt);
+            }
             int idx = fallbackIdx++;
             java.util.regex.Matcher m = java.util.regex.Pattern.compile("(\\d+)").matcher(e.name);
             if (m.find()) {
@@ -1357,7 +1434,7 @@ public class GraphEvaluator {
             }
             int reqOrd = mainOv > 0.5 ? (int) Math.round(mainOv)
                     : (subOrd > 0.5 ? (int) Math.round(subOrd) : (int) Math.round(defOrd));
-            items.add(new SubnetItem(e, idx, prefix, reqOrd, sub));
+            items.add(new SubnetItem(e, idx, prefix, reqOrd, sub, isActive));
         }
         if (items.isEmpty()) return;
 
@@ -1379,9 +1456,11 @@ public class GraphEvaluator {
             GraphEvaluator subEval = fileCallEvaluators.computeIfAbsent(callKey, k -> new GraphEvaluator());
             subEval.callDepth = this.callDepth + 1;
             subEval.rootProjectTree = tree;
-            int nbtHash = item.entry().graphNbt.hashCode();
+            int nbtHash = item.isActive()
+                    ? (item.parsed().getNodes().size() * 31 + item.parsed().getWires().size())
+                    : item.entry().graphNbt.hashCode();
             Integer prevHash = fileCallNbtHash.get(callKey);
-            if (prevHash == null || prevHash != nbtHash || !subEval.initialized) {
+            if (item.isActive() || prevHash == null || prevHash != nbtHash || !subEval.initialized) {
                 subEval.recompile(item.parsed());
                 fileCallNbtHash.put(callKey, nbtHash);
             }
@@ -1399,6 +1478,15 @@ public class GraphEvaluator {
             subEval.evaluate(level, item.parsed(), incomingRedstone, timingUnlocked);
             this.variables.putAll(subEval.variables);
             this.internalBus.putAll(subEval.internalBus);
+            if (item.isActive()) {
+                this.lastOutputs.clear();
+                this.lastOutputs.putAll(subEval.lastOutputs);
+                this.lastMultiOutputs.clear();
+                this.lastMultiOutputs.putAll(subEval.lastMultiOutputs);
+                this.activeCreateLinks.clear();
+                this.activeCreateLinks.putAll(subEval.activeCreateLinks);
+                this.lastRedstoneOutput = subEval.lastRedstoneOutput;
+            }
             remBudget = Math.max(0.0, subEval.fileCallResults[0]);
             double actualRpm = subEval.fileCallResults[1];
             SimpleChannelBus.write(level, "main.disp_order" + item.index(), finalOrder);
