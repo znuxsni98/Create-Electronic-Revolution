@@ -1130,9 +1130,7 @@ public class ControlConsoleBlockEntity extends BlockEntity implements NetworkCon
                 : "";
         for (ConsoleWidget w : widgets) {
             if (w == null) continue;
-            String effCh = (w.channel == null || w.channel.isBlank())
-                    ? (TYPE_NAMES[Math.max(0, Math.min(TYPE_KEYPAD, w.type))] + "-" + w.id)
-                    : w.channel.trim();
+            String effCh = effectiveChannel(w);
             boolean isActuator = (w.type == TYPE_GAUGE || w.type == TYPE_LAMP || w.type == TYPE_MINI_DISPLAY);
             String baseLbl = (w.label == null || w.label.isBlank())
                     ? TYPE_NAMES[Math.max(0, Math.min(TYPE_KEYPAD, w.type))]
@@ -1150,12 +1148,24 @@ public class ControlConsoleBlockEntity extends BlockEntity implements NetworkCon
         WirelessNetworkManager.registerLoadedConsoleWidgets(level, pos, entries, boundTerminal);
     }
 
+    public static String effectiveChannel(ConsoleWidget w) {
+        if (w == null) return "";
+        if (w.channel != null && !w.channel.isBlank()) {
+            return w.channel.trim();
+        }
+        return TYPE_NAMES[Math.max(0, Math.min(TYPE_KEYPAD, w.type))] + "-" + w.id;
+    }
+
     private void pushOutputChannels(Level level) {
         for (ConsoleWidget w : widgets) {
+            if (w == null) continue;
+            String ch = effectiveChannel(w);
+            if (ch.isEmpty()) continue;
             boolean isOutput = w.type == TYPE_LEVER || w.type == TYPE_SWITCH || w.type == TYPE_SLIDER
-                    || w.type == TYPE_DIAL || w.type == TYPE_KEYPAD || (w.type == TYPE_BUTTON && w.pulseTicks > 0);
-            if (isOutput && w.channel != null && !w.channel.isBlank()) {
-                SimpleChannelBus.write(level, w.channel, w.currentValue);
+                    || w.type == TYPE_DIAL || w.type == TYPE_KEYPAD || w.type == TYPE_BUTTON;
+            if (isOutput) {
+                double outVal = (w.type == TYPE_BUTTON) ? (w.pulseTicks > 0 ? 1.0 : 0.0) : w.currentValue;
+                SimpleChannelBus.write(level, ch, outVal);
             }
         }
     }
@@ -1163,9 +1173,12 @@ public class ControlConsoleBlockEntity extends BlockEntity implements NetworkCon
     private boolean pollInputChannels(Level level) {
         boolean changed = false;
         for (ConsoleWidget w : widgets) {
+            if (w == null) continue;
+            String ch = effectiveChannel(w);
+            if (ch.isEmpty()) continue;
             boolean isInput = w.type == TYPE_LAMP || w.type == TYPE_MINI_DISPLAY || w.type == TYPE_GAUGE;
-            if (isInput && w.channel != null && !w.channel.isBlank()) {
-                double next = SimpleChannelBus.read(level, w.channel);
+            if (isInput) {
+                double next = SimpleChannelBus.read(level, ch);
                 if (Math.abs(next - w.currentValue) > 1e-4) {
                     w.currentValue = next;
                     changed = true;

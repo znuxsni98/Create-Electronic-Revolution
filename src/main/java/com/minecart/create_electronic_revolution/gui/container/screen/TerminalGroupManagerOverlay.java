@@ -3,6 +3,7 @@ package com.minecart.create_electronic_revolution.gui.container.screen;
 import com.minecart.create_electronic_revolution.gui.widget.CreateStyleButton;
 
 import com.minecart.create_electronic_revolution.computer.graph.GraphNode;
+import com.minecart.create_electronic_revolution.client.render.ClientDeviceLocator;
 import com.minecart.create_electronic_revolution.computer.graph.GroupTreeData;
 import com.minecart.create_electronic_revolution.computer.graph.NodeGraph;
 import com.minecart.create_electronic_revolution.computer.graph.NodeType;
@@ -535,11 +536,17 @@ final class TerminalGroupManagerOverlay {
                         }
                     }
                     if (dev == null) return false;
-                    if (mouseX >= vx + 194 && mouseX <= vx + 242) {
+                    if (mouseX >= vx + 194 && mouseX <= vx + 220) {
+                        String dName = (dev.frequency() != null && !dev.frequency().isBlank()) ? dev.frequency() : dev.label();
+                        ClientDeviceLocator.locate(dev.pos(), dName);
+                        host.onClose();
+                        return true;
+                    }
+                    if (mouseX >= vx + 224 && mouseX <= vx + 258) {
                         host.spawnNetworkDeviceNode(NodeType.NET_DEVICE_READ, dev);
                         return true;
                     }
-                    if (mouseX >= vx + 248 && mouseX <= vx + 298) {
+                    if (mouseX >= vx + 262 && mouseX <= vx + 298) {
                         host.spawnNetworkDeviceNode(NodeType.NET_DEVICE_ACTUATE, dev);
                         return true;
                     }
@@ -700,7 +707,16 @@ final class TerminalGroupManagerOverlay {
                     drawGroupIconBtn(gui, vx + 272, ry + 1, 22, 13, 3, mouseX, mouseY, 0xFF6B3532);
                 } else if (row.itemKey() != null) {
                     String key = row.itemKey();
-                    gui.fill(vx + 10, ry, vx + PANEL_W - 10, ry + 15, (i % 2 == 0) ? 0xFF3A291F : 0xFF33241B);
+                    boolean inGrp = row.depth() > 0;
+                    int bgCol = inGrp
+                            ? ((i % 2 == 0) ? 0xFF2B2E36 : 0xFF252830)
+                            : ((i % 2 == 0) ? 0xFF3A291F : 0xFF33241B);
+                    gui.fill(vx + 10, ry, vx + PANEL_W - 10, ry + 15, bgCol);
+                    if (inGrp) {
+                        int bx = vx + 10 + Math.max(0, indent - 6);
+                        gui.fill(bx, ry, bx + 1, ry + 15, 0xFFD9A84E);
+                        gui.fill(bx, ry + 7, bx + 5, ry + 8, 0xFFD9A84E);
+                    }
                     drawMiniPill(gui, font, vx + 166, ry + 1, 24, 13, "组", mouseX, mouseY, 0xFF4C4338);
 
                     if (activeTab == 0) {
@@ -754,8 +770,16 @@ final class TerminalGroupManagerOverlay {
                             String lbl = font.plainSubstrByWidth(devName + idSuffix + valSuffix, maxTextW);
                             gui.drawString(font, lbl, iconX + 14, ry + 4, dev.online() ? 0xFF9BE8B4 : 0xFFE89B90, false);
 
-                            drawMiniPill(gui, font, vx + 194, ry + 1, 48, 13, "读信息", mouseX, mouseY, 0xFF3B5A47);
-                            drawMiniPill(gui, font, vx + 248, ry + 1, 50, 13, "操作设备", mouseX, mouseY, 0xFF5A4530);
+                            drawMiniPill(gui, font, vx + 194, ry + 1, 26, 13, "定位", mouseX, mouseY, 0xFF2B5B6E);
+                            drawMiniPill(gui, font, vx + 224, ry + 1, 34, 13, "读信息", mouseX, mouseY, 0xFF3B5A47);
+                            drawMiniPill(gui, font, vx + 262, ry + 1, 36, 13, "控设备", mouseX, mouseY, 0xFF5A4530);
+                            if (mouseX >= vx + 10 && mouseX <= vx + PANEL_W - 10 && mouseY >= ry && mouseY < ry + 15) {
+                                String posTxt = String.format("详情: %s | 坐标 (%d, %d, %d) | %s",
+                                        devName, dev.pos().getX(), dev.pos().getY(), dev.pos().getZ(),
+                                        dev.online() ? "在线" : "离线");
+                                gui.fill(vx + 8, vy + PANEL_H - 16, vx + PANEL_W - 8, vy + PANEL_H - 3, 0xE018222B);
+                                gui.drawString(font, font.plainSubstrByWidth(posTxt, PANEL_W - 22), vx + 12, vy + PANEL_H - 13, 0xFF9DF2FF, false);
+                            }
                         }
                     }
                 }

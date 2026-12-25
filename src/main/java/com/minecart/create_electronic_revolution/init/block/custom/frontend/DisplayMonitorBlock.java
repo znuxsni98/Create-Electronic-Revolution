@@ -142,7 +142,10 @@ public class DisplayMonitorBlock extends DirectionalBlock implements EntityBlock
             return InteractionResult.sidedSuccess(level.isClientSide);
         }
 
-        // 3. 普通右键 -> 显示状态
+        // 3. 仅空手点击屏幕正面时显示状态，其余情况放行以允许在侧面/背面/顶底正常放置方块、线缆或连接器
+        if (!held.isEmpty() || hit.getDirection() != facing) {
+            return InteractionResult.PASS;
+        }
         if (!level.isClientSide) {
             DisplayMonitorBlockEntity ctrl = monitor.resolveController();
             String pwr = ctrl.isPowered()
@@ -160,7 +163,7 @@ public class DisplayMonitorBlock extends DirectionalBlock implements EntityBlock
      * 仿机械动力动力合成器：根据点击位置返回共面 4 方向中最靠近的相邻方块方向。
      */
     @Nullable
-    private static Direction detectCrafterSeamDirection(Direction facing, BlockPos pos, BlockHitResult hit) {
+    public static Direction detectCrafterSeamDirection(Direction facing, BlockPos pos, BlockHitResult hit) {
         Direction rightDir = DisplayMonitorBlockEntity.getRightDir(facing);
         Direction leftDir = rightDir.getOpposite();
         Direction upDir = DisplayMonitorBlockEntity.getUpDir(facing);

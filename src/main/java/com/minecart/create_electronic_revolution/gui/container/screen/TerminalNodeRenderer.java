@@ -251,6 +251,30 @@ final class TerminalNodeRenderer {
         renderNodeFooter(gui, font, node, liveValue, multiVals, outNames, timingUnlocked, logicMathWarn, nx, footY, nodeW);
     }
 
+
+    private String resolveDeviceGroupName(String freq) {
+        if (freq == null || freq.isBlank()) return "";
+        ControlTerminalBlockEntity netBe = s.getMenu().getBlockEntity();
+        if (netBe == null) return "";
+        for (WirelessNetworkManager.NetworkDeviceInfo dev : netBe.getNetworkDevices()) {
+            if (freq.equals(dev.frequency()) || freq.equals(dev.label())) {
+                java.util.UUID gid = s.getLocalGraph().getNetworkGroups().findGroupOfItem(dev.deviceKey());
+                if (gid != null) {
+                    com.minecart.create_electronic_revolution.computer.graph.GroupTreeData.GroupNode g =
+                            s.getLocalGraph().getNetworkGroups().findGroup(gid);
+                    if (g != null && g.name != null && !g.name.isBlank()) {
+                        return g.name.trim();
+                    }
+                }
+                if (dev.autoGroupName() != null && !dev.autoGroupName().isBlank()) {
+                    return dev.autoGroupName().trim();
+                }
+                break;
+            }
+        }
+        return "";
+    }
+
     private String formatParamRowText(GraphNode node) {
         return switch (node.type) {
             case CONSTANT -> String.format("-  %.1f  +", node.paramA);
@@ -299,12 +323,18 @@ final class TerminalNodeRenderer {
                 yield (node.itemParamA == null || node.itemParamA.isBlank()) ? ("@" + ch) : "";
             }
             case NET_DEVICE_READ, NET_DEVICE_ACTUATE, STOCK_READ, STOCK_REQUEST, TRAIN_STATUS -> {
-                // 优先直接显示玩家在网络连接器里设置的自定义设备名称（textParam / frequency），与图3和左侧设备列表保持完全一致
+                // 优先直接显示玩家在网络连接器里设置的自定义设备名称；若设备属于某个分组，则一并显示 [组名]
                 String freq = (node.textParam == null || node.textParam.isEmpty()) ? "" : node.textParam.trim();
                 String cachedLbl = (node.itemParamA != null && !node.itemParamA.isEmpty()
                         && !CreateFilterHelper.isFilterParam(node.itemParamA)
                         && !node.itemParamA.contains(":")) ? node.itemParamA.trim() : "";
                 String txt = !freq.isEmpty() ? freq : (!cachedLbl.isEmpty() ? cachedLbl : "未指定设备");
+                String grpName = resolveDeviceGroupName(freq);
+                if (!grpName.isEmpty()) {
+                    String shortGrp = grpName.length() > 5 ? grpName.substring(0, 5) + ".." : grpName;
+                    String full = "[" + shortGrp + "] " + txt;
+                    yield full.length() > 15 ? full.substring(0, 15) + ".." : full;
+                }
                 yield txt.length() > 12 ? txt.substring(0, 12) + ".." : txt;
             }
             case VAR_GET, VAR_SET -> {

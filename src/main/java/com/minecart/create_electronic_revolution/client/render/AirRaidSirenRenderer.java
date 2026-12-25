@@ -7,7 +7,11 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.math.Axis;
 import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.blockentity.BlockEntityRenderer;
+import com.simibubi.create.AllPartialModels;
+import com.simibubi.create.content.kinetics.base.KineticBlockEntityRenderer;
+import net.createmod.catnip.render.CachedBuffers;
+import net.createmod.catnip.render.SuperByteBuffer;
+import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
 import net.minecraft.core.Direction;
 import net.minecraft.resources.ResourceLocation;
@@ -19,7 +23,7 @@ import net.minecraft.world.level.block.state.BlockState;
  * - 传动轴严格对齐 y = 0.50F (8/16) 机械动力标准轴心，且旋转方向与连接的 Create 传动杆完全一致；
  * - 前段正八边形开槽定子鼓室 + 内部高速旋转的铜质 8 叶风轮，中段安山岩机壳 + 黄铜箍 + 螺栓底座。
  */
-public class AirRaidSirenRenderer implements BlockEntityRenderer<AirRaidSirenBlockEntity> {
+public class AirRaidSirenRenderer extends KineticBlockEntityRenderer<AirRaidSirenBlockEntity> {
 
     private static final int OCTAGON = 8;
     private static final ResourceLocation ANDESITE_TEX =
@@ -32,20 +36,25 @@ public class AirRaidSirenRenderer implements BlockEntityRenderer<AirRaidSirenBlo
             ResourceLocation.fromNamespaceAndPath("create", "textures/block/axis.png");
 
     public AirRaidSirenRenderer(BlockEntityRendererProvider.Context ctx) {
+        super(ctx);
     }
 
     @Override
-    public void render(AirRaidSirenBlockEntity be, float partialTick, PoseStack poseStack,
-                       MultiBufferSource bufferSource, int packedLight, int packedOverlay) {
+    protected void renderSafe(AirRaidSirenBlockEntity be, float partialTick, PoseStack poseStack,
+                              MultiBufferSource bufferSource, int packedLight, int packedOverlay) {
         BlockState state = be.getBlockState();
         Direction facing = state.hasProperty(AirRaidSirenBlock.HORIZONTAL_FACING)
                 ? state.getValue(AirRaidSirenBlock.HORIZONTAL_FACING)
                 : Direction.SOUTH;
 
-        // 修正旋转方向，使其与 Create 水平传动轴旋转方向严格一致
+        // 1. 直接调用机械动力官方半轴模型与标准旋转变换，确保与连接的 Create 传动杆零偏差无缝对齐
+        SuperByteBuffer shaftBuf = CachedBuffers.partialFacing(AllPartialModels.SHAFT_HALF, state, facing.getOpposite());
+        standardKineticRotationTransform(shaftBuf, be, packedLight)
+                .renderInto(poseStack, bufferSource.getBuffer(RenderType.solid()));
+
+        // 风轮采用机械动力官方角度同步，保持与传动轴完全一致的转向与相位
         float axisSign = (facing == Direction.NORTH || facing == Direction.WEST) ? -1.0F : 1.0F;
-        float shaftAngle = be.getShaftAngle(partialTick) * axisSign;
-        float rotorAngle = be.getRotorAngle(partialTick) * axisSign;
+        float rotorAngle = (float) Math.toDegrees(getAngleForBe(be, be.getBlockPos(), facing.getAxis())) * axisSign;
 
         poseStack.pushPose();
         poseStack.translate(0.5, 0.0, 0.5);
@@ -94,14 +103,7 @@ public class AirRaidSirenRenderer implements BlockEntityRenderer<AirRaidSirenBlo
                 0.175F, 0.23F, OCTAGON, true,
                 0.84F, 0.86F, 0.90F, 1.0F, packedLight, packedOverlay);
 
-        // 后段水平旋转 Create 传动轴：直接使用机械动力原生 create:textures/block/axis.png 纹理
-        VertexConsumer shaftVc = Rack3DPrimitives.texturedSolidConsumer(bufferSource, CREATE_AXIS_TEX);
-        poseStack.pushPose();
-        poseStack.mulPose(Axis.YP.rotationDegrees(shaftAngle));
-        Rack3DPrimitives.drawTexturedBox(shaftVc, poseStack, -0.125F, -0.50F, -0.125F, 0.125F, -0.335F, 0.125F,
-                6.0F / 16.0F, 0.0F, 10.0F / 16.0F, 6.0F / 16.0F, 1.0F, 1.0F, 1.0F, 1.0F, packedLight, packedOverlay);
-        poseStack.popPose();
-        ironVc = Rack3DPrimitives.texturedSolidConsumer(bufferSource, ANDESITE_TEX);
+        // 传动轴已由上方 Create 官方 AllPartialModels.SHAFT_HALF 精准渲染
 
         // 前段鼓室后底盘 + 8 根开槽定子铁肋条
         Rack3DPrimitives.drawCylinderY(ironVc, poseStack,

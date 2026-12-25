@@ -1,5 +1,7 @@
 package com.minecart.create_electronic_revolution.gui.container.screen;
 
+import com.minecart.create_electronic_revolution.client.render.ClientDeviceLocator;
+
 import com.minecart.create_electronic_revolution.gui.widget.CreateStyleButton;
 
 import com.minecart.create_electronic_revolution.Config;
@@ -771,52 +773,72 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
                 autoGrpMap.put(info.deviceKey(), info.autoGroupName() == null ? "" : info.autoGroupName());
             }
             localGraph.getNetworkGroups().syncAutoGroups(autoGrpMap);
-            for (GroupTreeData.FlatRow row : localGraph.getNetworkGroups().flatten(devMap.keySet())) {
+            List<GroupTreeData.FlatRow> flatDevRows = localGraph.getNetworkGroups().flatten(devMap.keySet());
+            for (int rIdx = 0; rIdx < flatDevRows.size(); rIdx++) {
+                GroupTreeData.FlatRow row = flatDevRows.get(rIdx);
+                int rowIndent = Math.min(3, row.depth()) * 7;
                 if (row.isGroup() && row.group() != null) {
                     if (!pq.isEmpty() && row.groupItemCount() == 0) continue;
                     GroupTreeData.GroupNode grp = row.group();
-                    String prefix = " ".repeat(Math.min(3, row.depth())) + (grp.collapsed ? "▶ " : "▼ ");
+                    String prefix = (grp.collapsed ? "▶ " : "▼ ");
                     CreateStyleButton grpBtn = new CreateStyleButton(
-                            baseX, 0, fullW, btnH,
+                            baseX + rowIndent, 0, Math.max(36, fullW - rowIndent), btnH,
                             Component.literal(prefix + grp.name + " (" + row.groupItemCount() + ")"),
                             b -> {
                                 localGraph.getNetworkGroups().toggleCollapse(grp.id);
                                 rebuildPaletteButtons();
                             },
-                            CreateStyleButton.Style.WOOD);
+                            CreateStyleButton.Style.BRASS);
                     paletteRows.add(new PaletteRow(grpBtn, null));
                 } else if (row.itemKey() != null) {
                     WirelessNetworkManager.NetworkDeviceInfo dev = devMap.get(row.itemKey());
                     if (dev == null) continue;
+                    boolean inGroup = row.depth() > 0;
+                    boolean isLastChild = inGroup && (rIdx + 1 >= flatDevRows.size()
+                            || flatDevRows.get(rIdx + 1).isGroup()
+                            || flatDevRows.get(rIdx + 1).depth() < row.depth());
+                    String treePrefix = inGroup ? (isLastChild ? "└" : "├") : "";
                     String displayName = (dev.frequency() != null && !dev.frequency().isBlank()) ? dev.frequency().trim() : dev.label();
-                    String shortLabel = displayName.length() > 6 ? displayName.substring(0, 6) + ".." : displayName;
+                    int maxCh = inGroup ? 5 : 6;
+                    String shortLabel = displayName.length() > maxCh ? displayName.substring(0, maxCh) + ".." : displayName;
+                    int itemX = baseX + rowIndent;
+                    int availW = Math.max(40, fullW - rowIndent);
                     if (!dev.bound()) {
                         int bindW = 24;
-                        int scanDevW = fullW - bindW - 2;
+                        int scanDevW = Math.max(20, availW - bindW - 2);
                         CreateStyleButton scanBtn = new CreateStyleButton(
-                                baseX, 0, scanDevW, btnH,
-                                Component.literal("◎" + shortLabel),
+                                itemX, 0, scanDevW, btnH,
+                                Component.literal(treePrefix + "◎" + shortLabel),
                                 b -> requestBindScannedDevice(dev),
-                                CreateStyleButton.Style.PALETTE_ITEM).withAccent(0xFF56B8D8);
+                                CreateStyleButton.Style.PALETTE_ITEM).withAccent(inGroup ? 0xFFE6B84C : 0xFF56B8D8);
                         CreateStyleButton bindBtn = new CreateStyleButton(
-                                baseX + scanDevW + 2, 0, bindW, btnH,
+                                itemX + scanDevW + 2, 0, bindW, btnH,
                                 Component.literal("接入"),
                                 b -> requestBindScannedDevice(dev),
                                 CreateStyleButton.Style.BRASS);
                         paletteRows.add(new PaletteRow(scanBtn, bindBtn));
                     } else {
-                        int accent = dev.online() ? 0xFF56C97E : 0xFFC85A4B;
+                        int accent = inGroup
+                                ? (dev.online() ? 0xFFE6B84C : 0xFFC85A4B)
+                                : (dev.online() ? 0xFF56C97E : 0xFFC85A4B);
+                        int curDevW = Math.max(20, availW - actW - 2);
+                        NodeType targetType = "display_monitor".equals(dev.deviceType())
+                                ? NodeType.DISPLAY_WRITE
+                                : (dev.actuator() ? NodeType.NET_DEVICE_ACTUATE : NodeType.NET_DEVICE_READ);
                         CreateStyleButton readBtn = new CreateStyleButton(
-                                baseX, 0, devW, btnH,
-                                Component.literal((dev.online() ? "●" : "○") + shortLabel),
-                                b -> spawnNetworkDeviceNode(dev.actuator() ? NodeType.NET_DEVICE_ACTUATE : NodeType.NET_DEVICE_READ, dev),
+                                itemX, 0, curDevW, btnH,
+                                Component.literal(treePrefix + (dev.online() ? "●" : "○") + shortLabel),
+                                b -> spawnNetworkDeviceNode(targetType, dev),
                                 CreateStyleButton.Style.PALETTE_ITEM).withAccent(accent);
-                        CreateStyleButton opBtn = new CreateStyleButton(
-                                baseX + devW + 2, 0, actW, btnH,
-                                Component.literal(dev.actuator() ? "控" : "读"),
-                                b -> spawnNetworkDeviceNode(dev.actuator() ? NodeType.NET_DEVICE_ACTUATE : NodeType.NET_DEVICE_READ, dev),
+                        CreateStyleButton locBtn = new CreateStyleButton(
+                                itemX + curDevW + 2, 0, actW, btnH,
+                                Component.literal("定"),
+                                b -> {
+                                    ClientDeviceLocator.locate(dev.pos(), displayName);
+                                    onClose();
+                                },
                                 CreateStyleButton.Style.WOOD);
-                        paletteRows.add(new PaletteRow(readBtn, opBtn));
+                        paletteRows.add(new PaletteRow(readBtn, locBtn));
                     }
                 }
             }
@@ -1552,13 +1574,16 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
     }
 
     void spawnNetworkDeviceNode(NodeType type, WirelessNetworkManager.NetworkDeviceInfo dev) {
+        NodeType effectiveType = ("display_monitor".equals(dev.deviceType())
+                && (type == NodeType.NET_DEVICE_READ || type == NodeType.NET_DEVICE_ACTUATE))
+                ? NodeType.DISPLAY_WRITE : type;
         groupManagerOverlay.close();
         refreshSettingsWidgets();
-        addNodeToCanvas(type);
+        addNodeToCanvas(effectiveType);
         NodeGraph target = activeGraph();
         if (!target.getNodes().isEmpty()) {
             GraphNode last = target.getNodes().get(target.getNodes().size() - 1);
-            if (last.type == type) {
+            if (last.type == effectiveType) {
                 last.textParam = (dev.frequency() == null || dev.frequency().isEmpty()) ? "link_1" : dev.frequency();
                 last.itemParamA = dev.label();
                 if (editingModule == null) syncGraphToServer();

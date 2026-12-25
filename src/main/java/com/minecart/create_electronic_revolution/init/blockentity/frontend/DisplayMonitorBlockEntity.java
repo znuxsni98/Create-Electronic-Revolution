@@ -1,6 +1,10 @@
 package com.minecart.create_electronic_revolution.init.blockentity.frontend;
 
+import com.minecart.create_electronic_revolution.Config;
 import com.minecart.create_electronic_revolution.computer.graph.SimpleChannelBus;
+import com.minecart.create_electronic_revolution.init.item.custom.NetworkConnectorItem;
+import com.minecart.create_electronic_revolution.wireless.CableNetworkManager;
+import com.minecart.create_electronic_revolution.wireless.WirelessNetworkManager;
 import com.minecart.create_electronic_revolution.init.ModBlockEntities;
 import com.minecart.create_electronic_revolution.init.block.custom.frontend.DisplayMonitorBlock;
 import com.minecart.create_electronic_revolution.init.block.custom.frontend.ThinDisplayMonitorBlock;
@@ -45,7 +49,7 @@ import java.util.Set;
  * - 需通入 FE 电力（每格 4 FE/t，合并大屏共享控制器供电），无电或收到息屏信号时自动熄灭。
  * - 由计算机「显示屏配置」及「显示/音频」类节点集中驱动标题、主题色、监控行与动态文本。
  */
-public class DisplayMonitorBlockEntity extends BlockEntity implements IHaveGoggleInformation {
+public class DisplayMonitorBlockEntity extends BlockEntity implements IHaveGoggleInformation, NetworkConnectorItem.IWirelessBindable {
 
     public static final int MAX_ROWS = 12;
     public static final int MAX_MERGE_SPAN = 4;
@@ -182,6 +186,108 @@ public class DisplayMonitorBlockEntity extends BlockEntity implements IHaveGoggl
     private int spanH = 1;
     /** 仿动力合成器的 6 向边断开掩码（按 Direction.get3DDataValue() 按位记录与相邻同向显示器的断开关系） */
     private int crafterSeveredMask = 0;
+
+    @Nullable
+    private BlockPos boundTerminal = null;
+    private long wiredRefreshTick = -1000L;
+    private boolean signalOnline = true;
+    private int lastHops = 0;
+
+    public boolean isEdgeSevered(Direction dir) {
+        return (crafterSeveredMask & (1 << dir.get3DDataValue())) != 0;
+    }
+
+    @Override
+    public void bindToTerminal(BlockPos terminalPos) {
+        DisplayMonitorBlockEntity ctrl = resolveController();
+        ctrl.boundTerminal = terminalPos != null ? terminalPos.immutable() : null;
+        ctrl.setChanged();
+        if (ctrl.level != null && !ctrl.level.isClientSide) {
+            ctrl.syncMonitorNetworkNow(ctrl.level, ctrl.worldPosition);
+            ctrl.syncToTrackingClients();
+        }
+    }
+
+    @Nullable
+    public BlockPos getBoundTerminal() {
+        return resolveController().boundTerminal;
+    }
+
+    public void setWiredTerminal(BlockPos terminalPos) {
+        DisplayMonitorBlockEntity ctrl = resolveController();
+        if (terminalPos == null) return;
+        boolean changed = !terminalPos.equals(ctrl.boundTerminal);
+        ctrl.boundTerminal = terminalPos.immutable();
+        if (ctrl.level != null) {
+            ctrl.wiredRefreshTick = ctrl.level.getGameTime();
+            if (!ctrl.level.isClientSide) {
+                ctrl.syncMonitorNetworkNow(ctrl.level, ctrl.worldPosition);
+            }
+        }
+        if (changed) {
+            ctrl.setChanged();
+            ctrl.syncToTrackingClients();
+        }
+    }
+
+    public boolean isWiredLinked() {
+        return level != null && boundTerminal != null && (level.getGameTime() - wiredRefreshTick) <= 45L;
+    }
+
+    public void syncMonitorNetworkNow(Level level, BlockPos pos) {
+        if (level == null || level.isClientSide) return;
+        if (!isController()) {
+            WirelessNetworkManager.unregisterLoadedConsoleWidgets(level, pos);
+            return;
+        }
+        if (boundTerminal == null || !isWiredLinked()) {
+            BlockState st = getBlockState();
+            Direction facing = st.hasProperty(DisplayMonitorBlock.FACING) ? st.getValue(DisplayMonitorBlock.FACING) : Direction.NORTH;
+            Direction rightDir = getRightDir(facing);
+            Direction upDir = getUpDir(facing);
+            BlockPos found = null;
+            outer:
+            for (int u = 0; u < getSpanW(); u++) {
+                for (int v = 0; v < getSpanH(); v++) {
+                    BlockPos memberPos = pos.relative(rightDir, u).relative(upDir, v);
+                    found = CableNetworkManager.findTerminalViaCableOrNeighbor(level, memberPos);
+                    if (found != null) break outer;
+                }
+            }
+            if (found != null) {
+                this.boundTerminal = found.immutable();
+                this.wiredRefreshTick = level.getGameTime();
+                setChanged();
+            }
+        }
+        boolean wired = isWiredLinked();
+        boolean online = true;
+        int hops = 0;
+        if (boundTerminal != null && !wired) {
+            int range = Config.SPEC.isLoaded() ? Config.WIRELESS_TERMINAL_RANGE.get() : 64;
+            WirelessNetworkManager.LinkStatus st = WirelessNetworkManager.checkLink(level, boundTerminal, pos, range);
+            online = st.terminalOnline() && st.inRange();
+            hops = st.hops();
+        }
+        this.signalOnline = online || wired;
+        this.lastHops = wired ? 0 : hops;
+
+        String ch = (monitorChannel == null || monitorChannel.isBlank()) ? "main" : monitorChannel.trim();
+        String lbl = "工业显示器 [" + ch + "] " + getSpanW() + "×" + getSpanH();
+        String key = "monitor:" + pos.getX() + "," + pos.getY() + "," + pos.getZ();
+        WirelessNetworkManager.NetworkDeviceInfo info = new WirelessNetworkManager.NetworkDeviceInfo(
+                pos, "display_monitor", lbl, ch, true, this.signalOnline && this.powered, this.lastHops,
+                this.powered ? 1.0 : 0.0, true, "", key);
+        WirelessNetworkManager.registerLoadedConsoleWidgets(level, pos, List.of(info), boundTerminal);
+    }
+
+    @Override
+    public void setRemoved() {
+        super.setRemoved();
+        if (level != null && !level.isClientSide) {
+            WirelessNetworkManager.unregisterLoadedConsoleWidgets(level, worldPosition);
+        }
+    }
 
     public DisplayMonitorBlockEntity(BlockPos pos, BlockState state) {
         this(ModBlockEntities.DISPLAY_MONITOR.get(), pos, state);
@@ -449,7 +555,13 @@ public class DisplayMonitorBlockEntity extends BlockEntity implements IHaveGoggl
     }
 
     public void serverTick(Level level, BlockPos pos, BlockState state) {
-        if (level.isClientSide || !isController()) {
+        if (level.isClientSide) {
+            return;
+        }
+        if (!isController()) {
+            if (level.getGameTime() % 40 == 0) {
+                WirelessNetworkManager.unregisterLoadedConsoleWidgets(level, pos);
+            }
             return;
         }
         int cost = FE_PER_TILE_TICK * getSpanW() * getSpanH();
@@ -467,6 +579,9 @@ public class DisplayMonitorBlockEntity extends BlockEntity implements IHaveGoggl
         if (powerChanged) {
             setChanged();
             syncToTrackingClients();
+        }
+        if (tickCounter == 1 || tickCounter % 20 == 0) {
+            syncMonitorNetworkNow(level, pos);
         }
         if (tickCounter % 5 != 0) {
             return;
@@ -656,6 +771,11 @@ public class DisplayMonitorBlockEntity extends BlockEntity implements IHaveGoggl
         tag.putInt("SpanW", spanW);
         tag.putInt("SpanH", spanH);
         tag.putInt("CrafterSevered", crafterSeveredMask);
+        if (boundTerminal != null) {
+            tag.putInt("BoundTermX", boundTerminal.getX());
+            tag.putInt("BoundTermY", boundTerminal.getY());
+            tag.putInt("BoundTermZ", boundTerminal.getZ());
+        }
         if (controllerPos != null) {
             tag.putInt("CtrlX", controllerPos.getX());
             tag.putInt("CtrlY", controllerPos.getY());
@@ -684,6 +804,11 @@ public class DisplayMonitorBlockEntity extends BlockEntity implements IHaveGoggl
         this.spanW = tag.contains("SpanW") ? Math.max(1, Math.min(MAX_MERGE_SPAN, tag.getInt("SpanW"))) : 1;
         this.spanH = tag.contains("SpanH") ? Math.max(1, Math.min(MAX_MERGE_SPAN, tag.getInt("SpanH"))) : 1;
         this.crafterSeveredMask = tag.getInt("CrafterSevered");
+        if (tag.contains("BoundTermX")) {
+            this.boundTerminal = new BlockPos(tag.getInt("BoundTermX"), tag.getInt("BoundTermY"), tag.getInt("BoundTermZ"));
+        } else {
+            this.boundTerminal = null;
+        }
         if (tag.contains("CtrlX")) {
             this.controllerPos = new BlockPos(tag.getInt("CtrlX"), tag.getInt("CtrlY"), tag.getInt("CtrlZ"));
         } else {

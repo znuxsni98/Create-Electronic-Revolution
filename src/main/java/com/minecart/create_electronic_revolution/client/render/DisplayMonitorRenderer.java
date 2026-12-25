@@ -25,8 +25,10 @@ import java.util.List;
  */
 public class DisplayMonitorRenderer implements BlockEntityRenderer<DisplayMonitorBlockEntity> {
 
-    private static final ResourceLocation TEX_SIDE =
-            ResourceLocation.fromNamespaceAndPath(CreateElectronicRevolution.MOD_ID, "textures/block/rack_side.png");
+    private static final ResourceLocation TEX_BODY =
+            ResourceLocation.fromNamespaceAndPath(CreateElectronicRevolution.MOD_ID, "textures/block/cer_andesite_plate.png");
+    private static final ResourceLocation TEX_TRIM =
+            ResourceLocation.fromNamespaceAndPath(CreateElectronicRevolution.MOD_ID, "textures/block/cer_brass_plate.png");
 
     private final Font font;
 
@@ -89,25 +91,61 @@ public class DisplayMonitorRenderer implements BlockEntityRenderer<DisplayMonito
         float rimDepth = isThin ? Math.min(0.035F, (maxZ + 0.50F) * 0.35F) : 0.10F;
         float bodyFrontZ = Math.max(-0.495F, maxZ - rimDepth);
 
-        // ==================== Pass 0：全六面无缝工业机壳（后壳 + 统一四周边框） ====================
-        VertexConsumer casingVc = Rack3DPrimitives.texturedSolidConsumer(buffer, TEX_SIDE);
-        // 完整无缝主箱体（Z: -0.50 .. bodyFrontZ），上/下/左/右/背面六面完全无缝
-        Rack3DPrimitives.drawTexturedBox(casingVc, poseStack,
-                minX, minY, -0.50F,
-                maxX, maxY, bodyFrontZ,
-                0F, 0F, 1F, 1F,
-                0.92F, 0.92F, 0.94F, 1.0F, packedLight, packedOverlay);
+        // ==================== Pass 0：按单格 1:1 平铺的工业机壳（无拉伸变形）+ 精致黄铜/暗铁外圈 ====================
+        VertexConsumer casingVc = Rack3DPrimitives.texturedSolidConsumer(buffer, TEX_BODY);
+        float zSpan = Math.max(0.05F, bodyFrontZ - (-0.50F));
+        // 逐格平铺主箱体，保证大屏合并后左右侧面、顶面、底面与背面像素密度 1:1 清晰不拉伸
+        for (int tx = 0; tx < spanW; tx++) {
+            float bx0 = minX + tx;
+            float bx1 = bx0 + 1.0F;
+            for (int ty = 0; ty < spanH; ty++) {
+                float by0 = minY + ty;
+                float by1 = by0 + 1.0F;
+                Rack3DPrimitives.drawTexturedBox(casingVc, poseStack,
+                        bx0, by0, -0.50F,
+                        bx1, by1, bodyFrontZ,
+                        0F, 0F, 1F, 1F,
+                        0.82F, 0.84F, 0.87F, 1.0F, packedLight, packedOverlay);
+            }
+        }
 
-        // 统一外圈前凸边框（Z: bodyFrontZ .. maxZ，仅在 W×H 最外围四周，内部彻底无缝）
+        // 外圈前凸暗铁主边框（逐格按比例映射 UV，杜绝拉伸）
         float rim = isThin ? 0.055F : 0.075F;
-        Rack3DPrimitives.drawTexturedBox(casingVc, poseStack, minX, maxY - rim, bodyFrontZ, maxX, maxY, maxZ,
-                0F, 0F, 1F, 0.15F, 0.96F, 0.96F, 0.98F, 1.0F, packedLight, packedOverlay);
-        Rack3DPrimitives.drawTexturedBox(casingVc, poseStack, minX, minY, bodyFrontZ, maxX, minY + rim, maxZ,
-                0F, 0.85F, 1F, 1F, 0.96F, 0.96F, 0.98F, 1.0F, packedLight, packedOverlay);
-        Rack3DPrimitives.drawTexturedBox(casingVc, poseStack, minX, minY + rim, bodyFrontZ, minX + rim, maxY - rim, maxZ,
-                0F, 0.15F, 0.15F, 0.85F, 0.96F, 0.96F, 0.98F, 1.0F, packedLight, packedOverlay);
-        Rack3DPrimitives.drawTexturedBox(casingVc, poseStack, maxX - rim, minY + rim, bodyFrontZ, maxX, maxY - rim, maxZ,
-                0.85F, 0.15F, 1F, 0.85F, 0.96F, 0.96F, 0.98F, 1.0F, packedLight, packedOverlay);
+        for (int tx = 0; tx < spanW; tx++) {
+            float bx0 = minX + tx;
+            float bx1 = bx0 + 1.0F;
+            Rack3DPrimitives.drawTexturedBox(casingVc, poseStack, bx0, maxY - rim, bodyFrontZ, bx1, maxY, maxZ,
+                    0F, 0F, 1F, 0.12F, 0.90F, 0.91F, 0.94F, 1.0F, packedLight, packedOverlay);
+            Rack3DPrimitives.drawTexturedBox(casingVc, poseStack, bx0, minY, bodyFrontZ, bx1, minY + rim, maxZ,
+                    0F, 0.88F, 1F, 1F, 0.90F, 0.91F, 0.94F, 1.0F, packedLight, packedOverlay);
+        }
+        for (int ty = 0; ty < spanH; ty++) {
+            float by0 = (ty == 0) ? (minY + rim) : (minY + ty);
+            float by1 = (ty == spanH - 1) ? (maxY - rim) : (minY + ty + 1.0F);
+            if (by1 > by0) {
+                Rack3DPrimitives.drawTexturedBox(casingVc, poseStack, minX, by0, bodyFrontZ, minX + rim, by1, maxZ,
+                        0F, 0.12F, 0.12F, 0.88F, 0.90F, 0.91F, 0.94F, 1.0F, packedLight, packedOverlay);
+                Rack3DPrimitives.drawTexturedBox(casingVc, poseStack, maxX - rim, by0, bodyFrontZ, maxX, by1, maxZ,
+                        0.88F, 0.12F, 1F, 0.88F, 0.90F, 0.91F, 0.94F, 1.0F, packedLight, packedOverlay);
+            }
+        }
+
+        // 侧面与背缘收边黄铜压条（仅 0.018 厚，提升大屏侧面工业质感）
+        if (!isThin && zSpan > 0.2F) {
+            VertexConsumer trimVc = Rack3DPrimitives.texturedSolidConsumer(buffer, TEX_TRIM);
+            float trimT = 0.018F;
+            float trimZ0 = bodyFrontZ - 0.045F;
+            float trimZ1 = bodyFrontZ + 0.004F;
+            // 上下左右四边一圈紧贴机壳的细黄铜装饰边
+            Rack3DPrimitives.drawTexturedBox(trimVc, poseStack, minX - 0.002F, maxY - trimT, trimZ0, maxX + 0.002F, maxY + 0.002F, trimZ1,
+                    0F, 0F, 1F, 0.15F, 0.92F, 0.86F, 0.72F, 1.0F, packedLight, packedOverlay);
+            Rack3DPrimitives.drawTexturedBox(trimVc, poseStack, minX - 0.002F, minY - 0.002F, trimZ0, maxX + 0.002F, minY + trimT, trimZ1,
+                    0F, 0.85F, 1F, 1F, 0.92F, 0.86F, 0.72F, 1.0F, packedLight, packedOverlay);
+            Rack3DPrimitives.drawTexturedBox(trimVc, poseStack, minX - 0.002F, minY, trimZ0, minX + trimT, maxY, trimZ1,
+                    0F, 0F, 0.15F, 1F, 0.92F, 0.86F, 0.72F, 1.0F, packedLight, packedOverlay);
+            Rack3DPrimitives.drawTexturedBox(trimVc, poseStack, maxX - trimT, minY, trimZ0, maxX + 0.002F, maxY, trimZ1,
+                    0.85F, 0F, 1F, 1F, 0.92F, 0.86F, 0.72F, 1.0F, packedLight, packedOverlay);
+        }
 
         float screenMinX = minX + rim;
         float screenMaxX = maxX - rim;

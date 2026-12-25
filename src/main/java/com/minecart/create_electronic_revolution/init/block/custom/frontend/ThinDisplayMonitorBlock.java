@@ -143,8 +143,8 @@ public class ThinDisplayMonitorBlock extends DisplayMonitorBlock {
             return InteractionResult.sidedSuccess(level.isClientSide);
         }
 
-        // 3. 手持同款薄屏幕加厚
-        if (held.is(this.asItem())) {
+        // 3. 仅手持同款薄屏幕右键屏幕正面时加厚，点击侧面则正常放置相邻薄屏幕
+        if (held.is(this.asItem()) && hit.getDirection() == state.getValue(FACING)) {
             if (!level.isClientSide) {
                 if (waxed) {
                     player.displayClientMessage(Component.literal("薄屏幕已涂蜡固定，请先用斧头除蜡")

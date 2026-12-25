@@ -1,6 +1,7 @@
 package com.minecart.create_electronic_revolution.gui.container.screen;
 
 import com.minecart.create_electronic_revolution.Config;
+import com.minecart.create_electronic_revolution.client.render.ClientDeviceLocator;
 import com.minecart.create_electronic_revolution.gui.widget.CreateDisplayLinkGuiHelper;
 import com.minecart.create_electronic_revolution.init.block.ModBlocks;
 import com.minecart.create_electronic_revolution.init.blockentity.wireless.RadioHubBlockEntity;
@@ -142,6 +143,23 @@ public class RadioHubScreen extends Screen {
                 ModMessages.sendToServer(new RefreshRadioHubPacket(hub.getBlockPos()));
                 return true;
             }
+            List<WirelessNetworkManager.NetworkDeviceInfo> devices = filteredDevices();
+            int maxScroll = Math.max(0, devices.size() - VISIBLE_ROWS);
+            int rowW = listW - (maxScroll > 0 ? 7 : 2);
+            for (int i = 0; i < VISIBLE_ROWS; i++) {
+                int idx = scrollOffset + i;
+                if (idx >= devices.size()) break;
+                int ry = listY + 1 + i * ROW_H;
+                int locX = listX + rowW - 26;
+                int locY = ry + 10;
+                if (isIn(mouseX, mouseY, locX, locY, 24, 10)) {
+                    WirelessNetworkManager.NetworkDeviceInfo dev = devices.get(idx);
+                    String dName = (dev.frequency() != null && !dev.frequency().isBlank()) ? dev.frequency() : dev.label();
+                    ClientDeviceLocator.locate(dev.pos(), dName);
+                    this.onClose();
+                    return true;
+                }
+            }
         }
         return super.mouseClicked(mouseX, mouseY, button);
     }
@@ -257,8 +275,14 @@ public class RadioHubScreen extends Screen {
                 String sub = String.format("(%d, %d, %d)  %s",
                         dev.pos().getX(), dev.pos().getY(), dev.pos().getZ(),
                         dev.online() ? (dev.hops() + "跳") : "离线");
-                gui.drawString(this.font, this.font.plainSubstrByWidth(sub, rowW - 28),
+                gui.drawString(this.font, this.font.plainSubstrByWidth(sub, rowW - 56),
                         listX + 25, ry + 11, 0xFFB8B4AA, false);
+                int locX = listX + rowW - 26;
+                int locY = ry + 10;
+                boolean locHov = isIn(mouseX, mouseY, locX, locY, 24, 10);
+                gui.fill(locX, locY, locX + 24, locY + 10, locHov ? 0xFF3E8AA6 : 0xFF285566);
+                gui.renderOutline(locX, locY, 24, 10, 0xFF66D9FF);
+                gui.drawString(this.font, "定位", locX + 4, locY + 1, 0xFFE6FAFF, false);
             }
 
             // 滚动条

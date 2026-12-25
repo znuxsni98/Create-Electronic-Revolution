@@ -6,136 +6,147 @@ import com.minecart.create_electronic_revolution.init.blockentity.frontend.Direc
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.math.Axis;
+import com.simibubi.create.AllPartialModels;
+import com.simibubi.create.content.kinetics.base.ShaftRenderer;
+import net.createmod.catnip.math.AngleHelper;
+import net.createmod.catnip.render.CachedBuffers;
+import net.createmod.catnip.render.SuperByteBuffer;
 import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.blockentity.BlockEntityRenderer;
+import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
 import net.minecraft.core.Direction;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.util.Mth;
 import net.minecraft.world.level.block.state.BlockState;
 
 /**
  * 单向应力表 3D 渲染器（[-<-]）：
- * - 仿机械动力原版应力表机壳（安山岩底壳 + 黄铜表框），内置沿 FACING 轴贯穿的旋转 Create 传动轴；
- * - 四个非轴侧面带有醒目发光方向箭头（指向 FACING）及实时偏转的消耗占比指针表盘。
+ * <ul>
+ *   <li>继承机械动力官方 {@link ShaftRenderer}，直接渲染原生同步的传动轴（零相位/位置偏差）；</li>
+ *   <li>机壳融合「机械动力应力表」与「过应力离合器」黄铜/安山岩工业结构，并挂载原生 {@code GAUGE_HEAD_STRESS} 与 {@code GAUGE_DIAL} 指针；</li>
+ *   <li>机身四侧带有指向 {@code FACING} 方向的高对比发光箭头（[-<-]），直观标示下游应力统计方向。</li>
+ * </ul>
  */
-public class DirectionalStressometerRenderer implements BlockEntityRenderer<DirectionalStressometerBlockEntity> {
+public class DirectionalStressometerRenderer extends ShaftRenderer<DirectionalStressometerBlockEntity> {
 
     private static final ResourceLocation ANDESITE_TEX =
             ResourceLocation.fromNamespaceAndPath(CreateElectronicRevolution.MOD_ID, "textures/block/cer_andesite_plate.png");
     private static final ResourceLocation BRASS_TEX =
             ResourceLocation.fromNamespaceAndPath(CreateElectronicRevolution.MOD_ID, "textures/block/cer_brass_plate.png");
-    private static final ResourceLocation CREATE_AXIS_TEX =
-            ResourceLocation.fromNamespaceAndPath("create", "textures/block/axis.png");
 
     public DirectionalStressometerRenderer(BlockEntityRendererProvider.Context ctx) {
+        super(ctx);
     }
 
     @Override
-    public void render(DirectionalStressometerBlockEntity be, float partialTick, PoseStack poseStack,
-                       MultiBufferSource bufferSource, int packedLight, int packedOverlay) {
+    protected void renderSafe(DirectionalStressometerBlockEntity be, float partialTicks, PoseStack poseStack,
+                              MultiBufferSource bufferSource, int packedLight, int packedOverlay) {
+        // 1. 直接使用机械动力官方 ShaftRenderer 渲染贯穿传动轴（与相邻 Create 传动杆相位与位置 100% 对齐）
+        super.renderSafe(be, partialTicks, poseStack, bufferSource, packedLight, packedOverlay);
+
         BlockState state = be.getBlockState();
         Direction facing = state.hasProperty(DirectionalStressometerBlock.FACING)
                 ? state.getValue(DirectionalStressometerBlock.FACING)
                 : Direction.NORTH;
 
-        float shaftAngle = be.getShaftAngle(partialTick);
-        float dialFrac = be.getDialState(partialTick);
+        float sharePct = Mth.clamp(be.getDirectionalSharePercent(), 0.0F, 100.0F);
+        float dialProgress = sharePct / 100.0F;
 
+        // 2. 挂载机械动力官方应力表表头（GAUGE_HEAD_STRESS）与联动指针（GAUGE_DIAL）
+        Direction headFace = (facing.getAxis() == Direction.Axis.Y) ? Direction.NORTH : Direction.UP;
+        VertexConsumer solidVb = bufferSource.getBuffer(RenderType.solid());
+        SuperByteBuffer headBuf = CachedBuffers.partial(AllPartialModels.GAUGE_HEAD_STRESS, state);
+        SuperByteBuffer dialBuf = CachedBuffers.partial(AllPartialModels.GAUGE_DIAL, state);
+
+        float dialPivot = 5.75F / 16.0F;
+        poseStack.pushPose();
+        rotateGaugeFace(headBuf, headFace).light(packedLight).renderInto(poseStack, solidVb);
+        rotateGaugeFace(dialBuf, headFace)
+                .translate(0, dialPivot, dialPivot)
+                .rotate(Direction.Axis.X, (float) (Math.PI / 2.0 * -dialProgress))
+                .translate(0, -dialPivot, -dialPivot)
+                .light(packedLight)
+                .renderInto(poseStack, solidVb);
+        poseStack.popPose();
+
+        // 3. 融合过应力离合器风格的黄铜箍 + 安山岩中段壳体 + 四向方向箭头 [-<-]（局部 +Z 指向 FACING）
         poseStack.pushPose();
         poseStack.translate(0.5, 0.5, 0.5);
+        orientLocalPlusZTo(poseStack, facing);
 
-        // 将本地 +Z 对齐到 FACING（箭头指向 +Z，传动轴沿 Z 轴贯穿 -0.5..+0.5）
-        switch (facing) {
-            case SOUTH -> {}
-            case NORTH -> poseStack.mulPose(Axis.YP.rotationDegrees(180.0F));
-            case EAST -> poseStack.mulPose(Axis.YP.rotationDegrees(90.0F));
-            case WEST -> poseStack.mulPose(Axis.YP.rotationDegrees(-90.0F));
-            case UP -> poseStack.mulPose(Axis.XP.rotationDegrees(-90.0F));
-            case DOWN -> poseStack.mulPose(Axis.XP.rotationDegrees(90.0F));
-        }
+        // 暗铁主体核心块（紧贴官方应力表尺寸，不遮挡传动轴端面）
+        VertexConsumer ironVc = Rack3DPrimitives.texturedSolidConsumer(bufferSource, ANDESITE_TEX);
+        Rack3DPrimitives.drawTexturedBox(ironVc, poseStack,
+                -0.375F, -0.375F, -0.375F, 0.375F, 0.375F, 0.375F,
+                0F, 0F, 1F, 1F, 0.84F, 0.86F, 0.90F, 1.0F, packedLight, packedOverlay);
 
-        // 1. 贯穿式旋转 Create 原版传动轴（沿 Z 轴 -0.50 .. +0.50）
-        VertexConsumer shaftVc = Rack3DPrimitives.texturedSolidConsumer(bufferSource, CREATE_AXIS_TEX);
-        poseStack.pushPose();
-        poseStack.mulPose(Axis.ZP.rotationDegrees(shaftAngle));
-        poseStack.mulPose(Axis.XP.rotationDegrees(90.0F));
-        Rack3DPrimitives.drawTexturedBox(shaftVc, poseStack,
-                -0.125F, -0.50F, -0.125F, 0.125F, 0.50F, 0.125F,
-                6.0F / 16.0F, 0.0F, 10.0F / 16.0F, 1.0F,
-                1.0F, 1.0F, 1.0F, 1.0F, packedLight, packedOverlay);
-        poseStack.popPose();
-
-        // 2. 安山岩核心表壳（居中 10×10×10 像素）
-        VertexConsumer andesiteVc = Rack3DPrimitives.texturedSolidConsumer(bufferSource, ANDESITE_TEX);
-        Rack3DPrimitives.drawTexturedBox(andesiteVc, poseStack,
-                -0.3125F, -0.3125F, -0.3125F, 0.3125F, 0.3125F, 0.3125F,
-                0.0F, 0.0F, 0.625F, 0.625F,
-                0.86F, 0.88F, 0.92F, 1.0F, packedLight, packedOverlay);
-
-        // 3. 前后端黄铜轴环压圈 + 机壳边角黄铜箍
+        // 过应力离合器风双黄铜端箍（进端与出端，出端略厚以区分方向）
         VertexConsumer brassVc = Rack3DPrimitives.texturedSolidConsumer(bufferSource, BRASS_TEX);
         Rack3DPrimitives.drawTexturedBox(brassVc, poseStack,
-                -0.22F, -0.22F, -0.355F, 0.22F, 0.22F, -0.3125F,
-                0.0F, 0.0F, 0.44F, 0.44F,
-                0.96F, 0.90F, 0.78F, 1.0F, packedLight, packedOverlay);
+                -0.415F, -0.415F, 0.24F, 0.415F, 0.415F, 0.395F,
+                0F, 0F, 1F, 0.28F, 0.96F, 0.90F, 0.74F, 1.0F, packedLight, packedOverlay);
         Rack3DPrimitives.drawTexturedBox(brassVc, poseStack,
-                -0.22F, -0.22F, 0.3125F, 0.22F, 0.22F, 0.355F,
-                0.0F, 0.0F, 0.44F, 0.44F,
-                0.96F, 0.90F, 0.78F, 1.0F, packedLight, packedOverlay);
+                -0.405F, -0.405F, -0.395F, 0.405F, 0.405F, -0.27F,
+                0F, 0.72F, 1F, 1F, 0.86F, 0.80F, 0.66F, 1.0F, packedLight, packedOverlay);
 
-        // 4. 四个非轴向侧面：象牙色表盘 + 动态指针 + 醒目方向箭头（指向 +Z）
-        VertexConsumer solid = Rack3DPrimitives.solidConsumer(bufferSource);
-        float[] faceAngles = {0.0F, 90.0F, 180.0F, 270.0F};
-        for (float roll : faceAngles) {
+        // 4 个侧面上的单向发光指示箭头（指向 +Z = FACING，颜色随方向消耗占比绿→黄→红变化）
+        float ar, ag, ab;
+        if (sharePct >= 80.0F) {
+            ar = 1.00F; ag = 0.28F; ab = 0.24F;
+        } else if (sharePct >= 50.0F) {
+            ar = 1.00F; ag = 0.78F; ab = 0.22F;
+        } else {
+            ar = 0.28F; ag = 0.94F; ab = 0.60F;
+        }
+        VertexConsumer glowVc = Rack3DPrimitives.solidConsumer(bufferSource);
+        int fullLight = LightTexture.FULL_BRIGHT;
+        for (int i = 0; i < 4; i++) {
             poseStack.pushPose();
-            poseStack.mulPose(Axis.ZP.rotationDegrees(roll));
-            // 现在工作面为 +Y 面（y = 0.3125F），方向箭头指向 +Z
-            float fy = 0.313F;
-
-            // 黄铜表盘外框
-            Rack3DPrimitives.drawBox(solid, poseStack,
-                    -0.26F, fy, -0.26F, 0.26F, fy + 0.014F, 0.26F,
-                    0.76F, 0.60F, 0.28F, 1.0F, packedLight, packedOverlay);
-            // 象牙色表盘底面
-            Rack3DPrimitives.drawBox(solid, poseStack,
-                    -0.22F, fy + 0.014F, -0.22F, 0.22F, fy + 0.020F, 0.22F,
-                    0.91F, 0.88F, 0.78F, 1.0F, packedLight, packedOverlay);
-
-            // 醒目方向箭头（指向 +Z）：青金/琥珀高对比箭头，清晰标示单向测量方向
-            float ay1 = fy + 0.021F;
-            float ay2 = fy + 0.030F;
-            // 箭杆（沿 Z 从 -0.17 到 +0.07）
-            Rack3DPrimitives.drawBox(solid, poseStack,
-                    -0.028F, ay1, -0.17F, 0.028F, ay2, 0.08F,
-                    0.16F, 0.72F, 0.88F, 1.0F, LightTexture.FULL_BRIGHT, packedOverlay);
-            // 箭头三级阶梯尖端（指向 +Z 尖锐）
-            Rack3DPrimitives.drawBox(solid, poseStack,
-                    -0.115F, ay1, 0.03F, 0.115F, ay2, 0.085F,
-                    0.16F, 0.72F, 0.88F, 1.0F, LightTexture.FULL_BRIGHT, packedOverlay);
-            Rack3DPrimitives.drawBox(solid, poseStack,
-                    -0.078F, ay1, 0.085F, 0.078F, ay2, 0.135F,
-                    0.22F, 0.84F, 0.96F, 1.0F, LightTexture.FULL_BRIGHT, packedOverlay);
-            Rack3DPrimitives.drawBox(solid, poseStack,
-                    -0.036F, ay1, 0.135F, 0.036F, ay2, 0.185F,
-                    0.35F, 0.92F, 1.0F, 1.0F, LightTexture.FULL_BRIGHT, packedOverlay);
-
-            // 顶部占比指针（从 -120° 偏转到 +120°，随消耗占比实时摆动）
-            float needleDeg = -120.0F + dialFrac * 240.0F;
-            poseStack.pushPose();
-            poseStack.translate(0.0, fy + 0.031F, -0.02F);
-            poseStack.mulPose(Axis.YP.rotationDegrees(-needleDeg));
-            Rack3DPrimitives.drawBox(solid, poseStack,
-                    -0.011F, 0.0F, -0.155F, 0.011F, 0.012F, 0.025F,
-                    0.86F, 0.16F, 0.14F, 1.0F, LightTexture.FULL_BRIGHT, packedOverlay);
-            Rack3DPrimitives.drawBox(solid, poseStack,
-                    -0.026F, 0.0F, -0.026F, 0.026F, 0.016F, 0.026F,
-                    0.78F, 0.60F, 0.24F, 1.0F, packedLight, packedOverlay);
-            poseStack.popPose();
-
+            poseStack.mulPose(Axis.ZP.rotationDegrees(i * 90.0F));
+            float surfX = 0.382F;
+            // 暗色凹槽衬底
+            Rack3DPrimitives.drawBox(glowVc, poseStack,
+                    surfX - 0.004F, -0.15F, -0.22F, surfX + 0.004F, 0.15F, 0.22F,
+                    0.12F, 0.14F, 0.17F, 1.0F, packedLight, packedOverlay);
+            // 发光箭尾杆 + 三阶锐利箭头（指向 +Z）
+            Rack3DPrimitives.drawBox(glowVc, poseStack,
+                    surfX, -0.032F, -0.17F, surfX + 0.012F, 0.032F, 0.05F,
+                    ar, ag, ab, 1.0F, fullLight, packedOverlay);
+            Rack3DPrimitives.drawBox(glowVc, poseStack,
+                    surfX, -0.105F, 0.02F, surfX + 0.012F, 0.105F, 0.085F,
+                    ar, ag, ab, 1.0F, fullLight, packedOverlay);
+            Rack3DPrimitives.drawBox(glowVc, poseStack,
+                    surfX, -0.068F, 0.085F, surfX + 0.012F, 0.068F, 0.140F,
+                    ar, ag, ab, 1.0F, fullLight, packedOverlay);
+            Rack3DPrimitives.drawBox(glowVc, poseStack,
+                    surfX, -0.030F, 0.140F, surfX + 0.012F, 0.030F, 0.188F,
+                    ar, ag, ab, 1.0F, fullLight, packedOverlay);
             poseStack.popPose();
         }
 
         poseStack.popPose();
+    }
+
+    private static SuperByteBuffer rotateGaugeFace(SuperByteBuffer buffer, Direction face) {
+        if (face == Direction.UP) {
+            return buffer.center()
+                    .rotateZDegrees(-90.0F)
+                    .uncenter();
+        }
+        return buffer.center()
+                .rotateYDegrees(AngleHelper.horizontalAngle(face))
+                .uncenter();
+    }
+
+    private static void orientLocalPlusZTo(PoseStack ps, Direction dir) {
+        switch (dir) {
+            case SOUTH -> {}
+            case NORTH -> ps.mulPose(Axis.YP.rotationDegrees(180.0F));
+            case EAST -> ps.mulPose(Axis.YP.rotationDegrees(90.0F));
+            case WEST -> ps.mulPose(Axis.YP.rotationDegrees(-90.0F));
+            case UP -> ps.mulPose(Axis.XP.rotationDegrees(-90.0F));
+            case DOWN -> ps.mulPose(Axis.XP.rotationDegrees(90.0F));
+        }
     }
 }

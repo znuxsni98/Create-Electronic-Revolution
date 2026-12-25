@@ -4,7 +4,9 @@ import com.minecart.create_electronic_revolution.CreateElectronicRevolution;
 import com.minecart.create_electronic_revolution.client.ct.ModSpriteShifts;
 import com.minecart.create_electronic_revolution.client.ct.RackCTBehaviour;
 import com.minecart.create_electronic_revolution.client.render.AirRaidSirenRenderer;
+import com.minecart.create_electronic_revolution.client.render.ClientDeviceLocator;
 import com.minecart.create_electronic_revolution.client.render.DirectionalStressometerRenderer;
+import com.minecart.create_electronic_revolution.client.render.DisplayMonitorSeamOverlay;
 import com.minecart.create_electronic_revolution.client.render.ArticulatedMountRenderer;
 import com.minecart.create_electronic_revolution.client.render.NodeCableRenderer;
 import com.minecart.create_electronic_revolution.client.render.ControlConsoleRenderer;
@@ -37,6 +39,7 @@ import net.minecraftforge.client.event.EntityRenderersEvent;
 import net.minecraftforge.client.event.ModelEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
+import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.fml.event.lifecycle.FMLClientSetupEvent;
 
 import java.util.List;
@@ -51,6 +54,8 @@ public class ClientSetup {
     @SubscribeEvent
     public static void onClientSetup(FMLClientSetupEvent event) {
         ModSpriteShifts.init();
+        MinecraftForge.EVENT_BUS.register(ClientDeviceLocator.class);
+        MinecraftForge.EVENT_BUS.register(DisplayMonitorSeamOverlay.class);
         event.enqueueWork(() -> {
             MenuScreens.register(ModMenuTypes.CONTROL_TERMINAL_MENU.get(), ControlTerminalScreen::new);
             MenuScreens.register(ModMenuTypes.CODE_LIBRARY_TABLE_MENU.get(), CodeLibraryTableScreen::new);
