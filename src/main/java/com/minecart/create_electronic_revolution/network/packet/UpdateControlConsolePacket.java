@@ -55,6 +55,7 @@ public class UpdateControlConsolePacket {
             w.maxValue = buf.readDouble();
             w.step = buf.readDouble();
             w.currentValue = buf.readDouble();
+            w.dialSegments = Math.max(2, Math.min(100, buf.readVarInt()));
             list.add(w);
         }
         this.widgets = list;
@@ -86,6 +87,7 @@ public class UpdateControlConsolePacket {
             buf.writeDouble(w.maxValue);
             buf.writeDouble(w.step);
             buf.writeDouble(w.currentValue);
+            buf.writeVarInt(Math.max(2, Math.min(100, w.dialSegments)));
         }
         buf.writeBoolean(autoGroupEnabled);
     }

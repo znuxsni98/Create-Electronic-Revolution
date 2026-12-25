@@ -1,11 +1,10 @@
 {
   "parent": "minecraft:block/block",
   "textures": {
-    "particle": "create_electronic_revolution:block/cer_andesite_plate",
-    "andesite": "create_electronic_revolution:block/cer_andesite_plate",
-    "wood": "create_electronic_revolution:block/create_base_wood",
-    "side": "create_electronic_revolution:block/rack_side",
-    "top": "create_electronic_revolution:block/rack_top"
+    "particle": "create_electronic_revolution:block/aero_forged_iron",
+    "iron": "create_electronic_revolution:block/aero_forged_iron",
+    "deck": "create_electronic_revolution:block/cer_console_deck",
+    "brass": "create_electronic_revolution:block/aero_brass_trim"
   },
   "elements": [
     {
@@ -13,11 +12,11 @@
       "from": [0, 0, 0],
       "to": [16, 8, 16],
       "faces": {
-        "north": {"uv": [0, 8, 16, 16], "texture": "#side"},
-        "south": {"uv": [0, 8, 16, 16], "texture": "#andesite"},
-        "east": {"uv": [0, 8, 16, 16], "texture": "#andesite"},
-        "west": {"uv": [0, 8, 16, 16], "texture": "#andesite"},
-        "down": {"uv": [0, 0, 16, 16], "texture": "#top"}
+        "north": {"uv": [0, 8, 16, 16], "texture": "#iron"},
+        "south": {"uv": [0, 8, 16, 16], "texture": "#iron"},
+        "east": {"uv": [0, 8, 16, 16], "texture": "#iron"},
+        "west": {"uv": [0, 8, 16, 16], "texture": "#iron"},
+        "down": {"uv": [0, 0, 16, 16], "texture": "#iron"}
       }
     },
     {
@@ -25,89 +24,69 @@
       "from": [0, 8, 0],
       "to": [16, 12, 16],
       "faces": {
-        "north": {"uv": [0, 4, 16, 8], "texture": "#wood"},
-        "south": {"uv": [0, 4, 16, 8], "texture": "#andesite"},
-        "east": {"uv": [0, 4, 16, 8], "texture": "#andesite"},
-        "west": {"uv": [0, 4, 16, 8], "texture": "#andesite"},
-        "up": {"uv": [0, 0, 16, 16], "texture": "#wood"}
+        "north": {"uv": [0, 4, 16, 8], "texture": "#brass"},
+        "south": {"uv": [0, 4, 16, 8], "texture": "#iron"},
+        "east": {"uv": [0, 4, 16, 8], "texture": "#iron"},
+        "west": {"uv": [0, 4, 16, 8], "texture": "#iron"},
+        "up": {"uv": [0, 0, 16, 16], "texture": "#deck"}
       }
     },
     {
-      "name": "back_hood",
-      "from": [0, 12, 14],
+      "name": "back_wall",
+      "from": [1, 12, 15],
+      "to": [15, 16, 16],
+      "faces": {
+        "north": {"uv": [1, 0, 15, 4], "texture": "#iron"},
+        "south": {"uv": [1, 0, 15, 4], "texture": "#iron"},
+        "up": {"uv": [1, 15, 15, 16], "texture": "#iron"}
+      }
+    },
+    {
+      "name": "rear_left_wall",
+      "from": [0, 12, 8],
+      "to": [1, 16, 16],
+      "faces": {
+        "north": {"uv": [0, 0, 1, 4], "texture": "#iron"},
+        "south": {"uv": [0, 0, 1, 4], "texture": "#iron"},
+        "east": {"uv": [0, 0, 8, 4], "texture": "#iron"},
+        "west": {"uv": [8, 0, 16, 4], "texture": "#iron"},
+        "up": {"uv": [0, 8, 1, 16], "texture": "#iron"}
+      }
+    },
+    {
+      "name": "rear_right_wall",
+      "from": [15, 12, 8],
       "to": [16, 16, 16],
       "faces": {
-        "north": {"uv": [0, 0, 16, 4], "texture": "#side"},
-        "south": {"uv": [0, 0, 16, 4], "texture": "#andesite"},
-        "east": {"uv": [14, 0, 16, 4], "texture": "#andesite"},
-        "west": {"uv": [0, 0, 2, 4], "texture": "#andesite"},
-        "up": {"uv": [0, 14, 16, 16], "texture": "#andesite"}
+        "north": {"uv": [15, 0, 16, 4], "texture": "#iron"},
+        "south": {"uv": [15, 0, 16, 4], "texture": "#iron"},
+        "east": {"uv": [0, 0, 8, 4], "texture": "#iron"},
+        "west": {"uv": [8, 0, 16, 4], "texture": "#iron"},
+        "up": {"uv": [15, 8, 16, 16], "texture": "#iron"}
       }
     },
     {
-      "name": "left_cheek_step1",
-      "from": [0, 12, 11],
-      "to": [1.5, 15, 14],
+      "name": "front_left_sloped_wing",
+      "from": [0.02, 12, 1.5],
+      "to": [1, 16, 8],
+      "rotation": {"origin": [0.5, 16, 8], "axis": "x", "angle": -22.5},
       "faces": {
-        "north": {"uv": [0, 1, 2, 4], "texture": "#andesite"},
-        "east": {"uv": [2, 1, 5, 4], "texture": "#side"},
-        "west": {"uv": [11, 1, 14, 4], "texture": "#andesite"},
-        "up": {"uv": [0, 11, 2, 14], "texture": "#andesite"}
+        "north": {"uv": [0, 0, 1, 4], "texture": "#iron"},
+        "east": {"uv": [8, 0, 15, 4], "texture": "#iron"},
+        "west": {"uv": [1, 0, 8, 4], "texture": "#iron"},
+        "up": {"uv": [0, 1, 1, 8], "texture": "#iron"}
       }
     },
     {
-      "name": "left_cheek_step2",
-      "from": [0, 12, 7],
-      "to": [1.5, 14, 11],
+      "name": "front_right_sloped_wing",
+      "from": [15, 12, 1.5],
+      "to": [15.98, 16, 8],
+      "rotation": {"origin": [15.5, 16, 8], "axis": "x", "angle": -22.5},
       "faces": {
-        "north": {"uv": [0, 2, 2, 4], "texture": "#andesite"},
-        "east": {"uv": [5, 2, 9, 4], "texture": "#side"},
-        "west": {"uv": [7, 2, 11, 4], "texture": "#andesite"},
-        "up": {"uv": [0, 7, 2, 11], "texture": "#andesite"}
-      }
-    },
-    {
-      "name": "left_cheek_step3",
-      "from": [0, 12, 3],
-      "to": [1.5, 13, 7],
-      "faces": {
-        "north": {"uv": [0, 3, 2, 4], "texture": "#andesite"},
-        "east": {"uv": [9, 3, 13, 4], "texture": "#side"},
-        "west": {"uv": [3, 3, 7, 4], "texture": "#andesite"},
-        "up": {"uv": [0, 3, 2, 7], "texture": "#andesite"}
-      }
-    },
-    {
-      "name": "right_cheek_step1",
-      "from": [14.5, 12, 11],
-      "to": [16, 15, 14],
-      "faces": {
-        "north": {"uv": [14, 1, 16, 4], "texture": "#andesite"},
-        "east": {"uv": [2, 1, 5, 4], "texture": "#andesite"},
-        "west": {"uv": [11, 1, 14, 4], "texture": "#side"},
-        "up": {"uv": [14, 11, 16, 14], "texture": "#andesite"}
-      }
-    },
-    {
-      "name": "right_cheek_step2",
-      "from": [14.5, 12, 7],
-      "to": [16, 14, 11],
-      "faces": {
-        "north": {"uv": [14, 2, 16, 4], "texture": "#andesite"},
-        "east": {"uv": [5, 2, 9, 4], "texture": "#andesite"},
-        "west": {"uv": [7, 2, 11, 4], "texture": "#side"},
-        "up": {"uv": [14, 7, 16, 11], "texture": "#andesite"}
-      }
-    },
-    {
-      "name": "right_cheek_step3",
-      "from": [14.5, 12, 3],
-      "to": [16, 13, 7],
-      "faces": {
-        "north": {"uv": [14, 3, 16, 4], "texture": "#andesite"},
-        "east": {"uv": [9, 3, 13, 4], "texture": "#andesite"},
-        "west": {"uv": [3, 3, 7, 4], "texture": "#side"},
-        "up": {"uv": [14, 3, 16, 7], "texture": "#andesite"}
+        "north": {"uv": [15, 0, 16, 4], "texture": "#iron"},
+        "east": {"uv": [8, 0, 15, 4], "texture": "#iron"},
+        "west": {"uv": [1, 0, 8, 4], "texture": "#iron"},
+        "up": {"uv": [15, 1, 16, 8], "texture": "#iron"}
       }
     }
   ]

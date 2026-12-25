@@ -2,11 +2,15 @@ package com.minecart.create_electronic_revolution.client.render;
 
 import com.minecart.create_electronic_revolution.CreateElectronicRevolution;
 import com.minecart.create_electronic_revolution.init.block.custom.frontend.ControlConsoleBlock;
+import com.minecart.create_electronic_revolution.init.block.custom.frontend.VerticalControlConsoleBlock;
 import com.minecart.create_electronic_revolution.init.blockentity.frontend.ControlConsoleBlockEntity;
 import com.minecart.create_electronic_revolution.init.blockentity.frontend.DisplayMonitorBlockEntity;
+import com.minecart.create_electronic_revolution.network.ModMessages;
+import com.minecart.create_electronic_revolution.network.packet.ConsoleDialScrollPacket;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.math.Axis;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.client.renderer.LightTexture;
@@ -16,17 +20,19 @@ import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
 import net.minecraft.core.Direction;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraftforge.api.distmarker.Dist;
+import net.minecraftforge.client.event.InputEvent;
+import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.fml.common.Mod;
 
 import java.util.List;
 
 /**
  * 模块化控制台 3D 渲染器：
- * 仅由合并控制器的渲染器一次性绘制整个 W×D 无缝阶梯式工业操作台外框
- * （抬高后挡板、左右阶梯侧翼、侧面散热百叶格栅、台面嵌边）与所有 32×32 网格上的 3D 控件
- * （按钮、拉杆、二态开关、三色刻度滑杆、旋钮、三色刻度机械表盘、指示灯、微型屏）。
- *
- * <p>采用三阶段绘制：Pass 1A 贴图外框，Pass 1B 实心 3D 控件与散热百叶，Pass 2 统一绘制文字，
- * 避免 {@code Font.drawInBatch} 切换缓冲区导致后续控件使用字体图集渲染。</p>
+ * - 水平控制台按 Blockbench 围边模型绘制 1px 后挡板、后半段直立侧墙与 -37.5° 前斜侧翼；
+ * - 垂直控制台完全无围边，保持平整贴墙外观；
+ * - 旋钮采用正八边形本体，2~8 段显示独立发光小灯，>8 段（最细 1%）切换为平滑弧形刻度表。
  */
 public class ControlConsoleRenderer implements BlockEntityRenderer<ControlConsoleBlockEntity> {
 
@@ -91,90 +97,85 @@ public class ControlConsoleRenderer implements BlockEntityRenderer<ControlConsol
         List<ControlConsoleBlockEntity.ConsoleWidget> widgets = be.getWidgets();
         float unit = 1.0F / ControlConsoleBlockEntity.GRID_PER_BLOCK;
 
-        // ==================== Pass 1A：工业阶梯外框（安山岩/黄铜像素贴图，等比 UV 无拉伸） ====================
-        VertexConsumer andesiteVc = Rack3DPrimitives.texturedSolidConsumer(buffer, ANDESITE_TEX);
-        float hoodDepth = 0.125F;   // 2 像素厚后挡板
-        float hoodTop = 0.50F;      // y = 16
-        float cheekThick = 0.0625F; // 1 像素厚侧翼
+        // ==================== Pass 1A：水平控制台斜边围边（垂直控制台无围边） ====================
+        if (!vertical) {
+            VertexConsumer andesiteVc = Rack3DPrimitives.texturedSolidConsumer(buffer, ANDESITE_TEX);
+            float wallThick = 0.0625F; // 1 像素厚围边（与 control_console.bbmodel 一致）
+            float hoodTop = 0.50F;     // y = 16
+            float slopePivotZ = maxZ - 0.5F; // 前半格起点（1×1 时恰为 z = 0，即模型 z = 8）
 
-        // 1. 抬高后挡板（按方块分段绘制，保证每格像素密度 1:1 无拉伸）
-        int widthBlocks = Math.max(1, be.getSpanW());
-        for (int bx = 0; bx < widthBlocks; bx++) {
-            float segX1 = minX + bx;
-            float segX2 = segX1 + 1.0F;
+            // 1. 1px 后挡板（按方块分段绘制，内缩 1px 与左右侧墙严丝合缝）
+            int widthBlocks = Math.max(1, be.getSpanW());
+            for (int bx = 0; bx < widthBlocks; bx++) {
+                float segX1 = (bx == 0) ? (minX + wallThick) : (minX + bx);
+                float segX2 = (bx == widthBlocks - 1) ? (maxX - wallThick) : (minX + bx + 1.0F);
+                drawBoxPropUV(andesiteVc, poseStack,
+                        segX1, deckY, minZ,
+                        segX2, hoodTop, minZ + wallThick,
+                        0.82F, 0.85F, 0.90F, 1.0F, ambientLight, packedOverlay);
+            }
+
+            // 2. 左右后半段直立侧墙（从 minZ 到 slopePivotZ）
+            float rearLen = Math.max(0.0625F, slopePivotZ - minZ);
+            int rearSegs = Math.max(1, (int) Math.ceil(rearLen));
+            float rearStep = rearLen / rearSegs;
+            for (int i = 0; i < rearSegs; i++) {
+                float sz1 = minZ + i * rearStep;
+                float sz2 = sz1 + rearStep;
+                drawBoxPropUV(andesiteVc, poseStack,
+                        minX, deckY, sz1,
+                        minX + wallThick, hoodTop, sz2,
+                        0.78F, 0.81F, 0.86F, 1.0F, ambientLight, packedOverlay);
+                drawBoxPropUV(andesiteVc, poseStack,
+                        maxX - wallThick, deckY, sz1,
+                        maxX, hoodTop, sz2,
+                        0.78F, 0.81F, 0.86F, 1.0F, ambientLight, packedOverlay);
+            }
+
+            // 3. 左右前半段 -37.5° 平滑斜切侧翼（对齐 control_console.bbmodel 的 front_sloped_wing）
+            float wingLen = 6.75F / 16.0F; // 6.75 像素长，旋转 37.5° 后前端恰落于台面 deckY
+            // 左侧斜翼
+            poseStack.pushPose();
+            poseStack.translate(minX + wallThick * 0.5F, hoodTop, slopePivotZ);
+            poseStack.mulPose(Axis.XP.rotationDegrees(37.5F));
             drawBoxPropUV(andesiteVc, poseStack,
-                    segX1, deckY, minZ,
-                    segX2, hoodTop, minZ + hoodDepth,
-                    0.78F, 0.82F, 0.88F, 1.0F, ambientLight, packedOverlay);
-        }
-
-        // 2. 左右阶梯式侧翼（仅绘制在合并控制台的最左 minX 与最右 maxX 外沿，从后向前分 4 阶递减）
-        float slopeLen = Math.max(0.625F, spanD - hoodDepth - 0.125F);
-        int tiers = 4;
-        float tierZStep = slopeLen / tiers;
-        float tierYStep = (hoodTop - deckY) / (tiers + 1);
-        for (int i = 0; i < tiers; i++) {
-            float tz1 = minZ + hoodDepth + i * tierZStep;
-            float tz2 = tz1 + tierZStep;
-            float ty2 = hoodTop - (i + 1) * tierYStep;
-            // 左侧翼
+                    -wallThick * 0.5F + 0.001F, -0.25F, 0.0F,
+                    wallThick * 0.5F - 0.001F, 0.0F, wingLen,
+                    0.76F, 0.79F, 0.84F, 1.0F, ambientLight, packedOverlay);
+            poseStack.popPose();
+            // 右侧斜翼
+            poseStack.pushPose();
+            poseStack.translate(maxX - wallThick * 0.5F, hoodTop, slopePivotZ);
+            poseStack.mulPose(Axis.XP.rotationDegrees(37.5F));
             drawBoxPropUV(andesiteVc, poseStack,
-                    minX, deckY, tz1,
-                    minX + cheekThick, ty2, tz2,
-                    0.72F, 0.76F, 0.82F, 1.0F, ambientLight, packedOverlay);
-            // 右侧翼
-            drawBoxPropUV(andesiteVc, poseStack,
-                    maxX - cheekThick, deckY, tz1,
-                    maxX, ty2, tz2,
-                    0.72F, 0.76F, 0.82F, 1.0F, ambientLight, packedOverlay);
-        }
+                    -wallThick * 0.5F + 0.001F, -0.25F, 0.0F,
+                    wallThick * 0.5F - 0.001F, 0.0F, wingLen,
+                    0.76F, 0.79F, 0.84F, 1.0F, ambientLight, packedOverlay);
+            poseStack.popPose();
 
-        // 前沿与后内沿细黄铜压条（使用真实黄铜板贴图）
-        float trim = 0.022F;
-        VertexConsumer brassVc = Rack3DPrimitives.texturedSolidConsumer(buffer, BRASS_TEX);
-        for (int bx = 0; bx < widthBlocks; bx++) {
-            float segX1 = (bx == 0) ? (minX + cheekThick) : (minX + bx);
-            float segX2 = (bx == widthBlocks - 1) ? (maxX - cheekThick) : (minX + bx + 1.0F);
-            drawBoxPropUV(brassVc, poseStack,
-                    segX1, deckY, maxZ - trim,
-                    segX2, deckY + 0.015F, maxZ,
-                    0.94F, 0.88F, 0.76F, 1.0F, ambientLight, packedOverlay);
-            drawBoxPropUV(brassVc, poseStack,
-                    segX1, deckY, minZ + hoodDepth + 0.014F,
-                    segX2, deckY + 0.015F, minZ + hoodDepth + 0.014F + trim,
-                    0.94F, 0.88F, 0.76F, 1.0F, ambientLight, packedOverlay);
-        }
-
-        // ==================== Pass 1B：深色内衬、侧面百叶窗与所有 3D 控件 ====================
-        VertexConsumer solid = Rack3DPrimitives.solidConsumer(buffer);
-
-        // 后挡板内侧深色斜切阴影板（增强纵深层次感）
-        Rack3DPrimitives.drawBox(solid, poseStack,
-                minX + cheekThick, deckY, minZ + hoodDepth,
-                maxX - cheekThick, hoodTop - 0.035F, minZ + hoodDepth + 0.014F,
-                0.15F, 0.17F, 0.20F, 1.0F, ambientLight, packedOverlay);
-
-        // 左右底座外侧的工业散热百叶格栅（每格 4 条纵向暗槽）
-        int depthBlocks = vertical ? 0 : Math.max(1, be.getSpanD());
-        for (int b = 0; b < depthBlocks; b++) {
-            float bz0 = minZ + b;
-            for (int s = 0; s < 4; s++) {
-                float sz1 = bz0 + 0.20F + s * 0.16F;
-                float sz2 = sz1 + 0.08F;
-                // 左侧外百叶
-                Rack3DPrimitives.drawBox(solid, poseStack,
-                        minX - 0.004F, -0.34F, sz1,
-                        minX + 0.002F, 0.08F, sz2,
-                        0.16F, 0.17F, 0.19F, 1.0F, ambientLight, packedOverlay);
-                // 右侧外百叶
-                Rack3DPrimitives.drawBox(solid, poseStack,
-                        maxX - 0.002F, -0.34F, sz1,
-                        maxX + 0.004F, 0.08F, sz2,
-                        0.16F, 0.17F, 0.19F, 1.0F, ambientLight, packedOverlay);
+            // 4. 前沿细黄铜压条
+            float trim = 0.018F;
+            VertexConsumer brassVc = Rack3DPrimitives.texturedSolidConsumer(buffer, BRASS_TEX);
+            for (int bx = 0; bx < widthBlocks; bx++) {
+                float segX1 = (bx == 0) ? (minX + wallThick) : (minX + bx);
+                float segX2 = (bx == widthBlocks - 1) ? (maxX - wallThick) : (minX + bx + 1.0F);
+                drawBoxPropUV(brassVc, poseStack,
+                        segX1, deckY, maxZ - trim,
+                        segX2, deckY + 0.012F, maxZ,
+                        0.94F, 0.88F, 0.76F, 1.0F, ambientLight, packedOverlay);
             }
         }
 
+        // ==================== Pass 1B：所有 3D 控件 ====================
+        VertexConsumer solid = Rack3DPrimitives.solidConsumer(buffer);
 
+        if (!vertical) {
+            // 后挡板内侧细暗色阴影衬条
+            Rack3DPrimitives.drawBox(solid, poseStack,
+                    minX + 0.0625F, deckY, minZ + 0.0625F,
+                    maxX - 0.0625F, 0.475F, minZ + 0.072F,
+                    0.14F, 0.16F, 0.19F, 1.0F, ambientLight, packedOverlay);
+        }
 
         for (ControlConsoleBlockEntity.ConsoleWidget w : widgets) {
             float x1 = minX + w.gx * unit + 0.008F;
@@ -222,7 +223,6 @@ public class ControlConsoleRenderer implements BlockEntityRenderer<ControlConsol
                     poseStack.popPose();
                 }
                 case ControlConsoleBlockEntity.TYPE_SWITCH -> {
-                    // 严格二态船型翘板开关
                     boolean isOn = w.currentValue > 0.5;
                     poseStack.pushPose();
                     poseStack.translate(cx, baseTop + 0.008F, cz);
@@ -299,36 +299,73 @@ public class ControlConsoleRenderer implements BlockEntityRenderer<ControlConsol
                     double hi = Math.max(w.minValue, w.maxValue);
                     float frac = (hi > lo + 1e-6) ? (float) Math.max(0.0, Math.min(1.0, (w.currentValue - lo) / (hi - lo))) : 0.0F;
                     float angle = -135.0F + frac * 270.0F;
-                    float rad = Math.min(ww, wd) * 0.26F;
-                    float tickRad = Math.min(ww, wd) * 0.40F;
-                    // 13 档精细环形刻度（-135°~+135°），便于按点击位置精确定位
-                    int ticks = 13;
-                    for (int t = 0; t < ticks; t++) {
-                        float tf = t / (float) (ticks - 1);
-                        float tAngle = -135.0F + tf * 270.0F;
-                        boolean lit = tf <= frac + 0.015F;
-                        int segCol = w.getScaleColorForFraction(tf);
-                        float tr = ((segCol >> 16) & 0xFF) / 255.0F * (lit ? 1.0F : 0.32F);
-                        float tg = ((segCol >> 8) & 0xFF) / 255.0F * (lit ? 1.0F : 0.32F);
-                        float tb = (segCol & 0xFF) / 255.0F * (lit ? 1.0F : 0.32F);
-                        boolean major = (t % 3 == 0);
-                        float tw = major ? 0.009F : 0.006F;
-                        float tl = major ? 0.022F : 0.014F;
-                        poseStack.pushPose();
-                        poseStack.translate(cx, baseTop + 0.002F, cz);
-                        poseStack.mulPose(Axis.YP.rotationDegrees(-tAngle));
-                        Rack3DPrimitives.drawBox(solid, poseStack,
-                                -tw, 0.0F, -tickRad - tl * 0.5F,
-                                tw, 0.008F, -tickRad + tl * 0.5F,
-                                tr, tg, tb, 1.0F, lit ? LightTexture.FULL_BRIGHT : ambientLight, packedOverlay);
-                        poseStack.popPose();
+                    float minDim = Math.min(ww, wd);
+                    float rad = minDim * 0.26F;
+                    float tickRad = minDim * 0.40F;
+                    int segs = Math.max(2, Math.min(100, w.dialSegments));
+
+                    if (segs <= 8) {
+                        // 2~8 段模式：独立发光指示小灯
+                        int activeIdx = Math.round(frac * (segs - 1));
+                        for (int t = 0; t < segs; t++) {
+                            float tf = t / (float) (segs - 1);
+                            float tAngle = -135.0F + tf * 270.0F;
+                            boolean lit = (t <= activeIdx);
+                            int segCol = w.getScaleColorForFraction(tf);
+                            float tr = ((segCol >> 16) & 0xFF) / 255.0F * (lit ? 1.0F : 0.25F);
+                            float tg = ((segCol >> 8) & 0xFF) / 255.0F * (lit ? 1.0F : 0.25F);
+                            float tb = (segCol & 0xFF) / 255.0F * (lit ? 1.0F : 0.25F);
+                            float lampR = Math.max(0.009F, minDim * 0.042F);
+                            poseStack.pushPose();
+                            poseStack.translate(cx, baseTop + 0.002F, cz);
+                            poseStack.mulPose(Axis.YP.rotationDegrees(-tAngle));
+                            // 灯座
+                            Rack3DPrimitives.drawBox(solid, poseStack,
+                                    -lampR * 1.25F, 0.0F, -tickRad - lampR * 1.25F,
+                                    lampR * 1.25F, 0.007F, -tickRad + lampR * 1.25F,
+                                    0.12F, 0.14F, 0.17F, 1.0F, ambientLight, packedOverlay);
+                            // 发光小灯珠
+                            Rack3DPrimitives.drawBox(solid, poseStack,
+                                    -lampR * 0.85F, 0.007F, -tickRad - lampR * 0.85F,
+                                    lampR * 0.85F, 0.017F, -tickRad + lampR * 0.85F,
+                                    tr, tg, tb, 1.0F, lit ? LightTexture.FULL_BRIGHT : ambientLight, packedOverlay);
+                            poseStack.popPose();
+                        }
+                    } else {
+                        // >8 段（最细 1%）：连续平滑弧形刻度表
+                        int arcSegs = 32;
+                        float halfArcW = (float) (tickRad * Math.tan(Math.toRadians(270.0 / (arcSegs * 2.0)))) + 0.0025F;
+                        float arcThick = Math.max(0.012F, minDim * 0.055F);
+                        for (int s = 0; s < arcSegs; s++) {
+                            float tf = (s + 0.5F) / arcSegs;
+                            float tAngle = -135.0F + tf * 270.0F;
+                            boolean lit = tf <= frac + 0.008F;
+                            int segCol = w.getScaleColorForFraction(tf);
+                            float tr = lit ? (((segCol >> 16) & 0xFF) / 255.0F) : 0.14F;
+                            float tg = lit ? (((segCol >> 8) & 0xFF) / 255.0F) : 0.16F;
+                            float tb = lit ? ((segCol & 0xFF) / 255.0F) : 0.19F;
+                            poseStack.pushPose();
+                            poseStack.translate(cx, baseTop + 0.002F, cz);
+                            poseStack.mulPose(Axis.YP.rotationDegrees(-tAngle));
+                            Rack3DPrimitives.drawBox(solid, poseStack,
+                                    -halfArcW, 0.0F, -tickRad - arcThick * 0.5F,
+                                    halfArcW, lit ? 0.011F : 0.007F, -tickRad + arcThick * 0.5F,
+                                    tr, tg, tb, 1.0F, lit ? LightTexture.FULL_BRIGHT : ambientLight, packedOverlay);
+                            poseStack.popPose();
+                        }
                     }
+
+                    // 正八边形黄铜旋钮本体 + 顶面发光指针脊
                     poseStack.pushPose();
                     poseStack.translate(cx, baseTop + 0.002F, cz);
                     poseStack.mulPose(Axis.YP.rotationDegrees(-angle));
-                    Rack3DPrimitives.drawBox(solid, poseStack, -rad, 0.0F, -rad, rad, 0.042F, rad,
+                    Rack3DPrimitives.drawCylinderY(solid, poseStack,
+                            0.0F, 0.0F, 0.044F, 0.0F,
+                            rad, rad * 0.92F, 8, true,
                             0.76F, 0.58F, 0.26F, 1.0F, ambientLight, packedOverlay);
-                    Rack3DPrimitives.drawBox(solid, poseStack, -0.008F, 0.043F, -rad * 0.96F, 0.008F, 0.054F, 0.004F,
+                    Rack3DPrimitives.drawBox(solid, poseStack,
+                            -0.007F, 0.044F, -rad * 0.88F,
+                            0.007F, 0.055F, 0.004F,
                             cr, cg, cb, 1.0F, LightTexture.FULL_BRIGHT, packedOverlay);
                     poseStack.popPose();
                 }
@@ -382,14 +419,12 @@ public class ControlConsoleRenderer implements BlockEntityRenderer<ControlConsol
                             0.04F, 0.06F, 0.07F, 1.0F, LightTexture.FULL_BRIGHT, packedOverlay);
                 }
                 case ControlConsoleBlockEntity.TYPE_KEYPAD -> {
-                    // 顶部 6 位数字显示屏
                     float dispZ1 = z1 + wd * 0.05F;
                     float dispZ2 = z1 + wd * 0.23F;
                     Rack3DPrimitives.drawBox(solid, poseStack,
                             x1 + ww * 0.06F, baseTop + 0.002F, dispZ1,
                             x2 - ww * 0.06F, baseTop + 0.014F, dispZ2,
                             0.03F, 0.06F, 0.05F, 1.0F, LightTexture.FULL_BRIGHT, packedOverlay);
-                    // 下方 3×4 按键矩阵（1~9、删除、0、确认）
                     float padZ1 = z1 + wd * 0.27F;
                     float padZ2 = z2 - wd * 0.05F;
                     float cellW = (ww * 0.88F) / 3.0F;
@@ -403,8 +438,8 @@ public class ControlConsoleRenderer implements BlockEntityRenderer<ControlConsol
                             float kz1 = padZ1 + row * cellD + cellD * 0.09F;
                             float kz2 = padZ1 + (row + 1) * cellD - cellD * 0.09F;
                             float kr = 0.34F, kg = 0.37F, kb = 0.42F;
-                            if (idx == 9) { kr = 0.72F; kg = 0.20F; kb = 0.20F; }       // 删除键（红）
-                            else if (idx == 11) { kr = 0.20F; kg = 0.68F; kb = 0.32F; } // 确认键（绿）
+                            if (idx == 9) { kr = 0.72F; kg = 0.20F; kb = 0.20F; }
+                            else if (idx == 11) { kr = 0.20F; kg = 0.68F; kb = 0.32F; }
                             Rack3DPrimitives.drawBox(solid, poseStack,
                                     kx1, baseTop + 0.002F, kz1,
                                     kx2, baseTop + 0.024F, kz2,
@@ -478,7 +513,7 @@ public class ControlConsoleRenderer implements BlockEntityRenderer<ControlConsol
         poseStack.popPose();
     }
 
-    /** 按 16x16 像素比例裁剪 UV，避免阶梯侧翼与挡板出现贴图拉伸挤压。 */
+    /** 按 16x16 像素比例裁剪 UV，避免斜边与挡板出现贴图拉伸挤压。 */
     private static void drawBoxPropUV(VertexConsumer vc, PoseStack ps,
                                       float x1, float y1, float z1,
                                       float x2, float y2, float z2,
@@ -492,5 +527,36 @@ public class ControlConsoleRenderer implements BlockEntityRenderer<ControlConsol
         Rack3DPrimitives.drawTexturedBox(vc, ps, x1, y1, z1, x2, y2, z2,
                 0.0F, 0.0F, uMax, vMax,
                 r, g, b, a, light, overlay);
+    }
+
+    /**
+     * 客户端世界滚轮监听：瞄准控制台上的旋钮或滑杆时滚动鼠标滚轮，按当前精度（最细 1%）微调并取消切物品栏。
+     */
+    @Mod.EventBusSubscriber(modid = CreateElectronicRevolution.MOD_ID, bus = Mod.EventBusSubscriber.Bus.FORGE, value = Dist.CLIENT)
+    public static final class ClientScrollHandler {
+        @SubscribeEvent
+        public static void onMouseScroll(InputEvent.MouseScrollingEvent event) {
+            double delta = event.getScrollDelta();
+            if (Math.abs(delta) < 1e-4) return;
+            Minecraft mc = Minecraft.getInstance();
+            if (mc.screen != null || mc.player == null || mc.level == null) return;
+            if (!(mc.hitResult instanceof BlockHitResult hit)) return;
+            BlockState st = mc.level.getBlockState(hit.getBlockPos());
+            if (!(st.getBlock() instanceof ControlConsoleBlock cb)) return;
+            if (!(mc.level.getBlockEntity(hit.getBlockPos()) instanceof ControlConsoleBlockEntity be)) return;
+            ControlConsoleBlockEntity ctrl = be.resolveController();
+            Direction facing = st.getValue(ControlConsoleBlock.FACING);
+            double[] gridPos = cb.isVertical()
+                    ? VerticalControlConsoleBlock.hitToVerticalGrid(facing, ctrl.getBlockPos(), ctrl.getSpanD(), hit)
+                    : ControlConsoleBlock.hitToGrid(facing, ctrl.getBlockPos(), hit);
+            if (gridPos == null) return;
+            ControlConsoleBlockEntity.ConsoleWidget w = ctrl.findWidgetAt(gridPos[0], gridPos[1]);
+            if (w == null) return;
+            if (w.type == ControlConsoleBlockEntity.TYPE_DIAL || w.type == ControlConsoleBlockEntity.TYPE_SLIDER) {
+                event.setCanceled(true);
+                ModMessages.sendToServer(new ConsoleDialScrollPacket(
+                        ctrl.getBlockPos(), gridPos[0], gridPos[1], delta > 0 ? 1 : -1));
+            }
+        }
     }
 }

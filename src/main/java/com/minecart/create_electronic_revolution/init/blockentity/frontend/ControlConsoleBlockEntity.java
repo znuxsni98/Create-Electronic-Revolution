@@ -3,6 +3,7 @@ package com.minecart.create_electronic_revolution.init.blockentity.frontend;
 import com.minecart.create_electronic_revolution.computer.graph.SimpleChannelBus;
 import com.minecart.create_electronic_revolution.Config;
 import com.minecart.create_electronic_revolution.init.item.custom.NetworkConnectorItem;
+import com.minecart.create_electronic_revolution.wireless.CableNetworkManager;
 import com.minecart.create_electronic_revolution.wireless.WirelessNetworkManager;
 import com.minecart.create_electronic_revolution.init.ModBlockEntities;
 import com.minecart.create_electronic_revolution.init.block.custom.frontend.ControlConsoleBlock;
@@ -121,6 +122,7 @@ public class ControlConsoleBlockEntity extends BlockEntity implements NetworkCon
         public double currentValue;
         public int pulseTicks;
         public String inputBuffer = "";
+        public int dialSegments = 100; // 2..8: 小灯分段显示; >8(最高100=1%): 弧形刻度表
 
         public ConsoleWidget() {
             this(1, TYPE_BUTTON, MARGIN_SIDE, MARGIN_BACK);
@@ -166,6 +168,7 @@ public class ControlConsoleBlockEntity extends BlockEntity implements NetworkCon
             w.step = this.step;
             w.currentValue = this.currentValue;
             w.pulseTicks = this.pulseTicks;
+            w.dialSegments = Math.max(2, Math.min(100, this.dialSegments));
             return w;
         }
 
@@ -221,6 +224,7 @@ public class ControlConsoleBlockEntity extends BlockEntity implements NetworkCon
             t.putDouble("Step", step);
             t.putDouble("CurVal", currentValue);
             t.putInt("Pulse", pulseTicks);
+            t.putInt("DialSeg", Math.max(2, Math.min(100, dialSegments)));
             if (inputBuffer != null && !inputBuffer.isEmpty()) t.putString("InputBuf", inputBuffer);
             return t;
         }
@@ -245,6 +249,7 @@ public class ControlConsoleBlockEntity extends BlockEntity implements NetworkCon
             w.step = t.contains("Step") && t.getDouble("Step") > 0 ? t.getDouble("Step") : 1.0;
             w.currentValue = t.getDouble("CurVal");
             w.pulseTicks = t.getInt("Pulse");
+            w.dialSegments = t.contains("DialSeg") ? Math.max(2, Math.min(100, t.getInt("DialSeg"))) : 100;
             w.inputBuffer = t.getString("InputBuf");
             return w;
         }
@@ -273,6 +278,9 @@ public class ControlConsoleBlockEntity extends BlockEntity implements NetworkCon
         if (terminalPos == null) return;
         ctrl.boundTerminal = terminalPos.immutable();
         ctrl.netSyncTicker = 20;
+        if (ctrl.level != null && !ctrl.level.isClientSide) {
+            ctrl.syncConsoleNetworkNow(ctrl.level, ctrl.worldPosition);
+        }
         ctrl.setChanged();
         ctrl.syncToTrackingClients();
     }
@@ -288,6 +296,9 @@ public class ControlConsoleBlockEntity extends BlockEntity implements NetworkCon
         ctrl.boundTerminal = terminalPos.immutable();
         if (ctrl.level != null) {
             ctrl.wiredRefreshTick = ctrl.level.getGameTime();
+            if (!ctrl.level.isClientSide && changed) {
+                ctrl.syncConsoleNetworkNow(ctrl.level, ctrl.worldPosition);
+            }
         }
         if (changed) {
             ctrl.netSyncTicker = 20;
@@ -404,6 +415,18 @@ public class ControlConsoleBlockEntity extends BlockEntity implements NetworkCon
 
     public boolean isVertical() {
         return getBlockState().getBlock() instanceof ControlConsoleBlock cb && cb.isVertical();
+    }
+
+    public int getMarginSide() {
+        return isVertical() ? 1 : 2;
+    }
+
+    public int getMarginBack() {
+        return isVertical() ? 1 : 2;
+    }
+
+    public int getMarginFront() {
+        return 1;
     }
 
     public boolean isWaxed() {
@@ -775,10 +798,10 @@ public class ControlConsoleBlockEntity extends BlockEntity implements NetworkCon
         ctrl.widgets.clear();
         int maxW = ctrl.getTotalGridW();
         int maxH = ctrl.getTotalGridH();
-        int minX = MARGIN_SIDE;
-        int maxX = Math.max(minX + 4, maxW - MARGIN_SIDE);
-        int minY = MARGIN_BACK;
-        int maxY = Math.max(minY + 4, maxH - MARGIN_FRONT);
+        int minX = ctrl.getMarginSide();
+        int maxX = Math.max(minX + 4, maxW - ctrl.getMarginSide());
+        int minY = ctrl.getMarginBack();
+        int maxY = Math.max(minY + 4, maxH - ctrl.getMarginFront());
         int usableW = maxX - minX;
         int usableH = maxY - minY;
         int maxId = 0;
@@ -792,6 +815,10 @@ public class ControlConsoleBlockEntity extends BlockEntity implements NetworkCon
                 w.gx = Math.max(minX, Math.min(maxX - w.gw, w.gx));
                 w.gy = Math.max(minY, Math.min(maxY - w.gh, w.gy));
                 if (w.id <= 0) w.id = maxId + 1;
+                if (w.channel == null || w.channel.isBlank()) {
+                    w.channel = TYPE_NAMES[Math.max(0, Math.min(TYPE_KEYPAD, w.type))] + "-" + w.id;
+                }
+                w.dialSegments = Math.max(2, Math.min(100, w.dialSegments));
                 maxId = Math.max(maxId, w.id);
                 ctrl.widgets.add(w);
             }
@@ -810,6 +837,7 @@ public class ControlConsoleBlockEntity extends BlockEntity implements NetworkCon
             ctrl.netSyncTicker = 20;
             ctrl.pushOutputChannels(ctrl.level);
             ctrl.pollInputChannels(ctrl.level);
+            ctrl.syncConsoleNetworkNow(ctrl.level, ctrl.worldPosition);
         }
         ctrl.setChanged();
         ctrl.syncToTrackingClients();
@@ -869,8 +897,8 @@ public class ControlConsoleBlockEntity extends BlockEntity implements NetworkCon
             double lo = Math.min(w.minValue, w.maxValue);
             double hi = Math.max(w.minValue, w.maxValue);
             double range = Math.max(1e-6, hi - lo);
-            // 精细步进：默认步进不超过量程的 1/50（若玩家显式设了更小步进则按玩家步进）
-            double fineStep = w.step > 0.0 ? Math.min(w.step, Math.max(0.01, range / 50.0)) : Math.max(0.01, range / 100.0);
+            int segs = Math.max(2, Math.min(100, w.dialSegments));
+            int intervals = (segs <= 8) ? (segs - 1) : segs;
             double centerX = w.gx + w.gw * 0.5;
             double centerY = w.gy + w.gh * 0.5;
             double dx = gx - centerX;
@@ -878,35 +906,28 @@ public class ControlConsoleBlockEntity extends BlockEntity implements NetworkCon
             double dist = Math.hypot(dx, dy);
             double frac;
             if (dist < 0.35) {
-                // 点在旋钮正中心时按精细步进微调
-                double next = w.currentValue + (reverse ? -fineStep : fineStep);
-                if (next > hi + 1e-6) next = lo;
-                if (next < lo - 1e-6) next = hi;
-                w.currentValue = Math.max(lo, Math.min(hi, Math.round(next * 100.0) / 100.0));
-                frac = Math.max(0.0, Math.min(1.0, (w.currentValue - lo) / range));
+                double curFrac = Math.max(0.0, Math.min(1.0, (w.currentValue - lo) / range));
+                int idx = (int) Math.round(curFrac * intervals) + (reverse ? -1 : 1);
+                if (idx > intervals) idx = 0;
+                if (idx < 0) idx = intervals;
+                frac = (double) idx / intervals;
             } else {
-                // 按点击点相对旋钮中心的顺时针角度 (-135°~+135°) 精确定位
+                // 按点击点相对旋钮中心的顺时针角度 (-135°~+135°) 精确定位并吸附到当前段数精度
                 double deg = Math.toDegrees(Math.atan2(dx, -dy));
-                if (deg < -135.0) {
-                    frac = 0.0;
-                } else if (deg > 135.0) {
-                    frac = 1.0;
-                } else {
-                    frac = (deg + 135.0) / 270.0;
-                }
-                double rawVal = lo + frac * range;
-                if (fineStep >= 0.01) {
-                    rawVal = lo + Math.round((rawVal - lo) / fineStep) * fineStep;
-                }
-                w.currentValue = Math.max(lo, Math.min(hi, Math.round(rawVal * 100.0) / 100.0));
-                frac = Math.max(0.0, Math.min(1.0, (w.currentValue - lo) / range));
+                double rawFrac = (deg < -135.0) ? 0.0 : ((deg > 135.0) ? 1.0 : (deg + 135.0) / 270.0);
+                int idx = (int) Math.round(rawFrac * intervals);
+                frac = Math.max(0.0, Math.min(1.0, (double) idx / intervals));
             }
+            w.currentValue = Math.max(lo, Math.min(hi, Math.round((lo + frac * range) * 100.0) / 100.0));
             if (!w.channel.isBlank()) SimpleChannelBus.write(ctrl.level, w.channel, w.currentValue);
             ctrl.level.playSound(null, ctrl.worldPosition, SoundEvents.UI_BUTTON_CLICK.value(), SoundSource.BLOCKS, 0.45F, 0.85F + (float) frac * 0.55F);
             if (player != null) {
                 String name = w.label.isBlank() ? "旋钮" : w.label;
                 int pct = (int) Math.round(frac * 100.0);
-                player.displayClientMessage(Component.literal(name + ": " + DisplayMonitorBlockEntity.formatNum(w.currentValue) + " (" + pct + "%)"), true);
+                String extra = (segs <= 8)
+                        ? (" [" + ((int) Math.round(frac * intervals) + 1) + "/" + segs + "段]")
+                        : (" (" + pct + "%)");
+                player.displayClientMessage(Component.literal(name + ": " + DisplayMonitorBlockEntity.formatNum(w.currentValue) + extra), true);
             }
             handled = true;
         } else if (w.type == TYPE_KEYPAD) {
@@ -960,6 +981,61 @@ public class ControlConsoleBlockEntity extends BlockEntity implements NetworkCon
         return handled;
     }
 
+    /**
+     * 世界内瞄准旋钮/滑杆滚动鼠标滚轮时的精细步进调节（旋钮最高细分至 1%）。
+     */
+    public boolean scrollAtGrid(double gx, double gy, @Nullable Player player, int stepDir) {
+        ControlConsoleBlockEntity ctrl = resolveController();
+        if (ctrl.level == null || ctrl.level.isClientSide) {
+            return false;
+        }
+        ConsoleWidget w = ctrl.findWidgetAt(gx, gy);
+        if (w == null) {
+            return false;
+        }
+        int dir = stepDir >= 0 ? 1 : -1;
+        double lo = Math.min(w.minValue, w.maxValue);
+        double hi = Math.max(w.minValue, w.maxValue);
+        double range = Math.max(1e-6, hi - lo);
+        if (w.type == TYPE_DIAL) {
+            int segs = Math.max(2, Math.min(100, w.dialSegments));
+            int intervals = (segs <= 8) ? (segs - 1) : segs;
+            double curFrac = Math.max(0.0, Math.min(1.0, (w.currentValue - lo) / range));
+            int nextIdx = Math.max(0, Math.min(intervals, (int) Math.round(curFrac * intervals) + dir));
+            double frac = (double) nextIdx / intervals;
+            w.currentValue = Math.max(lo, Math.min(hi, Math.round((lo + frac * range) * 100.0) / 100.0));
+            if (!w.channel.isBlank()) SimpleChannelBus.write(ctrl.level, w.channel, w.currentValue);
+            ctrl.level.playSound(null, ctrl.worldPosition, SoundEvents.UI_BUTTON_CLICK.value(), SoundSource.BLOCKS, 0.35F, 0.90F + (float) frac * 0.50F);
+            if (player != null) {
+                String name = w.label.isBlank() ? "旋钮" : w.label;
+                int pct = (int) Math.round(frac * 100.0);
+                String extra = (segs <= 8)
+                        ? (" [" + (nextIdx + 1) + "/" + segs + "段]")
+                        : (" (" + pct + "%)");
+                player.displayClientMessage(Component.literal(name + ": " + DisplayMonitorBlockEntity.formatNum(w.currentValue) + extra), true);
+            }
+            ctrl.setChanged();
+            ctrl.syncToTrackingClients();
+            return true;
+        } else if (w.type == TYPE_SLIDER) {
+            double stepVal = (w.step > 0.0) ? Math.min(w.step, range) : (range / 100.0);
+            double next = Math.max(lo, Math.min(hi, w.currentValue + dir * stepVal));
+            w.currentValue = Math.round(next * 100.0) / 100.0;
+            double frac = Math.max(0.0, Math.min(1.0, (w.currentValue - lo) / range));
+            if (!w.channel.isBlank()) SimpleChannelBus.write(ctrl.level, w.channel, w.currentValue);
+            ctrl.level.playSound(null, ctrl.worldPosition, SoundEvents.UI_BUTTON_CLICK.value(), SoundSource.BLOCKS, 0.35F, 1.0F + (float) frac * 0.4F);
+            if (player != null) {
+                String name = w.label.isBlank() ? "滑杆" : w.label;
+                int pct = (int) Math.round(frac * 100.0);
+                player.displayClientMessage(Component.literal(name + ": " + DisplayMonitorBlockEntity.formatNum(w.currentValue) + " (" + pct + "%)"), true);
+            }
+            ctrl.setChanged();
+            ctrl.syncToTrackingClients();
+            return true;
+        }
+        return false;
+    }
+
     @Override
     public void setRemoved() {
         if (level != null && !level.isClientSide) {
@@ -974,33 +1050,7 @@ public class ControlConsoleBlockEntity extends BlockEntity implements NetworkCon
                 WirelessNetworkManager.unregisterLoadedConsoleWidgets(level, worldPosition);
             } else if (++netSyncTicker >= 20) {
                 netSyncTicker = 0;
-                boolean wired = isWiredLinked();
-                boolean online = true;
-                int hops = 0;
-                if (boundTerminal != null && !wired) {
-                    int range = Config.SPEC.isLoaded() ? Config.WIRELESS_TERMINAL_RANGE.get() : 64;
-                    WirelessNetworkManager.LinkStatus st = WirelessNetworkManager.checkLink(level, boundTerminal, pos, range);
-                    online = st.terminalOnline() && st.inRange();
-                    hops = st.hops();
-                }
-                this.signalOnline = online;
-                this.lastHops = hops;
-
-                List<WirelessNetworkManager.NetworkDeviceInfo> entries = new ArrayList<>();
-                String grpName = autoGroupEnabled
-                        ? ("控制台: " + (consoleTitle == null || consoleTitle.isBlank() ? "自定义控制台" : consoleTitle)
-                           + " (" + pos.getX() + "," + pos.getY() + "," + pos.getZ() + ")")
-                        : "";
-                for (ConsoleWidget w : widgets) {
-                    if (w == null || w.channel == null || w.channel.isBlank()) continue;
-                    boolean isActuator = (w.type == TYPE_GAUGE || w.type == TYPE_LAMP || w.type == TYPE_MINI_DISPLAY);
-                    String lbl = (w.label == null || w.label.isBlank() ? TYPE_NAMES[Math.max(0, Math.min(TYPE_KEYPAD, w.type))] : w.label)
-                            + " [" + w.channel + "]";
-                    String key = "console:" + pos.getX() + "," + pos.getY() + "," + pos.getZ() + ":" + w.id;
-                    entries.add(new WirelessNetworkManager.NetworkDeviceInfo(
-                            pos, "console_widget", lbl, w.channel, isActuator, online, hops, w.currentValue, true, grpName, key));
-                }
-                WirelessNetworkManager.registerLoadedConsoleWidgets(level, pos, entries, boundTerminal);
+                syncConsoleNetworkNow(level, pos);
             }
         }
         if (level.isClientSide || !isController()) {
@@ -1032,6 +1082,72 @@ public class ControlConsoleBlockEntity extends BlockEntity implements NetworkCon
             setChanged();
             syncToTrackingClients();
         }
+    }
+
+    /**
+     * 立即扫描紧邻计算机/有线线缆并将控制台组件注册为终端可见节点（空频道自动补全默认名，无组件时仍显示控制台节点）。
+     */
+    public void syncConsoleNetworkNow(Level level, BlockPos pos) {
+        if (level == null || level.isClientSide || !isController()) return;
+        // 自动发现紧邻计算机或通过实体线缆/集线器/连接面板接入的主机终端
+        if (boundTerminal == null || !isWiredLinked()) {
+            BlockState st = getBlockState();
+            Direction facing = st.hasProperty(ControlConsoleBlock.FACING) ? st.getValue(ControlConsoleBlock.FACING) : Direction.NORTH;
+            Direction rightDir = rightDirection(facing);
+            Direction nearDir = isVertical() ? Direction.UP : nearDirection(facing);
+            BlockPos found = null;
+            outer:
+            for (int u = 0; u < getSpanW(); u++) {
+                for (int v = 0; v < getSpanD(); v++) {
+                    BlockPos memberPos = pos.relative(rightDir, u).relative(nearDir, v);
+                    found = CableNetworkManager.findTerminalViaCableOrNeighbor(level, memberPos);
+                    if (found != null) break outer;
+                }
+            }
+            if (found != null) {
+                this.boundTerminal = found.immutable();
+                this.wiredRefreshTick = level.getGameTime();
+                setChanged();
+            }
+        }
+
+        boolean wired = isWiredLinked();
+        boolean online = true;
+        int hops = 0;
+        if (boundTerminal != null && !wired) {
+            int range = Config.SPEC.isLoaded() ? Config.WIRELESS_TERMINAL_RANGE.get() : 64;
+            WirelessNetworkManager.LinkStatus st = WirelessNetworkManager.checkLink(level, boundTerminal, pos, range);
+            online = st.terminalOnline() && st.inRange();
+            hops = st.hops();
+        }
+        this.signalOnline = online || wired;
+        this.lastHops = wired ? 0 : hops;
+
+        List<WirelessNetworkManager.NetworkDeviceInfo> entries = new ArrayList<>();
+        String title = (consoleTitle == null || consoleTitle.isBlank()) ? "自定义控制台" : consoleTitle;
+        String grpName = autoGroupEnabled
+                ? ("控制台: " + title + " (" + pos.getX() + "," + pos.getY() + "," + pos.getZ() + ")")
+                : "";
+        for (ConsoleWidget w : widgets) {
+            if (w == null) continue;
+            String effCh = (w.channel == null || w.channel.isBlank())
+                    ? (TYPE_NAMES[Math.max(0, Math.min(TYPE_KEYPAD, w.type))] + "-" + w.id)
+                    : w.channel.trim();
+            boolean isActuator = (w.type == TYPE_GAUGE || w.type == TYPE_LAMP || w.type == TYPE_MINI_DISPLAY);
+            String baseLbl = (w.label == null || w.label.isBlank())
+                    ? TYPE_NAMES[Math.max(0, Math.min(TYPE_KEYPAD, w.type))]
+                    : w.label.trim();
+            String lbl = baseLbl.equals(effCh) ? baseLbl : (baseLbl + " [" + effCh + "]");
+            String key = "console:" + pos.getX() + "," + pos.getY() + "," + pos.getZ() + ":" + w.id;
+            entries.add(new WirelessNetworkManager.NetworkDeviceInfo(
+                    pos, "console_widget", lbl, effCh, isActuator, this.signalOnline, this.lastHops, w.currentValue, true, grpName, key));
+        }
+        if (entries.isEmpty() && boundTerminal != null) {
+            String key = "console:" + pos.getX() + "," + pos.getY() + "," + pos.getZ() + ":ready";
+            entries.add(new WirelessNetworkManager.NetworkDeviceInfo(
+                    pos, "console_widget", title + " (待添加组件)", title, false, this.signalOnline, this.lastHops, 0.0, true, grpName, key));
+        }
+        WirelessNetworkManager.registerLoadedConsoleWidgets(level, pos, entries, boundTerminal);
     }
 
     private void pushOutputChannels(Level level) {

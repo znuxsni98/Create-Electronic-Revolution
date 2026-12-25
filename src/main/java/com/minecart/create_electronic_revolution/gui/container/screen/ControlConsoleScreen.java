@@ -19,11 +19,15 @@ import java.util.List;
 
 /**
  * 模块化控制台俯视编辑器：
- * - 打开时自动将玩家视角俯视对准控制台面板（关闭时恢复原视角）。
- * - 中央为每格 32×32（合并后 W*32 × D*32）交互式俯视蓝图网格，支持拖拽移动与 4 角拉长/缩小（遵循设备尺寸上下限）。
- * - 支持为按钮/开关/拉杆等设置主色，为滑杆与机械表盘设置低/中/高三段刻度颜色。
+ * - 左侧为 9 种组件一键布置栏；
+ * - 中央为 32×32 精细网格俯视图，以真实微缩 2D 模型（而非纯色方框）展示所有控件；
+ * - 右侧为属性栏，支持旋钮 2~8 段小灯 / >8 段(最细 1%) 弧形刻度表精度调节。
  */
 public class ControlConsoleScreen extends Screen {
+
+    private static final int LEFT_PALETTE_W = 86;
+    private static final int RIGHT_SIDE_W = 166;
+    private static final int[] DIAL_SEGMENT_PRESETS = {2, 3, 4, 5, 6, 7, 8, 10, 20, 25, 50, 100};
 
     private final ControlConsoleBlockEntity console;
     private final Direction facing;
@@ -99,13 +103,15 @@ public class ControlConsoleScreen extends Screen {
 
         int totalW = console.getTotalGridW();
         int totalH = console.getTotalGridH();
-        int availW = Math.max(140, this.width - 210);
-        int availH = Math.max(140, this.height - 86);
+        int centerLeft = LEFT_PALETTE_W + 14;
+        int centerRight = this.width - RIGHT_SIDE_W - 14;
+        int availW = Math.max(120, centerRight - centerLeft);
+        int availH = Math.max(120, this.height - 36);
         this.cellPx = Math.min((double) availW / totalW, (double) availH / totalH);
         this.gridPixelW = (int) Math.round(totalW * cellPx);
         this.gridPixelH = (int) Math.round(totalH * cellPx);
-        this.gridX = Math.max(12, (this.width - 176 - gridPixelW) / 2);
-        this.gridY = 46 + Math.max(0, (availH - gridPixelH) / 2);
+        this.gridX = centerLeft + Math.max(0, (availW - gridPixelW) / 2);
+        this.gridY = 26 + Math.max(0, (availH - gridPixelH) / 2);
 
         refreshPanelWidgets();
     }
@@ -170,10 +176,10 @@ public class ControlConsoleScreen extends Screen {
         int[] b = ControlConsoleBlockEntity.getSizeBounds(type);
         int totalW = console.getTotalGridW();
         int totalH = console.getTotalGridH();
-        int minX = ControlConsoleBlockEntity.MARGIN_SIDE;
-        int maxX = Math.max(minX + 4, totalW - ControlConsoleBlockEntity.MARGIN_SIDE);
-        int minY = ControlConsoleBlockEntity.MARGIN_BACK;
-        int maxY = Math.max(minY + 4, totalH - ControlConsoleBlockEntity.MARGIN_FRONT);
+        int minX = console.getMarginSide();
+        int maxX = Math.max(minX + 4, totalW - console.getMarginSide());
+        int minY = console.getMarginBack();
+        int maxY = Math.max(minY + 4, totalH - console.getMarginFront());
         int placeX = minX;
         int placeY = minY;
         outer:
@@ -191,6 +197,7 @@ public class ControlConsoleScreen extends Screen {
             nextId = Math.max(nextId, w.id + 1);
         }
         ControlConsoleBlockEntity.ConsoleWidget created = new ControlConsoleBlockEntity.ConsoleWidget(nextId, type, placeX, placeY);
+        created.channel = ControlConsoleBlockEntity.TYPE_NAMES[type] + "-" + nextId;
         draftWidgets.add(created);
         selectedIndex = draftWidgets.size() - 1;
         refreshPanelWidgets();
@@ -207,22 +214,27 @@ public class ControlConsoleScreen extends Screen {
         return false;
     }
 
+    private static int stepDialSegments(int current, int dir) {
+        int idx = 0;
+        for (int i = 0; i < DIAL_SEGMENT_PRESETS.length; i++) {
+            if (DIAL_SEGMENT_PRESETS[i] <= current) idx = i;
+        }
+        int next = Math.max(0, Math.min(DIAL_SEGMENT_PRESETS.length - 1, idx + dir));
+        return DIAL_SEGMENT_PRESETS[next];
+    }
+
     private void refreshPanelWidgets() {
         this.clearWidgets();
         if (selectedIndex >= draftWidgets.size()) {
             selectedIndex = draftWidgets.size() - 1;
         }
 
-        // 右侧属性侧边栏坐标先算，确保顶部工具栏按钮绝不越界重叠右侧输入框
-        int sideW = 166;
-        int rx = this.width - sideW - 6;
-
-        // 顶部工具栏：9 种设备快速添加按钮（自动在右侧边栏左边界前换行，杜绝重叠）
+        // 左侧垂直组件布置栏（9 种控件竖向排列，点击即添加）
         addTypeBtns.clear();
         addTypeBtnTypes.clear();
-        int bx = 8;
-        int by = 22;
-        int maxToolbarX = Math.max(120, rx - 8);
+        int lx = 10;
+        int ly = 36;
+        int btnW = LEFT_PALETTE_W - 8;
         int[] types = {
                 ControlConsoleBlockEntity.TYPE_BUTTON,
                 ControlConsoleBlockEntity.TYPE_LEVER,
@@ -236,23 +248,17 @@ public class ControlConsoleScreen extends Screen {
         };
         for (int t : types) {
             String lbl = "+" + ControlConsoleBlockEntity.TYPE_NAMES[t];
-            int bw = Math.max(36, this.font.width(lbl) + 8);
-            if (bx > 8 && bx + bw > maxToolbarX) {
-                bx = 8;
-                by += 19;
-            }
             final int type = t;
-            CreateStyleButton addBtn = this.addRenderableWidget(new CreateStyleButton(bx, by, bw, 17, Component.literal(lbl),
+            CreateStyleButton addBtn = this.addRenderableWidget(new CreateStyleButton(lx, ly, btnW, 17, Component.literal(lbl),
                     b -> addNewWidget(type), CreateStyleButton.Style.WOOD));
             addTypeBtns.add(addBtn);
             addTypeBtnTypes.add(type);
-            bx += bw + 3;
+            ly += 19;
         }
-        // 根据工具栏实际行数动态下移网格区域，避免与第二行按钮重叠
-        int toolbarBottom = by + 22;
-        if (this.gridY < toolbarBottom) {
-            this.gridY = toolbarBottom;
-        }
+
+        // 右侧属性侧边栏
+        int sideW = RIGHT_SIDE_W;
+        int rx = this.width - sideW - 6;
         int ry = 22;
 
         this.addRenderableWidget(new CreateStyleButton(rx + 6, ry + 21, sideW - 12, 16,
@@ -295,10 +301,36 @@ public class ControlConsoleScreen extends Screen {
 
             boolean isScaleWidget = cur.type == ControlConsoleBlockEntity.TYPE_SLIDER
                     || cur.type == ControlConsoleBlockEntity.TYPE_GAUGE;
-            if (isScaleWidget) {
+            int deleteBtnY = ry + 182;
+
+            if (cur.type == ControlConsoleBlockEntity.TYPE_DIAL) {
+                int segs = Math.max(2, Math.min(100, cur.dialSegments));
+                String segLabel = (segs <= 8)
+                        ? ("精度:" + segs + "段(小灯)")
+                        : (segs == 100 ? "精度:1%(弧表)" : ("精度:" + segs + "段(弧表)"));
+                this.addRenderableWidget(new CreateStyleButton(rx + 6, ry + 122, 20, 16, Component.literal("-"), b -> {
+                    saveInspectorFields();
+                    cur.dialSegments = stepDialSegments(cur.dialSegments, -1);
+                    refreshPanelWidgets();
+                }, CreateStyleButton.Style.WOOD));
+                this.addRenderableWidget(new CreateStyleButton(rx + 28, ry + 122, sideW - 56, 16,
+                        Component.literal(segLabel), b -> {}, CreateStyleButton.Style.WOOD));
+                this.addRenderableWidget(new CreateStyleButton(rx + sideW - 26, ry + 122, 20, 16, Component.literal("+"), b -> {
+                    saveInspectorFields();
+                    cur.dialSegments = stepDialSegments(cur.dialSegments, 1);
+                    refreshPanelWidgets();
+                }, CreateStyleButton.Style.WOOD));
+
+                this.addRenderableWidget(new CreateStyleButton(rx + 6, ry + 142, sideW - 12, 16,
+                        Component.literal("指针颜色: " + ControlConsoleBlockEntity.COLOR_NAMES[cur.colorIndex]), b -> {
+                    saveInspectorFields();
+                    cur.colorIndex = (cur.colorIndex + 1) % ControlConsoleBlockEntity.WIDGET_COLORS.length;
+                    refreshPanelWidgets();
+                }, CreateStyleButton.Style.WOOD));
+                deleteBtnY = ry + 164;
+            } else if (isScaleWidget) {
                 int lowPct = Math.round(cur.lowSplit * 100.0F);
                 int highPct = Math.round(cur.highSplit * 100.0F);
-                // 低/中/高三段颜色按钮（紧凑横排 3 列）
                 int colW = (sideW - 18) / 3;
                 this.addRenderableWidget(new CreateStyleButton(rx + 6, ry + 122, colW, 16,
                         Component.literal("低:" + ControlConsoleBlockEntity.COLOR_NAMES[cur.lowColorIndex]), b -> {
@@ -319,7 +351,6 @@ public class ControlConsoleScreen extends Screen {
                     refreshPanelWidgets();
                 }, CreateStyleButton.Style.WOOD));
 
-                // 低段结束位置调节
                 this.addRenderableWidget(new CreateStyleButton(rx + 6, ry + 141, 20, 16, Component.literal("-"), b -> {
                     saveInspectorFields();
                     cur.lowSplit = Math.round((cur.lowSplit - 0.05F) * 20.0F) / 20.0F;
@@ -335,7 +366,6 @@ public class ControlConsoleScreen extends Screen {
                     refreshPanelWidgets();
                 }, CreateStyleButton.Style.WOOD));
 
-                // 高段起始位置调节
                 this.addRenderableWidget(new CreateStyleButton(rx + 6, ry + 160, 20, 16, Component.literal("-"), b -> {
                     saveInspectorFields();
                     cur.highSplit = Math.max(cur.lowSplit + 0.05F, Math.round((cur.highSplit - 0.05F) * 20.0F) / 20.0F);
@@ -357,9 +387,10 @@ public class ControlConsoleScreen extends Screen {
                     cur.colorIndex = (cur.colorIndex + 1) % ControlConsoleBlockEntity.WIDGET_COLORS.length;
                     refreshPanelWidgets();
                 }, CreateStyleButton.Style.WOOD));
+                deleteBtnY = ry + 148;
             }
 
-            this.addRenderableWidget(new CreateStyleButton(rx + 6, ry + 182, sideW - 12, 17,
+            this.addRenderableWidget(new CreateStyleButton(rx + 6, deleteBtnY, sideW - 12, 17,
                     Component.literal("删除选中组件"), b -> {
                 draftWidgets.remove(selectedIndex);
                 selectedIndex = Math.min(selectedIndex, draftWidgets.size() - 1);
@@ -455,10 +486,10 @@ public class ControlConsoleScreen extends Screen {
             int totalH = console.getTotalGridH();
             int[] b = ControlConsoleBlockEntity.getSizeBounds(w.type);
 
-            int minX = ControlConsoleBlockEntity.MARGIN_SIDE;
-            int maxX = Math.max(minX + 4, totalW - ControlConsoleBlockEntity.MARGIN_SIDE);
-            int minY = ControlConsoleBlockEntity.MARGIN_BACK;
-            int maxY = Math.max(minY + 4, totalH - ControlConsoleBlockEntity.MARGIN_FRONT);
+            int minX = console.getMarginSide();
+            int maxX = Math.max(minX + 4, totalW - console.getMarginSide());
+            int minY = console.getMarginBack();
+            int maxY = Math.max(minY + 4, totalH - console.getMarginFront());
             if (dragMode == 1) {
                 int nx = Math.max(minX, Math.min(maxX - w.gw, dragStartGX + dgx));
                 int ny = Math.max(minY, Math.min(maxY - w.gh, dragStartGY + dgy));
@@ -501,47 +532,51 @@ public class ControlConsoleScreen extends Screen {
 
     @Override
     public void render(GuiGraphics gui, int mouseX, int mouseY, float partialTick) {
-        // 半透明顶栏与侧边栏，保留俯视 3D 世界视野
-        gui.fill(0, 0, this.width, 42, 0xCC241C16);
-        gui.drawString(this.font, "控制台俯视编辑 (" + console.getSpanW() + "×" + console.getSpanD() + " 方块 = "
-                + console.getTotalGridW() + "×" + console.getTotalGridH() + " 格) — 拖拽移动，拖右下角/边缘缩放",
-                10, 7, 0xFFF2D272, false);
+        // 顶部简洁标题条
+        gui.fill(0, 0, this.width, 20, 0xCC1E222A);
+        gui.drawString(this.font, "控制台布置 (" + console.getSpanW() + "×" + console.getSpanD() + " = "
+                + console.getTotalGridW() + "×" + console.getTotalGridH() + "格) — 左侧点选添加，拖拽移动/缩放",
+                10, 6, 0xFFF2D272, false);
+
+        // 左侧组件布置面板底框
+        int leftH = Math.min(this.height - 28, 198);
+        CreateLogisticsGuiHelper.drawWoodPlankBody(gui, 4, 22, LEFT_PALETTE_W + 4, leftH);
+        gui.drawString(this.font, "组件布置", 12, 25, 0xFFF2D272, false);
 
         // 32×32 俯视交互面板底图
         gui.fill(gridX - 3, gridY - 3, gridX + gridPixelW + 3, gridY + gridPixelH + 3, ControlTerminalScreen.COL_BRASS_ACCENT);
-        gui.fill(gridX, gridY, gridX + gridPixelW, gridY + gridPixelH, 0xCC1E2228);
+        gui.fill(gridX, gridY, gridX + gridPixelW, gridY + gridPixelH, 0xD820242C);
 
         int totalW = console.getTotalGridW();
         int totalH = console.getTotalGridH();
-        // 每 4 格绘制辅线，每 32 格（方块边界）绘制亮线
         for (int gx = 0; gx <= totalW; gx += 4) {
             int px = gridX + (int) Math.round(gx * cellPx);
-            int col = (gx % 32 == 0) ? 0x66F2D272 : 0x22FFFFFF;
+            int col = (gx % 32 == 0) ? 0x55F2D272 : 0x1AFFFFFF;
             gui.fill(px, gridY, px + 1, gridY + gridPixelH, col);
         }
         for (int gy = 0; gy <= totalH; gy += 4) {
             int py = gridY + (int) Math.round(gy * cellPx);
-            int col = (gy % 32 == 0) ? 0x66F2D272 : 0x22FFFFFF;
+            int col = (gy % 32 == 0) ? 0x55F2D272 : 0x1AFFFFFF;
             gui.fill(gridX, py, gridX + gridPixelW, py + 1, col);
         }
 
-        // 标示外框禁放区（后挡板 / 左右阶梯侧翼 / 前沿压条）与有效台面黄铜内框
-        int safeX1 = gridX + (int) Math.round(ControlConsoleBlockEntity.MARGIN_SIDE * cellPx);
-        int safeX2 = gridX + (int) Math.round((totalW - ControlConsoleBlockEntity.MARGIN_SIDE) * cellPx);
-        int safeY1 = gridY + (int) Math.round(ControlConsoleBlockEntity.MARGIN_BACK * cellPx);
-        int safeY2 = gridY + (int) Math.round((totalH - ControlConsoleBlockEntity.MARGIN_FRONT) * cellPx);
+        // 标示外框禁放区（水平有 1px 斜围边，垂直无围边）
+        int safeX1 = gridX + (int) Math.round(console.getMarginSide() * cellPx);
+        int safeX2 = gridX + (int) Math.round((totalW - console.getMarginSide()) * cellPx);
+        int safeY1 = gridY + (int) Math.round(console.getMarginBack() * cellPx);
+        int safeY2 = gridY + (int) Math.round((totalH - console.getMarginFront()) * cellPx);
         int deadCol = 0xAA101318;
         gui.fill(gridX, gridY, gridX + gridPixelW, safeY1, deadCol);
         gui.fill(gridX, safeY2, gridX + gridPixelW, gridY + gridPixelH, deadCol);
         gui.fill(gridX, safeY1, safeX1, safeY2, deadCol);
         gui.fill(safeX2, safeY1, gridX + gridPixelW, safeY2, deadCol);
-        int safeBorder = 0xCCF2D272;
+        int safeBorder = 0xAAF2D272;
         gui.fill(safeX1, safeY1, safeX2, safeY1 + 1, safeBorder);
         gui.fill(safeX1, safeY2 - 1, safeX2, safeY2, safeBorder);
         gui.fill(safeX1, safeY1, safeX1 + 1, safeY2, safeBorder);
         gui.fill(safeX2 - 1, safeY1, safeX2, safeY2, safeBorder);
 
-        // 绘制所有已放置的组件
+        // 以微缩 2D 实物模型绘制所有已放置的组件
         for (int i = 0; i < draftWidgets.size(); i++) {
             ControlConsoleBlockEntity.ConsoleWidget w = draftWidgets.get(i);
             int x1 = gridX + (int) Math.round(w.gx * cellPx);
@@ -550,34 +585,32 @@ public class ControlConsoleScreen extends Screen {
             int y2 = gridY + (int) Math.round((w.gy + w.gh) * cellPx);
             boolean sel = (i == selectedIndex);
 
-            int fillCol = (w.getColorRgb() & 0x00FFFFFF) | 0x66000000;
-            gui.fill(x1 + 1, y1 + 1, x2 - 1, y2 - 1, fillCol);
+            renderWidgetModelPreview(gui, w, x1, y1, x2, y2);
 
-            // 滑杆/表盘显示三段刻度颜色条预览
-            if (w.type == ControlConsoleBlockEntity.TYPE_SLIDER || w.type == ControlConsoleBlockEntity.TYPE_GAUGE) {
-                int bw = Math.max(3, (x2 - x1 - 4) / 3);
-                gui.fill(x1 + 2, y1 + 2, x1 + 2 + bw, y1 + 5, w.getLowColorRgb());
-                gui.fill(x1 + 2 + bw, y1 + 2, x1 + 2 + bw * 2, y1 + 5, w.getMidColorRgb());
-                gui.fill(x1 + 2 + bw * 2, y1 + 2, x2 - 2, y1 + 5, w.getHighColorRgb());
+            if (sel) {
+                int border = 0xFFF2D272;
+                gui.fill(x1, y1, x2, y1 + 1, border);
+                gui.fill(x1, y2 - 1, x2, y2, border);
+                gui.fill(x1, y1, x1 + 1, y2, border);
+                gui.fill(x2 - 1, y1, x2, y2, border);
+                gui.fill(x2 - 5, y2 - 5, x2 + 1, y2 + 1, 0xFFF2D272);
             }
 
-            int border = sel ? 0xFFF2D272 : 0xCC9A8A72;
-            gui.fill(x1, y1, x2, y1 + 1, border);
-            gui.fill(x1, y2 - 1, x2, y2, border);
-            gui.fill(x1, y1, x1 + 1, y2, border);
-            gui.fill(x2 - 1, y1, x2, y2, border);
-
-            String title = (w.label == null || w.label.isBlank()) ? ControlConsoleBlockEntity.TYPE_NAMES[w.type] : w.label;
-            gui.drawString(this.font, title, x1 + 3, y1 + 7, 0xFFFFFFFF, true);
-            if (sel) {
-                // 右下角缩放手柄 + 尺寸显示
-                gui.fill(x2 - 5, y2 - 5, x2 + 1, y2 + 1, 0xFFF2D272);
-                gui.drawString(this.font, w.gw + "×" + w.gh, x1 + 3, Math.max(y1 + 16, y2 - 10), 0xFFF2D272, false);
+            // 底部小标签（仅当空间够宽时显示）
+            int boxW = x2 - x1;
+            int boxH = y2 - y1;
+            if (boxW >= 22 && boxH >= 18) {
+                String title = (w.label == null || w.label.isBlank()) ? ControlConsoleBlockEntity.TYPE_NAMES[w.type] : w.label;
+                if (title.length() > 5) title = title.substring(0, 5);
+                int tw = this.font.width(title);
+                if (tw <= boxW - 2) {
+                    gui.drawString(this.font, title, x1 + (boxW - tw) / 2, y2 - 9, 0xFFEFE6D5, true);
+                }
             }
         }
 
-        // 右侧属性栏（机械动力物流木板 + 蓝钢顶条 + 凹陷木槽）
-        int sideW = 166;
+        // 右侧属性栏
+        int sideW = RIGHT_SIDE_W;
         int rx = this.width - sideW - 6;
         int ry = 22;
         int sideH = Math.max(60, this.height - 8 - ry);
@@ -589,15 +622,15 @@ public class ControlConsoleScreen extends Screen {
             ControlConsoleBlockEntity.ConsoleWidget cur = draftWidgets.get(selectedIndex);
             int[] b = ControlConsoleBlockEntity.getSizeBounds(cur.type);
             gui.drawString(this.font, ControlConsoleBlockEntity.TYPE_NAMES[cur.type]
-                    + " (" + cur.gw + "×" + cur.gh + ", 限 " + b[2] + "~" + b[4] + ")", rx + 6, ry + 26, 0xFFF2D272, false);
+                    + " (" + cur.gw + "×" + cur.gh + ", 限" + b[2] + "~" + b[4] + ")", rx + 6, ry + 26, 0xFFF2D272, false);
             gui.drawString(this.font, "标签:", rx + 6, ry + 46, 0xFFF2E6D0, false);
             gui.drawString(this.font, "频道:", rx + 6, ry + 66, 0xFFF2E6D0, false);
             gui.drawString(this.font, "范围:", rx + 6, ry + 86, 0xFFF2E6D0, false);
             gui.drawString(this.font, "~", rx + 95, ry + 86, 0xFFF2E6D0, false);
             gui.drawString(this.font, "步长:", rx + 6, ry + 106, 0xFFF2E6D0, false);
         } else {
-            gui.drawString(this.font, "点击左侧组件编辑", rx + 10, ry + 40, 0xFFB8A98F, false);
-            gui.drawString(this.font, "或点顶部按钮添加", rx + 10, ry + 54, 0xFFB8A98F, false);
+            gui.drawString(this.font, "点击中央模型编辑", rx + 10, ry + 44, 0xFFB8A98F, false);
+            gui.drawString(this.font, "或点左侧按钮布置", rx + 10, ry + 58, 0xFFB8A98F, false);
         }
 
         super.render(gui, mouseX, mouseY, partialTick);
@@ -605,12 +638,12 @@ public class ControlConsoleScreen extends Screen {
         if (!costWarningMsg.isEmpty() && System.currentTimeMillis() < costWarningUntilMs) {
             int tw = this.font.width(costWarningMsg);
             int wx = Math.max(8, (this.width - tw) / 2 - 8);
-            int wy = 44;
+            int wy = 24;
             gui.fill(wx - 4, wy - 3, wx + tw + 6, wy + 12, 0xE8641E1E);
             gui.drawString(this.font, costWarningMsg, wx + 1, wy, 0xFFFFD4D4, false);
         }
 
-        // 悬停顶部添加按钮时显示所需物品与当前背包剩余数量
+        // 悬停左侧添加按钮时显示所需物品与当前背包剩余数量
         Minecraft mc = Minecraft.getInstance();
         boolean creative = mc.player != null && mc.player.isCreative();
         for (int i = 0; i < addTypeBtns.size(); i++) {
@@ -627,5 +660,179 @@ public class ControlConsoleScreen extends Screen {
                 break;
             }
         }
+    }
+
+    /**
+     * 在布置网格上绘制逼真的俯视微缩 2D 实物模型（替代单调纯色方框）。
+     */
+    private void renderWidgetModelPreview(GuiGraphics gui, ControlConsoleBlockEntity.ConsoleWidget w,
+                                          int x1, int y1, int x2, int y2) {
+        int bw = Math.max(6, x2 - x1);
+        int bh = Math.max(6, y2 - y1);
+        int cx = (x1 + x2) / 2;
+        int cy = (y1 + y2) / 2;
+        int col = w.getColorRgb();
+        int darkCol = darken(col, 0.55F);
+        int hiCol = brighten(col, 1.25F);
+
+        // 工业深灰金属底座 + 立体倒角边
+        gui.fill(x1 + 1, y1 + 1, x2 - 1, y2 - 1, 0xFF2A2F38);
+        gui.fill(x1 + 1, y1 + 1, x2 - 1, y1 + 2, 0xFF454D5C);
+        gui.fill(x1 + 1, y2 - 2, x2 - 1, y2 - 1, 0xFF171A20);
+
+        switch (w.type) {
+            case ControlConsoleBlockEntity.TYPE_BUTTON -> {
+                int padX = Math.max(2, bw / 6);
+                int padY = Math.max(2, bh / 6);
+                gui.fill(x1 + padX - 1, y1 + padY - 1, x2 - padX + 1, y2 - padY + 1, 0xFF14171D);
+                gui.fill(x1 + padX, y1 + padY, x2 - padX, y2 - padY, col);
+                gui.fill(x1 + padX, y1 + padY, x2 - padX, y1 + padY + 2, hiCol);
+                gui.fill(x1 + padX, y2 - padY - 2, x2 - padX, y2 - padY, darkCol);
+            }
+            case ControlConsoleBlockEntity.TYPE_LEVER -> {
+                int slotW = Math.max(3, bw / 4);
+                gui.fill(cx - slotW / 2, y1 + 3, cx + slotW / 2 + 1, y2 - 3, 0xFF121419);
+                // 黄铜杆身
+                gui.fill(cx - 1, cy - bh / 4, cx + 2, cy + 2, 0xFFC8A04A);
+                // 顶部彩色拉球
+                int kr = Math.max(3, Math.min(bw, bh) / 5);
+                gui.fill(cx - kr, y1 + 3, cx + kr, y1 + 3 + kr * 2, col);
+                gui.fill(cx - kr, y1 + 3, cx + kr, y1 + 4, hiCol);
+            }
+            case ControlConsoleBlockEntity.TYPE_SWITCH -> {
+                int padX = Math.max(2, bw / 6);
+                int padY = Math.max(2, bh / 6);
+                // 翘板外壳
+                gui.fill(x1 + padX, y1 + padY, x2 - padX, y2 - padY, 0xFF3E444F);
+                gui.fill(x1 + padX, cy, x2 - padX, y2 - padY, 0xFF282C34);
+                // 发光指示条
+                gui.fill(x1 + padX + 2, y1 + padY + 2, x2 - padX - 2, y1 + padY + 5, col);
+            }
+            case ControlConsoleBlockEntity.TYPE_SLIDER -> {
+                boolean horiz = bw >= bh;
+                if (horiz) {
+                    int tx1 = x1 + 3;
+                    int tx2 = x2 - 3;
+                    int segs = 9;
+                    int sw = Math.max(1, (tx2 - tx1) / segs);
+                    for (int s = 0; s < segs; s++) {
+                        float f = (s + 0.5F) / segs;
+                        gui.fill(tx1 + s * sw, y1 + 3, tx1 + (s + 1) * sw - 1, y1 + Math.max(5, bh / 3), w.getScaleColorForFraction(f));
+                    }
+                    // 滑槽 + 黄铜滑块
+                    gui.fill(tx1, cy + 1, tx2, cy + Math.max(3, bh / 6), 0xFF101317);
+                    int kx = (tx1 + tx2) / 2;
+                    gui.fill(kx - 3, cy - 2, kx + 3, y2 - 3, 0xFFD4AC52);
+                    gui.fill(kx - 3, cy - 2, kx + 3, cy - 1, 0xFFF2D272);
+                } else {
+                    int ty1 = y1 + 3;
+                    int ty2 = y2 - 3;
+                    int segs = 9;
+                    int sh = Math.max(1, (ty2 - ty1) / segs);
+                    for (int s = 0; s < segs; s++) {
+                        float f = 1.0F - (s + 0.5F) / segs;
+                        gui.fill(x1 + 3, ty1 + s * sh, x1 + Math.max(5, bw / 3), ty1 + (s + 1) * sh - 1, w.getScaleColorForFraction(f));
+                    }
+                    gui.fill(cx + 1, ty1, cx + Math.max(3, bw / 6), ty2, 0xFF101317);
+                    int ky = (ty1 + ty2) / 2;
+                    gui.fill(cx - 2, ky - 3, x2 - 3, ky + 3, 0xFFD4AC52);
+                }
+            }
+            case ControlConsoleBlockEntity.TYPE_DIAL -> {
+                int r = Math.max(4, Math.min(bw, bh) * 3 / 10);
+                int tickR = Math.max(r + 2, Math.min(bw, bh) * 42 / 100);
+                int segs = Math.max(2, Math.min(100, w.dialSegments));
+                if (segs <= 8) {
+                    // 2~8 段小灯预览
+                    for (int t = 0; t < segs; t++) {
+                        float tf = t / (float) (segs - 1);
+                        double rad = Math.toRadians(-135.0 + tf * 270.0);
+                        int lx = cx + (int) Math.round(Math.sin(rad) * tickR);
+                        int ly = cy - (int) Math.round(Math.cos(rad) * tickR);
+                        int sc = w.getScaleColorForFraction(tf);
+                        gui.fill(lx - 2, ly - 2, lx + 2, ly + 2, 0xFF111419);
+                        gui.fill(lx - 1, ly - 1, lx + 1, ly + 1, sc);
+                    }
+                } else {
+                    // >8 段平滑弧形刻度表预览
+                    int pts = 28;
+                    for (int s = 0; s < pts; s++) {
+                        float tf = (s + 0.5F) / pts;
+                        double rad = Math.toRadians(-135.0 + tf * 270.0);
+                        int ax = cx + (int) Math.round(Math.sin(rad) * tickR);
+                        int ay = cy - (int) Math.round(Math.cos(rad) * tickR);
+                        int sc = (tf <= 0.65F) ? w.getScaleColorForFraction(tf) : 0xFF20252E;
+                        gui.fill(ax - 1, ay - 1, ax + 2, ay + 2, sc);
+                    }
+                }
+                // 正八边形黄铜旋钮（用十字切角近似正八边形）
+                int cut = Math.max(1, r / 3);
+                gui.fill(cx - r + cut, cy - r, cx + r - cut, cy + r, 0xFFC89E46);
+                gui.fill(cx - r, cy - r + cut, cx + r, cy + r - cut, 0xFFC89E46);
+                gui.fill(cx - r + cut, cy - r, cx + r - cut, cy - r + 1, 0xFFF0CC74);
+                // 指针条
+                gui.fill(cx - 1, cy - r + 1, cx + 1, cy + 1, col);
+            }
+            case ControlConsoleBlockEntity.TYPE_GAUGE -> {
+                int r = Math.max(4, Math.min(bw, bh) * 4 / 10);
+                // 象牙色表盘
+                gui.fill(cx - r, cy - r, cx + r, cy + r, 0xFFE5DFC8);
+                for (int t = 0; t <= 10; t++) {
+                    float tf = t / 10.0F;
+                    double rad = Math.toRadians(-135.0 + tf * 270.0);
+                    int tx = cx + (int) Math.round(Math.sin(rad) * (r * 0.78));
+                    int ty = cy - (int) Math.round(Math.cos(rad) * (r * 0.78));
+                    gui.fill(tx - 1, ty - 1, tx + 1, ty + 1, w.getScaleColorForFraction(tf));
+                }
+                // 红色指针 + 黄铜轴心
+                gui.fill(cx - 1, cy - r + 3, cx + 1, cy + 1, 0xFFD92B24);
+                gui.fill(cx - 2, cy - 2, cx + 2, cy + 2, 0xFFC2963E);
+            }
+            case ControlConsoleBlockEntity.TYPE_LAMP -> {
+                int padX = Math.max(2, bw / 5);
+                int padY = Math.max(2, bh / 5);
+                gui.fill(x1 + padX - 1, y1 + padY - 1, x2 - padX + 1, y2 - padY + 1, 0xFF14181E);
+                gui.fill(x1 + padX, y1 + padY, x2 - padX, y2 - padY, col);
+                gui.fill(x1 + padX + 1, y1 + padY + 1, cx, cy, hiCol);
+            }
+            case ControlConsoleBlockEntity.TYPE_MINI_DISPLAY -> {
+                gui.fill(x1 + 3, y1 + 3, x2 - 3, y2 - 3, 0xFF0A1114);
+                gui.fill(x1 + 5, cy - 2, x2 - 5, cy, col);
+                gui.fill(x1 + 5, cy + 2, cx + 2, cy + 3, darkCol);
+            }
+            case ControlConsoleBlockEntity.TYPE_KEYPAD -> {
+                int dispH = Math.max(4, bh / 5);
+                gui.fill(x1 + 3, y1 + 3, x2 - 3, y1 + 3 + dispH, 0xFF0C1814);
+                gui.fill(x1 + 5, y1 + 5, x2 - 5, y1 + 3 + dispH - 2, col);
+                int padY1 = y1 + 5 + dispH;
+                int padY2 = y2 - 3;
+                int cellW = Math.max(2, (bw - 6) / 3);
+                int cellH = Math.max(2, (padY2 - padY1) / 4);
+                for (int r = 0; r < 4; r++) {
+                    for (int c = 0; c < 3; c++) {
+                        int idx = r * 3 + c;
+                        int kx1 = x1 + 3 + c * cellW + 1;
+                        int ky1 = padY1 + r * cellH + 1;
+                        int kx2 = Math.max(kx1 + 1, x1 + 3 + (c + 1) * cellW - 1);
+                        int ky2 = Math.max(ky1 + 1, padY1 + (r + 1) * cellH - 1);
+                        int kCol = (idx == 9) ? 0xFFB83636 : (idx == 11 ? 0xFF34A853 : 0xFF565E6B);
+                        gui.fill(kx1, ky1, kx2, ky2, kCol);
+                    }
+                }
+            }
+            default -> {}
+        }
+    }
+
+    private static int darken(int argb, float factor) {
+        int a = (argb >>> 24) & 0xFF;
+        int r = Math.max(0, Math.min(255, Math.round(((argb >> 16) & 0xFF) * factor)));
+        int g = Math.max(0, Math.min(255, Math.round(((argb >> 8) & 0xFF) * factor)));
+        int b = Math.max(0, Math.min(255, Math.round((argb & 0xFF) * factor)));
+        return (a << 24) | (r << 16) | (g << 8) | b;
+    }
+
+    private static int brighten(int argb, float factor) {
+        return darken(argb, factor);
     }
 }

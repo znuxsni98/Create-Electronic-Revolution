@@ -2,6 +2,7 @@ package com.minecart.create_electronic_revolution.network;
 
 import com.minecart.create_electronic_revolution.CreateElectronicRevolution;
 import com.minecart.create_electronic_revolution.network.packet.CodeLibraryActionPacket;
+import com.minecart.create_electronic_revolution.network.packet.ConsoleDialScrollPacket;
 import com.minecart.create_electronic_revolution.network.packet.DiskLoadWarningPacket;
 import com.minecart.create_electronic_revolution.network.packet.UpdateArticulatedMountPacket;
 import com.minecart.create_electronic_revolution.network.packet.PlaySpeakerAudioPacket;
@@ -132,6 +133,12 @@ public class ModMessages {
                 .decoder(UpdateArticulatedMountPacket::decode)
                 .encoder(UpdateArticulatedMountPacket::encode)
                 .consumerMainThread(UpdateArticulatedMountPacket::handle)
+                .add();
+
+        INSTANCE.messageBuilder(ConsoleDialScrollPacket.class, nextId(), NetworkDirection.PLAY_TO_SERVER)
+                .decoder(ConsoleDialScrollPacket::new)
+                .encoder(ConsoleDialScrollPacket::toBytes)
+                .consumerMainThread(ConsoleDialScrollPacket::handle)
                 .add();
 
     }

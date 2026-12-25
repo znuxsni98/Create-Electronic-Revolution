@@ -20,7 +20,7 @@ import java.util.Set;
 /**
  * 有线线缆网络拓扑管理器：
  * 同时支持「实体线缆（CC 风格方块线）」与「节点悬空线缆（CC&A 风格，单段最长 16 格）」混用，
- * 沿混合图 BFS 自动发现与计算机相连的集线器与所有下游连接面板。
+ * 沿混合图 BFS 自动发现与计算机相连的集线器、连接面板与自定义控制台。
  */
 public final class CableNetworkManager {
 
@@ -29,7 +29,7 @@ public final class CableNetworkManager {
     private CableNetworkManager() {}
 
     /**
-     * 从指定方块集线器出发，沿实体线缆 + 悬空节点线缆混用图扫描所有可达的连接面板并自动绑定到主机终端。
+     * 从指定方块集线器出发，沿实体线缆 + 悬空节点线缆混用图扫描所有可达的连接面板与控制台并自动绑定到主机终端。
      */
     public static int scanAndBindFromHub(Level level, BlockPos hubPos, @Nullable BlockPos terminalPos) {
         if (level == null || level.isClientSide || terminalPos == null) return 0;
@@ -46,6 +46,8 @@ public final class CableNetworkManager {
             if (be instanceof ConnectionPanelBlockEntity panel) {
                 panel.setWiredTerminal(terminalPos);
                 boundPanels++;
+            } else if (be instanceof ControlConsoleBlockEntity consoleBe) {
+                consoleBe.setWiredTerminal(terminalPos);
             }
 
             // 1. 悬空节点线缆邻居（ICableEndpoint，最长 16 格）
@@ -78,6 +80,76 @@ public final class CableNetworkManager {
             }
         }
         return boundPanels;
+    }
+
+    /**
+     * 从指定起点（如自定义控制台任意格）出发，沿紧邻计算机或有线线缆网络 BFS 查找最近的控制终端主机位置。
+     * 支持：控制台直接贴靠计算机、经实体线缆直连、经连接面板/集线器/接线柱接入。
+     */
+    @Nullable
+    public static BlockPos findTerminalViaCableOrNeighbor(Level level, BlockPos startPos) {
+        if (level == null || level.isClientSide || startPos == null || !level.isLoaded(startPos)) {
+            return null;
+        }
+        Set<BlockPos> visited = new HashSet<>();
+        Queue<BlockPos> queue = new ArrayDeque<>();
+        visited.add(startPos.immutable());
+
+        for (Direction d : Direction.values()) {
+            BlockPos nb = startPos.relative(d);
+            if (!level.isLoaded(nb)) continue;
+            BlockEntity nbBe = level.getBlockEntity(nb);
+            if (nbBe instanceof ControlTerminalBlockEntity term) {
+                return term.resolvePrimaryTerminal().getBlockPos().immutable();
+            }
+            if (nbBe instanceof ConnectionPanelBlockEntity panel && panel.getBoundTerminal() != null) {
+                return panel.getBoundTerminal().immutable();
+            }
+            BlockState ns = level.getBlockState(nb);
+            if (ns.getBlock() instanceof SolidCableBlock
+                    || ns.getBlock() instanceof CableHubBlock
+                    || nbBe instanceof ICableEndpoint) {
+                visited.add(nb.immutable());
+                queue.add(nb.immutable());
+            }
+        }
+
+        while (!queue.isEmpty() && visited.size() < MAX_BFS_NODES) {
+            BlockPos cur = queue.poll();
+            BlockEntity be = level.isLoaded(cur) ? level.getBlockEntity(cur) : null;
+            if (be instanceof ControlTerminalBlockEntity term) {
+                return term.resolvePrimaryTerminal().getBlockPos().immutable();
+            }
+            if (be instanceof ConnectionPanelBlockEntity panel && panel.getBoundTerminal() != null) {
+                return panel.getBoundTerminal().immutable();
+            }
+            if (be instanceof ICableEndpoint ep) {
+                for (BlockPos linked : ep.getWireLinks()) {
+                    if (!visited.contains(linked) && level.isLoaded(linked)
+                            && cur.distSqr(linked) <= (double) ICableEndpoint.MAX_WIRE_SPAN * ICableEndpoint.MAX_WIRE_SPAN) {
+                        visited.add(linked.immutable());
+                        queue.add(linked.immutable());
+                    }
+                }
+            }
+            for (Direction dir : Direction.values()) {
+                BlockPos nb = cur.relative(dir);
+                if (!level.isLoaded(nb)) continue;
+                BlockEntity nbBe = level.getBlockEntity(nb);
+                if (nbBe instanceof ControlTerminalBlockEntity term) {
+                    return term.resolvePrimaryTerminal().getBlockPos().immutable();
+                }
+                if (visited.contains(nb)) continue;
+                BlockState ns = level.getBlockState(nb);
+                if (ns.getBlock() instanceof SolidCableBlock
+                        || ns.getBlock() instanceof CableHubBlock
+                        || nbBe instanceof ICableEndpoint) {
+                    visited.add(nb.immutable());
+                    queue.add(nb.immutable());
+                }
+            }
+        }
+        return null;
     }
 
     /**

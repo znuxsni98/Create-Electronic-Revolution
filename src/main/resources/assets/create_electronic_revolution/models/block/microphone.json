@@ -9,251 +9,55 @@
   "elements": [
     {
       "name": "base_plate",
-      "from": [
-        4,
-        0,
-        4
-      ],
-      "to": [
-        12,
-        2,
-        12
-      ],
+      "from": [4, 0, 4],
+      "to": [12, 2, 12],
       "faces": {
-        "north": {
-          "uv": [
-            4,
-            4,
-            12,
-            12
-          ],
-          "texture": "#silver"
-        },
-        "south": {
-          "uv": [
-            4,
-            4,
-            12,
-            12
-          ],
-          "texture": "#silver"
-        },
-        "east": {
-          "uv": [
-            4,
-            4,
-            12,
-            12
-          ],
-          "texture": "#silver"
-        },
-        "west": {
-          "uv": [
-            4,
-            4,
-            12,
-            12
-          ],
-          "texture": "#silver"
-        },
-        "up": {
-          "uv": [
-            4,
-            4,
-            12,
-            12
-          ],
-          "texture": "#silver"
-        },
-        "down": {
-          "uv": [
-            4,
-            4,
-            12,
-            12
-          ],
-          "texture": "#dark"
-        }
+        "north": {"uv": [4, 4, 12, 12], "texture": "#silver"},
+        "south": {"uv": [4, 4, 12, 12], "texture": "#silver"},
+        "east": {"uv": [4, 4, 12, 12], "texture": "#silver"},
+        "west": {"uv": [4, 4, 12, 12], "texture": "#silver"},
+        "up": {"uv": [4, 4, 12, 12], "texture": "#silver"},
+        "down": {"uv": [4, 4, 12, 12], "texture": "#dark"}
       }
     },
     {
       "name": "silver_collar",
-      "from": [
-        6.5,
-        2,
-        6.5
-      ],
-      "to": [
-        9.5,
-        4,
-        9.5
-      ],
+      "from": [6.5, 2, 6.5],
+      "to": [9.5, 4, 9.5],
       "faces": {
-        "north": {
-          "uv": [
-            6,
-            12,
-            10,
-            14
-          ],
-          "texture": "#silver"
-        },
-        "south": {
-          "uv": [
-            6,
-            12,
-            10,
-            14
-          ],
-          "texture": "#silver"
-        },
-        "east": {
-          "uv": [
-            6,
-            12,
-            10,
-            14
-          ],
-          "texture": "#silver"
-        },
-        "west": {
-          "uv": [
-            6,
-            12,
-            10,
-            14
-          ],
-          "texture": "#silver"
-        },
-        "up": {
-          "uv": [
-            6,
-            12,
-            10,
-            14
-          ],
-          "texture": "#silver"
-        }
+        "north": {"uv": [6, 12, 10, 14], "texture": "#silver"},
+        "south": {"uv": [6, 12, 10, 14], "texture": "#silver"},
+        "east": {"uv": [6, 12, 10, 14], "texture": "#silver"},
+        "west": {"uv": [6, 12, 10, 14], "texture": "#silver"},
+        "up": {"uv": [6, 12, 10, 14], "texture": "#silver"}
       }
     },
     {
       "name": "stand_stem",
-      "from": [
-        7.2,
-        4,
-        7.2
-      ],
-      "to": [
-        8.8,
-        9,
-        8.8
-      ],
+      "from": [7.2, 3.5, 7.2],
+      "to": [8.8, 9.2, 8.8],
+      "rotation": {"origin": [8, 4, 8], "axis": "x", "angle": 45},
       "faces": {
-        "north": {
-          "uv": [
-            7,
-            7,
-            9,
-            12
-          ],
-          "texture": "#silver"
-        },
-        "south": {
-          "uv": [
-            7,
-            7,
-            9,
-            12
-          ],
-          "texture": "#silver"
-        },
-        "east": {
-          "uv": [
-            7,
-            7,
-            9,
-            12
-          ],
-          "texture": "#silver"
-        },
-        "west": {
-          "uv": [
-            7,
-            7,
-            9,
-            12
-          ],
-          "texture": "#silver"
-        }
+        "north": {"uv": [7, 7, 9, 12], "texture": "#silver"},
+        "south": {"uv": [7, 7, 9, 12], "texture": "#silver"},
+        "east": {"uv": [7, 7, 9, 12], "texture": "#silver"},
+        "west": {"uv": [7, 7, 9, 12], "texture": "#silver"},
+        "up": {"uv": [7, 7, 9, 9], "texture": "#silver"},
+        "down": {"uv": [7, 7, 9, 9], "texture": "#silver"}
       }
     },
     {
       "name": "mic_head",
-      "from": [
-        5.5,
-        9,
-        5.5
-      ],
-      "to": [
-        10.5,
-        14,
-        10.5
-      ],
+      "from": [5.6, 9.0, 5.6],
+      "to": [10.4, 13.8, 10.4],
+      "rotation": {"origin": [8, 4, 8], "axis": "x", "angle": 45},
       "faces": {
-        "north": {
-          "uv": [
-            3,
-            3,
-            13,
-            13
-          ],
-          "texture": "#mesh"
-        },
-        "south": {
-          "uv": [
-            3,
-            3,
-            13,
-            13
-          ],
-          "texture": "#mesh"
-        },
-        "east": {
-          "uv": [
-            3,
-            3,
-            13,
-            13
-          ],
-          "texture": "#mesh"
-        },
-        "west": {
-          "uv": [
-            3,
-            3,
-            13,
-            13
-          ],
-          "texture": "#mesh"
-        },
-        "up": {
-          "uv": [
-            4,
-            4,
-            12,
-            12
-          ],
-          "texture": "#silver"
-        },
-        "down": {
-          "uv": [
-            4,
-            4,
-            12,
-            12
-          ],
-          "texture": "#silver"
-        }
+        "north": {"uv": [3, 3, 13, 13], "texture": "#mesh"},
+        "south": {"uv": [3, 3, 13, 13], "texture": "#mesh"},
+        "east": {"uv": [3, 3, 13, 13], "texture": "#mesh"},
+        "west": {"uv": [3, 3, 13, 13], "texture": "#mesh"},
+        "up": {"uv": [4, 4, 12, 12], "texture": "#silver"},
+        "down": {"uv": [4, 4, 12, 12], "texture": "#silver"}
       }
     }
   ]
