@@ -1,7 +1,12 @@
 package com.minecart.create_electronic_revolution.client.audio;
 
 import net.minecraft.Util;
+import com.minecart.create_electronic_revolution.CreateElectronicRevolution;
 import net.minecraft.client.Minecraft;
+import net.minecraftforge.api.distmarker.Dist;
+import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.fml.common.Mod;
 import net.minecraft.core.BlockPos;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.entity.player.Player;
@@ -86,6 +91,7 @@ public final class CustomAudioManager {
     private static final Map<String, byte[]> SYNTH_CACHE = new ConcurrentHashMap<>();
     private static final Map<BlockPos, ActiveSource> ACTIVE_SOURCES = new ConcurrentHashMap<>();
     private static Clip previewClip = null;
+    private static volatile boolean gamePaused = false;
 
     private static class ActiveSource {
         Clip clip;
@@ -180,10 +186,12 @@ public final class CustomAudioManager {
         src.maxRange = clampedRange;
         ACTIVE_SOURCES.put(key, src);
 
-        if (loop) {
-            clip.loop(Clip.LOOP_CONTINUOUSLY);
-        } else {
-            clip.start();
+        if (!gamePaused) {
+            if (loop) {
+                clip.loop(Clip.LOOP_CONTINUOUSLY);
+            } else {
+                clip.start();
+            }
         }
     }
 
@@ -529,5 +537,53 @@ public final class CustomAudioManager {
             buf[i] = noise * env * 0.8;
         }
         return encodePcm(buf);
+    }
+
+    /** 单人暂停界面时立刻静音暂停全部 Java Clip，恢复游戏时无缝续播；退出存档时全部停止。 */
+    public static void handleClientTick() {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.level == null) {
+            if (!ACTIVE_SOURCES.isEmpty() || previewClip != null) {
+                for (BlockPos k : new java.util.ArrayList<>(ACTIVE_SOURCES.keySet())) { stopAt(k); }
+                if (previewClip != null) { try { previewClip.stop(); previewClip.close(); } catch (Exception ignored) {} previewClip = null; }
+            }
+            gamePaused = false;
+            return;
+        }
+        boolean nowPaused = mc.isPaused();
+        if (nowPaused == gamePaused) {
+            return;
+        }
+        gamePaused = nowPaused;
+        if (nowPaused) {
+            for (ActiveSource src : ACTIVE_SOURCES.values()) {
+                if (src != null && src.clip != null && src.clip.isRunning()) {
+                    src.clip.stop();
+                }
+            }
+            if (previewClip != null && previewClip.isRunning()) {
+                previewClip.stop();
+            }
+        } else {
+            for (ActiveSource src : ACTIVE_SOURCES.values()) {
+                if (src != null && src.clip != null && src.clip.isOpen() && !src.clip.isRunning()) {
+                    if (src.loop) {
+                        src.clip.loop(Clip.LOOP_CONTINUOUSLY);
+                    } else if (src.clip.getFramePosition() < src.clip.getFrameLength()) {
+                        src.clip.start();
+                    }
+                }
+            }
+        }
+    }
+
+    @Mod.EventBusSubscriber(modid = CreateElectronicRevolution.MOD_ID, bus = Mod.EventBusSubscriber.Bus.FORGE, value = Dist.CLIENT)
+    public static final class PauseSyncEvents {
+        @SubscribeEvent
+        public static void onClientTick(TickEvent.ClientTickEvent event) {
+            if (event.phase == TickEvent.Phase.END) {
+                CustomAudioManager.handleClientTick();
+            }
+        }
     }
 }

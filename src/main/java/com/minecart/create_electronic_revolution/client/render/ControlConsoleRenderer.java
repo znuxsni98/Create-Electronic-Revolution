@@ -31,7 +31,7 @@ import java.util.List;
 public class ControlConsoleRenderer implements BlockEntityRenderer<ControlConsoleBlockEntity> {
 
     private static final ResourceLocation ANDESITE_TEX =
-            ResourceLocation.fromNamespaceAndPath(CreateElectronicRevolution.MOD_ID, "textures/block/cer_andesite_plate.png");
+            ResourceLocation.fromNamespaceAndPath(CreateElectronicRevolution.MOD_ID, "textures/block/aero_forged_iron.png");
     private static final ResourceLocation BRASS_TEX =
             ResourceLocation.fromNamespaceAndPath(CreateElectronicRevolution.MOD_ID, "textures/block/cer_brass_plate.png");
 
@@ -105,7 +105,7 @@ public class ControlConsoleRenderer implements BlockEntityRenderer<ControlConsol
             drawBoxPropUV(andesiteVc, poseStack,
                     segX1, deckY, minZ,
                     segX2, hoodTop, minZ + hoodDepth,
-                    0.94F, 0.96F, 0.98F, 1.0F, ambientLight, packedOverlay);
+                    0.78F, 0.82F, 0.88F, 1.0F, ambientLight, packedOverlay);
         }
 
         // 2. 左右阶梯式侧翼（仅绘制在合并控制台的最左 minX 与最右 maxX 外沿，从后向前分 4 阶递减）
@@ -121,12 +121,12 @@ public class ControlConsoleRenderer implements BlockEntityRenderer<ControlConsol
             drawBoxPropUV(andesiteVc, poseStack,
                     minX, deckY, tz1,
                     minX + cheekThick, ty2, tz2,
-                    0.90F, 0.92F, 0.94F, 1.0F, ambientLight, packedOverlay);
+                    0.72F, 0.76F, 0.82F, 1.0F, ambientLight, packedOverlay);
             // 右侧翼
             drawBoxPropUV(andesiteVc, poseStack,
                     maxX - cheekThick, deckY, tz1,
                     maxX, ty2, tz2,
-                    0.90F, 0.92F, 0.94F, 1.0F, ambientLight, packedOverlay);
+                    0.72F, 0.76F, 0.82F, 1.0F, ambientLight, packedOverlay);
         }
 
         // 前沿与后内沿细黄铜压条（使用真实黄铜板贴图）
@@ -138,11 +138,11 @@ public class ControlConsoleRenderer implements BlockEntityRenderer<ControlConsol
             drawBoxPropUV(brassVc, poseStack,
                     segX1, deckY, maxZ - trim,
                     segX2, deckY + 0.015F, maxZ,
-                    1.0F, 0.98F, 0.94F, 1.0F, ambientLight, packedOverlay);
+                    0.94F, 0.88F, 0.76F, 1.0F, ambientLight, packedOverlay);
             drawBoxPropUV(brassVc, poseStack,
                     segX1, deckY, minZ + hoodDepth + 0.014F,
                     segX2, deckY + 0.015F, minZ + hoodDepth + 0.014F + trim,
-                    1.0F, 0.98F, 0.94F, 1.0F, ambientLight, packedOverlay);
+                    0.94F, 0.88F, 0.76F, 1.0F, ambientLight, packedOverlay);
         }
 
         // ==================== Pass 1B：深色内衬、侧面百叶窗与所有 3D 控件 ====================

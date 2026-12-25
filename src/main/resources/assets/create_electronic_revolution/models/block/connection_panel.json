@@ -1,175 +1,80 @@
 {
   "parent": "minecraft:block/block",
   "textures": {
-    "iron": "create_electronic_revolution:block/aero_forged_iron",
-    "brass": "create_electronic_revolution:block/aero_brass_trim",
-    "front": "create_electronic_revolution:block/connection_panel_front",
-    "copper": "create_electronic_revolution:block/aero_copper_braid",
-    "particle": "create_electronic_revolution:block/aero_brass_trim"
+    "top": "create_electronic_revolution:block/cer_cc_modem_top",
+    "side": "create_electronic_revolution:block/cer_cc_modem_side",
+    "particle": "create_electronic_revolution:block/cer_cc_modem_top"
   },
   "elements": [
     {
-      "name": "back_plate",
+      "name": "cc_modem_plate",
       "from": [
-        1.5,
-        1.5,
-        13.5
+        2,
+        2,
+        13
       ],
       "to": [
-        14.5,
-        14.5,
+        14,
+        14,
         16
       ],
       "faces": {
         "north": {
-          "texture": "#iron"
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": "#top"
         },
         "south": {
-          "texture": "#iron"
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": "#side"
         },
         "east": {
-          "texture": "#iron"
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "rotation": 90,
+          "texture": "#side"
         },
         "west": {
-          "texture": "#iron"
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "rotation": 270,
+          "texture": "#side"
         },
         "up": {
-          "texture": "#iron"
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "rotation": 180,
+          "texture": "#side"
         },
         "down": {
-          "texture": "#iron"
-        }
-      }
-    },
-    {
-      "name": "panel_body",
-      "from": [
-        2.2,
-        2.2,
-        11.2
-      ],
-      "to": [
-        13.8,
-        13.8,
-        13.8
-      ],
-      "faces": {
-        "north": {
-          "texture": "#front"
-        },
-        "south": {
-          "texture": "#iron"
-        },
-        "east": {
-          "texture": "#brass"
-        },
-        "west": {
-          "texture": "#brass"
-        },
-        "up": {
-          "texture": "#brass"
-        },
-        "down": {
-          "texture": "#brass"
-        }
-      }
-    },
-    {
-      "name": "rim_top",
-      "from": [
-        1.8,
-        13.2,
-        10.6
-      ],
-      "to": [
-        14.2,
-        14.4,
-        13.8
-      ],
-      "faces": {
-        "north": {
-          "texture": "#brass"
-        },
-        "south": {
-          "texture": "#brass"
-        },
-        "east": {
-          "texture": "#brass"
-        },
-        "west": {
-          "texture": "#brass"
-        },
-        "up": {
-          "texture": "#brass"
-        },
-        "down": {
-          "texture": "#brass"
-        }
-      }
-    },
-    {
-      "name": "rim_bot",
-      "from": [
-        1.8,
-        1.6,
-        10.6
-      ],
-      "to": [
-        14.2,
-        2.8,
-        13.8
-      ],
-      "faces": {
-        "north": {
-          "texture": "#brass"
-        },
-        "south": {
-          "texture": "#brass"
-        },
-        "east": {
-          "texture": "#brass"
-        },
-        "west": {
-          "texture": "#brass"
-        },
-        "up": {
-          "texture": "#brass"
-        },
-        "down": {
-          "texture": "#brass"
-        }
-      }
-    },
-    {
-      "name": "cable_gland",
-      "from": [
-        6.5,
-        0.2,
-        11.8
-      ],
-      "to": [
-        9.5,
-        2.0,
-        14.6
-      ],
-      "faces": {
-        "north": {
-          "texture": "#copper"
-        },
-        "south": {
-          "texture": "#copper"
-        },
-        "east": {
-          "texture": "#copper"
-        },
-        "west": {
-          "texture": "#copper"
-        },
-        "up": {
-          "texture": "#copper"
-        },
-        "down": {
-          "texture": "#copper"
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": "#side"
         }
       }
     }

@@ -28,6 +28,8 @@ public class AirRaidSirenRenderer implements BlockEntityRenderer<AirRaidSirenBlo
             ResourceLocation.fromNamespaceAndPath(CreateElectronicRevolution.MOD_ID, "textures/block/cer_brass_plate.png");
     private static final ResourceLocation COPPER_TEX =
             ResourceLocation.fromNamespaceAndPath(CreateElectronicRevolution.MOD_ID, "textures/block/cer_copper_coil.png");
+    private static final ResourceLocation CREATE_AXIS_TEX =
+            ResourceLocation.fromNamespaceAndPath("create", "textures/block/axis.png");
 
     public AirRaidSirenRenderer(BlockEntityRendererProvider.Context ctx) {
     }
@@ -41,7 +43,7 @@ public class AirRaidSirenRenderer implements BlockEntityRenderer<AirRaidSirenBlo
                 : Direction.SOUTH;
 
         // 修正旋转方向，使其与 Create 水平传动轴旋转方向严格一致
-        float axisSign = (facing == Direction.NORTH || facing == Direction.WEST) ? 1.0F : -1.0F;
+        float axisSign = (facing == Direction.NORTH || facing == Direction.WEST) ? -1.0F : 1.0F;
         float shaftAngle = be.getShaftAngle(partialTick) * axisSign;
         float rotorAngle = be.getRotorAngle(partialTick) * axisSign;
 
@@ -92,13 +94,14 @@ public class AirRaidSirenRenderer implements BlockEntityRenderer<AirRaidSirenBlo
                 0.175F, 0.23F, OCTAGON, true,
                 0.84F, 0.86F, 0.90F, 1.0F, packedLight, packedOverlay);
 
-        // 后段水平旋转 Create 传动轴（精确对齐 4×4 px = -0.125..+0.125，延伸至 -0.50F）
+        // 后段水平旋转 Create 传动轴：直接使用机械动力原生 create:textures/block/axis.png 纹理
+        VertexConsumer shaftVc = Rack3DPrimitives.texturedSolidConsumer(bufferSource, CREATE_AXIS_TEX);
         poseStack.pushPose();
         poseStack.mulPose(Axis.YP.rotationDegrees(shaftAngle));
-        drawBoxPropUV(ironVc, poseStack, -0.125F, -0.50F, -0.125F, 0.125F, -0.34F, 0.125F, 0.96F, 0.97F, 1.0F, packedLight, packedOverlay);
-        drawBoxPropUV(ironVc, poseStack, -0.132F, -0.495F, -0.036F, 0.132F, -0.35F, 0.036F, 0.68F, 0.70F, 0.74F, packedLight, packedOverlay);
-        drawBoxPropUV(ironVc, poseStack, -0.036F, -0.495F, -0.132F, 0.036F, -0.35F, 0.132F, 0.68F, 0.70F, 0.74F, packedLight, packedOverlay);
+        Rack3DPrimitives.drawTexturedBox(shaftVc, poseStack, -0.125F, -0.50F, -0.125F, 0.125F, -0.335F, 0.125F,
+                6.0F / 16.0F, 0.0F, 10.0F / 16.0F, 6.0F / 16.0F, 1.0F, 1.0F, 1.0F, 1.0F, packedLight, packedOverlay);
         poseStack.popPose();
+        ironVc = Rack3DPrimitives.texturedSolidConsumer(bufferSource, ANDESITE_TEX);
 
         // 前段鼓室后底盘 + 8 根开槽定子铁肋条
         Rack3DPrimitives.drawCylinderY(ironVc, poseStack,
