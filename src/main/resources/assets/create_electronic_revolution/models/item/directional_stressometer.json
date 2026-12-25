@@ -1,0 +1,78 @@
+{
+  "parent": "minecraft:block/block",
+  "textures": {
+    "particle": "create_electronic_revolution:block/cer_andesite_plate",
+    "andesite": "create_electronic_revolution:block/cer_andesite_plate",
+    "brass": "create_electronic_revolution:block/cer_brass_plate",
+    "dial": "create_electronic_revolution:block/cer_dial_face",
+    "axis": "create:block/axis"
+  },
+  "elements": [
+    {
+      "name": "shaft",
+      "from": [6, 6, 0],
+      "to": [10, 10, 16],
+      "faces": {
+        "north": {"uv": [6, 6, 10, 10], "texture": "#axis"},
+        "south": {"uv": [6, 6, 10, 10], "texture": "#axis"},
+        "east": {"uv": [6, 0, 10, 16], "rotation": 90, "texture": "#axis"},
+        "west": {"uv": [6, 0, 10, 16], "rotation": 90, "texture": "#axis"},
+        "up": {"uv": [6, 0, 10, 16], "texture": "#axis"},
+        "down": {"uv": [6, 0, 10, 16], "texture": "#axis"}
+      }
+    },
+    {
+      "name": "body",
+      "from": [3, 3, 3],
+      "to": [13, 13, 13],
+      "faces": {
+        "north": {"uv": [3, 3, 13, 13], "texture": "#andesite"},
+        "south": {"uv": [3, 3, 13, 13], "texture": "#andesite"},
+        "east": {"uv": [3, 3, 13, 13], "texture": "#dial"},
+        "west": {"uv": [3, 3, 13, 13], "texture": "#dial"},
+        "up": {"uv": [3, 3, 13, 13], "texture": "#dial"},
+        "down": {"uv": [3, 3, 13, 13], "texture": "#andesite"}
+      }
+    },
+    {
+      "name": "collar_front",
+      "from": [4.5, 4.5, 13],
+      "to": [11.5, 11.5, 13.7],
+      "faces": {
+        "south": {"uv": [4, 4, 12, 12], "texture": "#brass"},
+        "east": {"uv": [4, 4, 5, 12], "texture": "#brass"},
+        "west": {"uv": [4, 4, 5, 12], "texture": "#brass"},
+        "up": {"uv": [4, 4, 12, 5], "texture": "#brass"},
+        "down": {"uv": [4, 4, 12, 5], "texture": "#brass"}
+      }
+    },
+    {
+      "name": "collar_back",
+      "from": [4.5, 4.5, 2.3],
+      "to": [11.5, 11.5, 3],
+      "faces": {
+        "north": {"uv": [4, 4, 12, 12], "texture": "#brass"},
+        "east": {"uv": [4, 4, 5, 12], "texture": "#brass"},
+        "west": {"uv": [4, 4, 5, 12], "texture": "#brass"},
+        "up": {"uv": [4, 4, 12, 5], "texture": "#brass"},
+        "down": {"uv": [4, 4, 12, 5], "texture": "#brass"}
+      }
+    },
+    {
+      "name": "arrow_stem_top",
+      "from": [7.5, 13, 5],
+      "to": [8.5, 13.4, 9.5],
+      "faces": {
+        "up": {"uv": [7, 5, 9, 10], "texture": "#brass"}
+      }
+    },
+    {
+      "name": "arrow_head_top",
+      "from": [6, 13, 9.5],
+      "to": [10, 13.4, 11],
+      "faces": {
+        "up": {"uv": [6, 9, 10, 11], "texture": "#brass"}
+      }
+    }
+  ]
+}

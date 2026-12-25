@@ -4,6 +4,7 @@ import com.minecart.create_electronic_revolution.CreateElectronicRevolution;
 import com.minecart.create_electronic_revolution.client.ct.ModSpriteShifts;
 import com.minecart.create_electronic_revolution.client.ct.RackCTBehaviour;
 import com.minecart.create_electronic_revolution.client.render.AirRaidSirenRenderer;
+import com.minecart.create_electronic_revolution.client.render.DirectionalStressometerRenderer;
 import com.minecart.create_electronic_revolution.client.render.ArticulatedMountRenderer;
 import com.minecart.create_electronic_revolution.client.render.NodeCableRenderer;
 import com.minecart.create_electronic_revolution.client.render.ControlConsoleRenderer;
@@ -18,6 +19,13 @@ import com.minecart.create_electronic_revolution.gui.container.screen.ControlTer
 import com.minecart.create_electronic_revolution.init.ModBlockEntities;
 import com.minecart.create_electronic_revolution.init.ModMenuTypes;
 import com.minecart.create_electronic_revolution.init.block.ModBlocks;
+import com.minecart.create_electronic_revolution.init.item.ModItems;
+import com.simibubi.create.foundation.item.ItemDescription;
+import com.simibubi.create.foundation.item.KineticStats;
+import com.simibubi.create.foundation.item.TooltipModifier;
+import net.createmod.catnip.lang.FontHelper;
+import net.minecraft.world.item.Item;
+import net.minecraftforge.registries.RegistryObject;
 import com.simibubi.create.foundation.block.connected.CTModel;
 import com.simibubi.create.foundation.model.ModelSwapper;
 import net.minecraft.client.gui.screens.MenuScreens;
@@ -46,6 +54,12 @@ public class ClientSetup {
         event.enqueueWork(() -> {
             MenuScreens.register(ModMenuTypes.CONTROL_TERMINAL_MENU.get(), ControlTerminalScreen::new);
             MenuScreens.register(ModMenuTypes.CODE_LIBRARY_TABLE_MENU.get(), CodeLibraryTableScreen::new);
+            for (RegistryObject<Item> entry : ModItems.ITEMS.getEntries()) {
+                Item item = entry.get();
+                TooltipModifier.REGISTRY.register(item,
+                        new ItemDescription.Modifier(item, FontHelper.Palette.STANDARD_CREATE)
+                                .andThen(TooltipModifier.mapNull(KineticStats.create(item))));
+            }
         });
     }
 
@@ -58,6 +72,7 @@ public class ClientSetup {
         event.registerBlockEntityRenderer(ModBlockEntities.CONTROL_CONSOLE.get(), ControlConsoleRenderer::new);
         event.registerBlockEntityRenderer(ModBlockEntities.SPEAKER.get(), SpeakerRenderer::new);
         event.registerBlockEntityRenderer(ModBlockEntities.AIR_RAID_SIREN.get(), AirRaidSirenRenderer::new);
+        event.registerBlockEntityRenderer(ModBlockEntities.DIRECTIONAL_STRESSOMETER.get(), DirectionalStressometerRenderer::new);
         event.registerBlockEntityRenderer(ModBlockEntities.WARNING_BEACON.get(), WarningBeaconRenderer::new);
         event.registerBlockEntityRenderer(ModBlockEntities.THIN_DISPLAY_MONITOR.get(), DisplayMonitorRenderer::new);
         event.registerBlockEntityRenderer(ModBlockEntities.ARTICULATED_MOUNT.get(), ArticulatedMountRenderer::new);

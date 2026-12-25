@@ -2689,25 +2689,11 @@
       },
       "nodes": [
         {
-          "id": 38,
-          "type": "bus_hub",
-          "x": -180,
-          "y": 120,
-          "text": "主网输入集线器|总容量,总消耗,冗余率,主转速,过载状态,故障锁定"
-        },
-        {
           "id": 1,
           "type": "net_device_read",
           "x": 20,
           "y": 40,
-          "textParam": "src_main.cap"
-        },
-        {
-          "id": 2,
-          "type": "net_device_read",
-          "x": 20,
-          "y": 110,
-          "textParam": "src_backup.cap"
+          "textParam": "src_total.cap"
         },
         {
           "id": 3,
@@ -2812,12 +2798,6 @@
           "toPin": 0
         },
         {
-          "from": 2,
-          "fromPin": 0,
-          "to": 7,
-          "toPin": 1
-        },
-        {
           "from": 3,
           "fromPin": 0,
           "to": 7,
@@ -2862,16 +2842,6 @@
       ],
       "comments": [
         {
-          "x": -202,
-          "y": 82,
-          "w": 168,
-          "h": 210,
-          "title": "主网输入集线器",
-          "body": "",
-          "color": 4282280841,
-          "isBox": true
-        },
-        {
           "x": -4,
           "y": 4,
           "w": 790,
@@ -2892,22 +2862,12 @@
           "isBox": false
         },
         {
-          "x": -430,
-          "y": 96,
-          "w": 215,
-          "h": 134,
-          "title": "主网输入集线器 接什么",
-          "body": "用线缆接主网连接面板:\n总容量/总消耗→应力表\n冗余率/主转速→主控台\n过载状态/故障锁定→过应力离合器\n(也可改用右侧独立读取节点)",
-          "color": 4294369919,
-          "isBox": false
-        },
-        {
           "x": 16,
           "y": -106,
           "w": 275,
           "h": 98,
           "title": "主网读取/冗余 接什么",
-          "body": "src_main.cap→主应力源应力表容量\nsrc_backup.cap→备用应力源容量\nsrc_total.used→主网总消耗应力表\nmain.reserve_pct→主控台冗余旋钮(%)",
+          "body": "src_total.cap → 主网任意「应力表」的总容量(SU)\n(同网并机只需接1块，避免重复叠加)\nsrc_total.used → 主网「应力表」已用应力(SU)\n(支路单独监测请用「单向应力表」)\nmain.reserve_pct → 主控台冗余旋钮(%)",
           "color": 4294369919,
           "isBox": false
         },

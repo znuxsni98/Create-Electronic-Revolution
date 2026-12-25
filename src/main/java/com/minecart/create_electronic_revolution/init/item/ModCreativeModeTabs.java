@@ -36,6 +36,7 @@ public class ModCreativeModeTabs {
                         output.accept(ModBlocks.MICROPHONE.get());
                         output.accept(ModBlocks.SPEAKER.get());
                         output.accept(ModBlocks.AIR_RAID_SIREN.get());
+                        output.accept(ModBlocks.DIRECTIONAL_STRESSOMETER.get());
                         output.accept(ModBlocks.WARNING_BEACON.get());
                         output.accept(ModBlocks.RADIO_HUB.get());
                         output.accept(ModBlocks.WIRELESS_RELAY.get());

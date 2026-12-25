@@ -2,6 +2,7 @@ package com.minecart.create_electronic_revolution.init.blockentity.wireless;
 
 import com.minecart.create_electronic_revolution.init.block.custom.wireless.NetworkConnectorBlock;
 import com.minecart.create_electronic_revolution.init.blockentity.frontend.ControlConsoleBlockEntity;
+import com.minecart.create_electronic_revolution.init.blockentity.frontend.DirectionalStressometerBlockEntity;
 import com.minecart.create_electronic_revolution.init.item.custom.NetworkConnectorItem;
 import com.minecart.create_electronic_revolution.wireless.WirelessNetworkManager;
 
@@ -95,7 +96,8 @@ public class NetworkConnectorBlockEntity extends BlockEntity
     public static final int MODE_ACTUATE_CLUTCH_RESET = 23;
     public static final int MODE_READ_BATTERY_PCT = 24;
     public static final int MODE_ACTUATE_BATTERY_DISCHARGE = 25;
-    private static final int MODE_COUNT = 26;
+    public static final int MODE_READ_STRESS_USED = 26;
+    private static final int MODE_COUNT = 27;
 
     private static final String[] PRESET_FREQS = {
             "link_1", "link_2", "link_3", "link_4",
@@ -214,6 +216,8 @@ public class NetworkConnectorBlockEntity extends BlockEntity
             this.mode = MODE_ACTUATE_SPEED_RPM;
         } else if (targetBe instanceof SpeedGaugeBlockEntity) {
             this.mode = MODE_READ_SPEED_RPM;
+        } else if (targetBe instanceof DirectionalStressometerBlockEntity) {
+            this.mode = MODE_READ_STRESS_USED;
         } else if (targetBe instanceof StressGaugeBlockEntity) {
             this.mode = MODE_READ_STRESS_PCT;
         } else if (targetBe instanceof FluidTankBlockEntity tank) {
@@ -246,11 +250,11 @@ public class NetworkConnectorBlockEntity extends BlockEntity
             case MODE_READ_FLUID_PCT, MODE_READ_FLUID_AMOUNT -> readFluidAmount(targetBe, querySide).isPresent();
             case MODE_READ_BOILER_LEVEL -> readBoilerLevel(targetBe).isPresent();
             case MODE_READ_ENERGY_PCT -> readEnergyFillPercent(targetBe, querySide).isPresent();
-            case MODE_READ_STRESS_PCT, MODE_READ_OVERSTRESSED, MODE_READ_STRESS_CAPACITY, MODE_READ_STRESS_REMAINING -> targetBe instanceof StressGaugeBlockEntity
+            case MODE_READ_STRESS_PCT, MODE_READ_OVERSTRESSED, MODE_READ_STRESS_CAPACITY, MODE_READ_STRESS_REMAINING, MODE_READ_STRESS_USED -> targetBe instanceof StressGaugeBlockEntity || targetBe instanceof DirectionalStressometerBlockEntity
                     || (!(targetBe instanceof SpeedGaugeBlockEntity) && targetBe instanceof KineticBlockEntity);
             case MODE_READ_SPEED_RPM -> targetBe instanceof SpeedGaugeBlockEntity
                     || targetBe instanceof SpeedControllerBlockEntity
-                    || (!(targetBe instanceof StressGaugeBlockEntity) && targetBe instanceof KineticBlockEntity);
+                    || (!(targetBe instanceof StressGaugeBlockEntity) && !(targetBe instanceof DirectionalStressometerBlockEntity) && targetBe instanceof KineticBlockEntity);
             case MODE_ACTUATE_SPEED_RPM -> targetBe instanceof SpeedControllerBlockEntity;
             case MODE_ACTUATE_DISPLAY -> targetBe instanceof FlapDisplayBlockEntity
                     || targetBe instanceof NixieTubeBlockEntity
@@ -503,6 +507,7 @@ public class NetworkConnectorBlockEntity extends BlockEntity
             case MODE_READ_STRESS_PCT -> readKineticStressPercent(targetBe).orElse(0.0);
             case MODE_READ_STRESS_CAPACITY -> readKineticStressCapacity(targetBe).orElse(0.0);
             case MODE_READ_STRESS_REMAINING -> readKineticStressRemaining(targetBe).orElse(0.0);
+            case MODE_READ_STRESS_USED -> readKineticStressUsed(targetBe).orElse(0.0);
             case MODE_READ_CLUTCH_TRIPPED -> CreateConnectedCompat.readClutchTripped(level, targetPos, targetBe);
             case MODE_READ_BATTERY_PCT -> CreateConnectedCompat.readBatteryChargePct(targetBe);
             case MODE_READ_OVERSTRESSED -> readKineticOverStressed(targetBe).orElse(0.0);
@@ -721,6 +726,9 @@ public class NetworkConnectorBlockEntity extends BlockEntity
     }
 
     private Optional<Double> readKineticStressPercent(@Nullable BlockEntity be) {
+        if (be instanceof DirectionalStressometerBlockEntity dirGauge) {
+            return Optional.of(Math.round(dirGauge.getDirectionalSharePercent() * 10.0) / 10.0);
+        }
         if (be instanceof StressGaugeBlockEntity gauge) {
             float cap = gauge.getNetworkCapacity();
             float stress = gauge.getNetworkStress();
@@ -746,7 +754,26 @@ public class NetworkConnectorBlockEntity extends BlockEntity
         return Optional.empty();
     }
 
+    private Optional<Double> readKineticStressUsed(@Nullable BlockEntity be) {
+        if (be instanceof DirectionalStressometerBlockEntity dirGauge) {
+            return Optional.of(Math.round(dirGauge.getDirectionalStress() * 10.0) / 10.0);
+        }
+        if (be instanceof StressGaugeBlockEntity gauge) {
+            return Optional.of(Math.round(gauge.getNetworkStress() * 10.0) / 10.0);
+        }
+        if (be instanceof KineticBlockEntity kbe && kbe.hasNetwork()) {
+            KineticNetwork net = kbe.getOrCreateNetwork();
+            if (net != null) {
+                return Optional.of(Math.round(net.calculateStress() * 10.0) / 10.0);
+            }
+        }
+        return Optional.empty();
+    }
+
     private Optional<Double> readKineticStressCapacity(@Nullable BlockEntity be) {
+        if (be instanceof DirectionalStressometerBlockEntity dirGauge) {
+            return Optional.of(Math.round(dirGauge.getNetworkCapacity() * 10.0) / 10.0);
+        }
         if (be instanceof StressGaugeBlockEntity gauge) {
             return Optional.of(Math.round(gauge.getNetworkCapacity() * 10.0) / 10.0);
         }
@@ -760,6 +787,10 @@ public class NetworkConnectorBlockEntity extends BlockEntity
     }
 
     private Optional<Double> readKineticStressRemaining(@Nullable BlockEntity be) {
+        if (be instanceof DirectionalStressometerBlockEntity dirGauge) {
+            double rem = dirGauge.getNetworkCapacity() - dirGauge.getTotalStress();
+            return Optional.of(Math.round(rem * 10.0) / 10.0);
+        }
         if (be instanceof StressGaugeBlockEntity gauge) {
             double rem = gauge.getNetworkCapacity() - gauge.getNetworkStress();
             return Optional.of(Math.round(rem * 10.0) / 10.0);
@@ -870,6 +901,7 @@ public class NetworkConnectorBlockEntity extends BlockEntity
             case MODE_READ_STRESS_PCT -> "gui.create_electronic_revolution.connector.mode_stress_pct";
             case MODE_READ_STRESS_CAPACITY -> "gui.create_electronic_revolution.connector.mode_stress_capacity";
             case MODE_READ_STRESS_REMAINING -> "gui.create_electronic_revolution.connector.mode_stress_remaining";
+            case MODE_READ_STRESS_USED -> "gui.create_electronic_revolution.connector.mode_stress_used";
             case MODE_READ_CLUTCH_TRIPPED -> "gui.create_electronic_revolution.connector.mode_clutch_tripped";
             case MODE_ACTUATE_CLUTCH_RESET -> "gui.create_electronic_revolution.connector.mode_clutch_reset";
             case MODE_READ_BATTERY_PCT -> "gui.create_electronic_revolution.connector.mode_battery_pct";

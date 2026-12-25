@@ -3,6 +3,7 @@ package com.minecart.create_electronic_revolution.init.block;
 import com.minecart.create_electronic_revolution.CreateElectronicRevolution;
 import com.minecart.create_electronic_revolution.init.block.custom.base.AbstractRackBlock;
 import com.minecart.create_electronic_revolution.init.block.custom.frontend.AirRaidSirenBlock;
+import com.minecart.create_electronic_revolution.init.block.custom.frontend.DirectionalStressometerBlock;
 import com.minecart.create_electronic_revolution.init.block.custom.frontend.ControlConsoleBlock;
 import com.minecart.create_electronic_revolution.init.block.custom.frontend.MicrophoneBlock;
 import com.minecart.create_electronic_revolution.init.block.custom.frontend.VerticalControlConsoleBlock;
@@ -91,6 +92,10 @@ public class ModBlocks {
     public static final RegistryObject<Block> AIR_RAID_SIREN = registryBlock(
             "air_raid_siren",
             () -> new AirRaidSirenBlock(frontendProperties(3)));
+
+    public static final RegistryObject<Block> DIRECTIONAL_STRESSOMETER = registryBlock(
+            "directional_stressometer",
+            () -> new DirectionalStressometerBlock(frontendProperties(0)));
 
     public static final RegistryObject<Block> WARNING_BEACON = registryBlock(
             "warning_beacon",

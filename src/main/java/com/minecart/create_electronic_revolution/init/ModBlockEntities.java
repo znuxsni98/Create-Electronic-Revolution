@@ -3,6 +3,7 @@ package com.minecart.create_electronic_revolution.init;
 import com.minecart.create_electronic_revolution.CreateElectronicRevolution;
 import com.minecart.create_electronic_revolution.init.block.ModBlocks;
 import com.minecart.create_electronic_revolution.init.blockentity.frontend.AirRaidSirenBlockEntity;
+import com.minecart.create_electronic_revolution.init.blockentity.frontend.DirectionalStressometerBlockEntity;
 import com.minecart.create_electronic_revolution.init.blockentity.frontend.ControlConsoleBlockEntity;
 import com.minecart.create_electronic_revolution.init.blockentity.frontend.MicrophoneBlockEntity;
 import com.minecart.create_electronic_revolution.init.blockentity.frontend.DisplayMonitorBlockEntity;
@@ -77,6 +78,10 @@ public class ModBlockEntities {
     public static final RegistryObject<BlockEntityType<AirRaidSirenBlockEntity>> AIR_RAID_SIREN =
             BLOCK_ENTITIES.register("air_raid_siren", () -> BlockEntityType.Builder
                     .of(AirRaidSirenBlockEntity::new, ModBlocks.AIR_RAID_SIREN.get()).build(null));
+
+    public static final RegistryObject<BlockEntityType<DirectionalStressometerBlockEntity>> DIRECTIONAL_STRESSOMETER =
+            BLOCK_ENTITIES.register("directional_stressometer", () -> BlockEntityType.Builder
+                    .of(DirectionalStressometerBlockEntity::new, ModBlocks.DIRECTIONAL_STRESSOMETER.get()).build(null));
 
     public static final RegistryObject<BlockEntityType<WarningBeaconBlockEntity>> WARNING_BEACON =
             BLOCK_ENTITIES.register("warning_beacon", () -> BlockEntityType.Builder
