@@ -98,6 +98,7 @@ public class NetworkConnectorScreen extends Screen {
             groups.add(new SourceGroup("网络应力", List.of(
                     new MetricOption(NetworkConnectorBlockEntity.MODE_READ_STRESS_PCT, "应力占比 (%)"),
                     new MetricOption(NetworkConnectorBlockEntity.MODE_READ_STRESS_CAPACITY, "总应力容量 (su)"),
+                    new MetricOption(NetworkConnectorBlockEntity.MODE_READ_STRESS_USED, "已用应力 (su)"),
                     new MetricOption(NetworkConnectorBlockEntity.MODE_READ_STRESS_REMAINING, "剩余应力 (su)"),
                     new MetricOption(NetworkConnectorBlockEntity.MODE_READ_OVERSTRESSED, "应力过载状态 (0/1)")
             ), true));
@@ -110,6 +111,7 @@ public class NetworkConnectorScreen extends Screen {
                     new MetricOption(NetworkConnectorBlockEntity.MODE_READ_SPEED_RPM, "当前转速 (RPM)"),
                     new MetricOption(NetworkConnectorBlockEntity.MODE_READ_STRESS_PCT, "应力占比 (%)"),
                     new MetricOption(NetworkConnectorBlockEntity.MODE_READ_STRESS_CAPACITY, "总应力容量 (su)"),
+                    new MetricOption(NetworkConnectorBlockEntity.MODE_READ_STRESS_USED, "已用应力 (su)"),
                     new MetricOption(NetworkConnectorBlockEntity.MODE_READ_STRESS_REMAINING, "剩余应力 (su)"),
                     new MetricOption(NetworkConnectorBlockEntity.MODE_READ_OVERSTRESSED, "应力过载状态 (0/1)")
             ), true));
