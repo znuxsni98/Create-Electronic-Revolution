@@ -20,8 +20,10 @@ public class GraphWire {
     public int toPin;
     /** 布线模式下用户添加的中间线节点坐标列表 [worldX, worldY]。 */
     public final List<int[]> waypoints = new ArrayList<>();
-    /** Z+右键断开后变为未连接的灰色悬空线（无端口小方块） */
+    /** Z+右键断开或替换接口不足后变为未连接的灰色悬空线（无端口小方块） */
     public boolean disconnected = false;
+    /** true 表示输出端(from)悬空、输入端(to)仍连在下游节点；false 表示输入端(to)悬空、输出端(from)仍连在上游节点 */
+    public boolean disconnectedFrom = false;
     public int freeX = 0;
     public int freeY = 0;
 
@@ -38,6 +40,7 @@ public class GraphWire {
             clone.waypoints.add(new int[]{pt[0], pt[1]});
         }
         clone.disconnected = this.disconnected;
+        clone.disconnectedFrom = this.disconnectedFrom;
         clone.freeX = this.freeX;
         clone.freeY = this.freeY;
         return clone;
@@ -58,6 +61,9 @@ public class GraphWire {
         }
         if (disconnected) {
             tag.putBoolean("Disconnected", true);
+            if (disconnectedFrom) {
+                tag.putBoolean("DisconnectedFrom", true);
+            }
             tag.putInt("FreeX", freeX);
             tag.putInt("FreeY", freeY);
         }
@@ -81,6 +87,7 @@ public class GraphWire {
             }
         }
         wire.disconnected = tag.getBoolean("Disconnected");
+        wire.disconnectedFrom = tag.getBoolean("DisconnectedFrom");
         wire.freeX = tag.getInt("FreeX");
         wire.freeY = tag.getInt("FreeY");
         return wire;

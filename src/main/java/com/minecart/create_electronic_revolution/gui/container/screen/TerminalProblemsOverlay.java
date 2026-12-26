@@ -63,7 +63,7 @@ public class TerminalProblemsOverlay {
             for (GraphWire w : graph.getWires()) {
                 if (w.disconnected) {
                     danglingCount++;
-                    if (firstDanglingSrc < 0) firstDanglingSrc = w.fromNodeId;
+                    if (firstDanglingSrc < 0) firstDanglingSrc = w.disconnectedFrom ? w.toNodeId : w.fromNodeId;
                     continue;
                 }
                 connectedInputs.add((((long) w.toNodeId) << 32) | (w.toPin & 0xFFFFFFFFL));

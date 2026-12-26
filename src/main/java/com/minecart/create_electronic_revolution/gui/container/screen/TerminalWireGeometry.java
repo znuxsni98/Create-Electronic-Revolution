@@ -24,23 +24,34 @@ final class TerminalWireGeometry {
     }
 
     static List<int[]> buildWirePolyline(ControlTerminalScreen s, GraphWire wire, NodeGraph graph) {
-        GraphNode from = graph.getNode(wire.fromNodeId);
-        if (from == null) {
-            return List.of();
-        }
-        int sx = s.outputPinWorldX(from);
-        int sy = s.outputPinWorldY(from, wire.fromPin);
-        int ex, ey;
-        if (wire.disconnected) {
-            ex = wire.freeX;
-            ey = wire.freeY;
-        } else {
+        int sx, sy, ex, ey;
+        if (wire.disconnected && wire.disconnectedFrom) {
+            sx = wire.freeX;
+            sy = wire.freeY;
             GraphNode to = graph.getNode(wire.toNodeId);
             if (to == null) {
                 return List.of();
             }
             ex = s.inputPinWorldX(to);
             ey = s.inputPinWorldY(to, wire.toPin);
+        } else {
+            GraphNode from = graph.getNode(wire.fromNodeId);
+            if (from == null) {
+                return List.of();
+            }
+            sx = s.outputPinWorldX(from);
+            sy = s.outputPinWorldY(from, wire.fromPin);
+            if (wire.disconnected) {
+                ex = wire.freeX;
+                ey = wire.freeY;
+            } else {
+                GraphNode to = graph.getNode(wire.toNodeId);
+                if (to == null) {
+                    return List.of();
+                }
+                ex = s.inputPinWorldX(to);
+                ey = s.inputPinWorldY(to, wire.toPin);
+            }
         }
 
         List<int[]> pts = new ArrayList<>();
