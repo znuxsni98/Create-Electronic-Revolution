@@ -154,7 +154,7 @@ public class RadioHubScreen extends Screen {
                 int locY = ry + 10;
                 if (isIn(mouseX, mouseY, locX, locY, 24, 10)) {
                     WirelessNetworkManager.NetworkDeviceInfo dev = devices.get(idx);
-                    String dName = (dev.frequency() != null && !dev.frequency().isBlank()) ? dev.frequency() : dev.label();
+                    String dName = dev.displayName();
                     ClientDeviceLocator.locate(dev.pos(), dName);
                     this.onClose();
                     return true;
@@ -258,7 +258,7 @@ public class RadioHubScreen extends Screen {
                 }
 
                 // 第一行：名称 + 独立 ID
-                String title = (dev.frequency() != null && !dev.frequency().isBlank()) ? dev.frequency() : dev.label();
+                String title = dev.displayName();
                 if (dev.frequency() != null && !dev.frequency().isBlank()) {
                     title += "  §8ID:" + dev.frequency();
                 }

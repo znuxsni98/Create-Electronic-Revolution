@@ -55,12 +55,13 @@ public class NetworkConnectorScreen extends Screen {
     private int leftPos;
     private int topPos;
 
+    private EditBox nameBox;
     private EditBox freqBox;
 
     private int srcIconX, srcIconY;
     private int dstIconX, dstIconY;
     private int barX, barW, barH;
-    private int sourceBarY, metricBarY, thirdBarY, freqBarY;
+    private int sourceBarY, metricBarY, thirdBarY, nameBarY, idBarY;
 
     public NetworkConnectorScreen(NetworkConnectorBlockEntity connector) {
         super(Component.translatable("block.create_electronic_revolution.network_connector"));
@@ -253,11 +254,20 @@ public class NetworkConnectorScreen extends Screen {
         this.sourceBarY = topPos + CreateDisplayLinkGuiHelper.SLOT_ROW1_Y;
         this.metricBarY = topPos + CreateDisplayLinkGuiHelper.SLOT_ROW2_Y;
         this.thirdBarY = topPos + CreateDisplayLinkGuiHelper.SLOT_ROW3_Y;
-        this.freqBarY = topPos + CreateDisplayLinkGuiHelper.SLOT_BOT_Y;
+        this.nameBarY = topPos + CreateDisplayLinkGuiHelper.SLOT_BOT_Y;
+        this.idBarY = topPos + 123;
 
-        this.freqBox = new EditBox(this.font, barX + 5, freqBarY + 5, barW - 10, 10, Component.literal("设备名称"));
+        this.nameBox = new EditBox(this.font, barX + 5, nameBarY + 5, barW - 10, 10, Component.literal("显示名称"));
+        this.nameBox.setBordered(false);
+        this.nameBox.setTextColor(0xFFF2F2F2);
+        this.nameBox.setTextColorUneditable(0xFFC2C2C2);
+        this.nameBox.setMaxLength(32);
+        this.nameBox.setValue(connector.getCustomLabel());
+        this.addRenderableWidget(this.nameBox);
+
+        this.freqBox = new EditBox(this.font, barX + 22, idBarY + 2, barW - 26, 9, Component.literal("设备 ID"));
         this.freqBox.setBordered(false);
-        this.freqBox.setTextColor(0xFFF2F2F2);
+        this.freqBox.setTextColor(0xFFE6C88A);
         this.freqBox.setTextColorUneditable(0xFFC2C2C2);
         this.freqBox.setMaxLength(32);
         this.freqBox.setValue(connector.getFrequency());
@@ -265,15 +275,19 @@ public class NetworkConnectorScreen extends Screen {
     }
 
     private void saveAndClose() {
-        String freq = freqBox.getValue().trim();
+        String label = nameBox == null ? connector.getCustomLabel() : nameBox.getValue().trim();
+        String freq = freqBox == null ? connector.getFrequency() : freqBox.getValue().trim();
         if (freq.isEmpty()) {
-            freq = "link_1";
+            freq = connector.getFrequency();
+            if (freq == null || freq.isBlank()) {
+                freq = "link_1";
+            }
         }
         ModMessages.sendToServer(new UpdateNetworkConnectorPacket(
                 connector.getBlockPos(),
                 currentMetric().modeId(),
                 freq,
-                connector.getCustomLabel(),
+                label,
                 targetLine,
                 REFRESH_VALUES[refreshIdx]));
         this.onClose();
@@ -287,6 +301,7 @@ public class NetworkConnectorScreen extends Screen {
     @Override
     public void tick() {
         super.tick();
+        if (nameBox != null) nameBox.tick();
         if (freqBox != null) freqBox.tick();
     }
 
@@ -416,9 +431,18 @@ public class NetworkConnectorScreen extends Screen {
         CreateDisplayLinkGuiHelper.drawNativeSlotText(gui, this.font, barX, thirdBarY, barW, barH,
                 thirdText, hovThird, true);
 
-        // 空输入框提示
+        // 显示名称空输入框提示（位于原生凹槽）
+        if (nameBox != null && nameBox.getValue().isEmpty() && !nameBox.isFocused()) {
+            gui.drawString(this.font, "显示名称 (留空用方块名)", barX + 5, nameBarY + 5, 0xFFB0B0B0, false);
+        }
+
+        // 独立设备 ID 槽位（位于原生凹槽下方，与显示名称彻底分离）
+        gui.drawString(this.font, "ID", barX + 4, idBarY + 2, 0xFFE6C88A, false);
+        gui.fill(barX + 18, idBarY, barX + barW, idBarY + 12, 0xAA242424);
+        gui.fill(barX + 18, idBarY, barX + barW, idBarY + 1, 0xFF1A1A1A);
+        gui.fill(barX + 18, idBarY + 11, barX + barW, idBarY + 12, 0xFF707070);
         if (freqBox != null && freqBox.getValue().isEmpty() && !freqBox.isFocused()) {
-            gui.drawString(this.font, "名称 (如 link_1)", barX + 5, freqBarY + 5, 0xFFC2C2C2, false);
+            gui.drawString(this.font, "唯一ID (代码绑定用)", barX + 22, idBarY + 2, 0xFF999999, false);
         }
 
         // 3. 底部浅灰确认栏状态文字
@@ -444,7 +468,8 @@ public class NetworkConnectorScreen extends Screen {
         super.render(gui, mouseX, mouseY, partialTick);
 
         // 4. 机械动力原生风格悬停列表 Tooltip
-        boolean hovFreq = isIn(mouseX, mouseY, barX, freqBarY, barW, barH);
+        boolean hovName = isIn(mouseX, mouseY, barX, nameBarY, barW, barH);
+        boolean hovId = isIn(mouseX, mouseY, barX, idBarY, barW, 12);
         if (hovSrc) {
             String[] opts = compatibleGroups.stream().map(SourceGroup::title).toArray(String[]::new);
             gui.renderComponentTooltip(this.font,
@@ -465,10 +490,17 @@ public class NetworkConnectorScreen extends Screen {
                         CreateDisplayLinkGuiHelper.buildScrollTooltip("数据刷新周期", REFRESH_LABELS, refreshIdx),
                         mouseX, mouseY);
             }
-        } else if (hovFreq && !freqBox.isFocused()) {
+        } else if (hovName && (nameBox == null || !nameBox.isFocused())) {
             gui.renderComponentTooltip(this.font, List.of(
-                    Component.literal("§9设备名称"),
-                    Component.literal("§7点击输入，按回车或点击 ✓ 保存")
+                    Component.literal("§9显示名称（仅用于界面展示）"),
+                    Component.literal("§7可随意重命名，不会改变底层设备 ID 或断开程序连线"),
+                    Component.literal("§8留空则默认显示附着方块名称")
+            ), mouseX, mouseY);
+        } else if (hovId && (freqBox == null || !freqBox.isFocused())) {
+            gui.renderComponentTooltip(this.font, List.of(
+                    Component.literal("§6设备唯一 ID（程序与通道绑定键）"),
+                    Component.literal("§7节点图和预制程序按此 ID 读写设备，与上方显示名称分离"),
+                    Component.literal("§8按回车或点击 ✓ 保存")
             ), mouseX, mouseY);
         } else if (isIn(mouseX, mouseY, srcIconX, srcIconY, 18, 18)) {
             gui.renderComponentTooltip(this.font, List.of(

@@ -818,9 +818,7 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
                     if (dev == null) continue;
                     boolean inGroup = row.depth() > 0;
                     String treePrefix = "";
-                    String displayName = ("console_widget".equals(dev.deviceType()) || (dev.frequency() != null && dev.frequency().startsWith("console:")))
-                            ? ((dev.label() != null && !dev.label().isBlank()) ? dev.label().trim() : dev.frequency())
-                            : ((dev.frequency() != null && !dev.frequency().isBlank()) ? dev.frequency().trim() : dev.label());
+                    String displayName = dev.displayName();
                     String shortLabel = displayName;
                     int itemX = baseX + rowIndent;
                     int availW = Math.max(40, fullW - rowIndent);
@@ -2017,7 +2015,7 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
         if (be == null || dev == null) return;
         ModMessages.sendToServer(new TerminalActionPacket(
                 be.getBlockPos(), TerminalActionPacket.Action.BIND_DEVICE, dev.pos()));
-        String dn = (dev.frequency() != null && !dev.frequency().isBlank()) ? dev.frequency() : dev.label();
+        String dn = dev.displayName();
         showToast("已请求接入: " + dn);
     }
 
@@ -2331,8 +2329,7 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
             int b3x = b2x + b2w + 6, b3w = 54;
             if (button == 0) {
                 if (mouseX >= b1x && mouseX <= b1x + b1w && mouseY >= by && mouseY <= by + 18) {
-                    String lbl = ("console_widget".equals(dev.deviceType()) && dev.label() != null && !dev.label().isBlank())
-                            ? dev.label() : ((dev.frequency() != null && !dev.frequency().isBlank()) ? dev.frequency() : dev.label());
+                    String lbl = dev.displayName();
                     ClientDeviceLocator.locate(dev.pos(), lbl);
                     inspectingDevice = null;
                     onClose();
@@ -4178,8 +4175,7 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
             gui.fill(px - 2, py - 2, px + pw + 2, py + ph + 2, COL_BRASS_ACCENT);
             gui.fill(px, py, px + pw, py + ph, 0xFF2B1C14);
             gui.fill(px + 1, py + 1, px + pw - 1, py + 20, 0xFF3E2A1E);
-            String titleName = ("console_widget".equals(dev.deviceType()) && dev.label() != null && !dev.label().isBlank())
-                    ? dev.label() : ((dev.frequency() != null && !dev.frequency().isBlank()) ? dev.frequency() : dev.label());
+            String titleName = dev.displayName();
             gui.drawString(this.font, "设备详情: " + this.font.plainSubstrByWidth(titleName, pw - 62), px + 8, py + 6, 0xFFFFE082, false);
             int y = py + 27;
             String grpStr = (dev.autoGroupName() != null && !dev.autoGroupName().isBlank()) ? dev.autoGroupName() : "未分组";

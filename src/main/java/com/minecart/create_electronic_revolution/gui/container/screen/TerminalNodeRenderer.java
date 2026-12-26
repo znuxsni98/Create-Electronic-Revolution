@@ -252,6 +252,18 @@ final class TerminalNodeRenderer {
     }
 
 
+    private String resolveLiveDeviceDisplayName(String freq) {
+        if (freq == null || freq.isBlank()) return "";
+        ControlTerminalBlockEntity netBe = s.getMenu().getBlockEntity();
+        if (netBe == null) return "";
+        for (WirelessNetworkManager.NetworkDeviceInfo dev : netBe.getNetworkDevices()) {
+            if (freq.equals(dev.frequency())) {
+                return dev.displayName();
+            }
+        }
+        return "";
+    }
+
     private String resolveDeviceGroupName(String freq) {
         if (freq == null || freq.isBlank()) return "";
         ControlTerminalBlockEntity netBe = s.getMenu().getBlockEntity();
@@ -332,12 +344,14 @@ final class TerminalNodeRenderer {
                 yield (node.itemParamA == null || node.itemParamA.isBlank()) ? ("@" + ch) : "";
             }
             case NET_DEVICE_READ, NET_DEVICE_ACTUATE, STOCK_READ, STOCK_REQUEST, TRAIN_STATUS -> {
-                // 优先直接显示玩家在网络连接器里设置的自定义设备名称；若设备属于某个分组，则一并显示 [组名]
+                // ID (textParam) 与显示名称 (label / itemParamA) 彻底分离：节点按 ID 通信，画布优先展示设备显示名称
                 String freq = (node.textParam == null || node.textParam.isEmpty()) ? "" : node.textParam.trim();
+                String liveLbl = resolveLiveDeviceDisplayName(freq);
                 String cachedLbl = (node.itemParamA != null && !node.itemParamA.isEmpty()
                         && !CreateFilterHelper.isFilterParam(node.itemParamA)
                         && !node.itemParamA.contains(":")) ? node.itemParamA.trim() : "";
-                String txt = (freq.startsWith("console:") && !cachedLbl.isEmpty()) ? cachedLbl : (!freq.isEmpty() ? freq : (!cachedLbl.isEmpty() ? cachedLbl : "未指定设备"));
+                String txt = !liveLbl.isEmpty() ? liveLbl
+                        : (!cachedLbl.isEmpty() ? cachedLbl : (!freq.isEmpty() ? freq : "未指定设备"));
                 String grpName = resolveDeviceGroupName(freq);
                 if (!grpName.isEmpty()) {
                     String shortGrp = grpName.length() > 5 ? grpName.substring(0, 5) + ".." : grpName;

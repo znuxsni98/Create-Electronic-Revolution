@@ -84,6 +84,17 @@ public final class WirelessNetworkManager {
             return pos.getX() + "," + pos.getY() + "," + pos.getZ();
         }
 
+        /** 统一返回对外展示名称（优先用户自定义显示名/标签，不与底层唯一 ID 混淆）。 */
+        public String displayName() {
+            if (label != null && !label.isBlank()) {
+                return label.trim();
+            }
+            if (frequency != null && !frequency.isBlank()) {
+                return frequency.trim();
+            }
+            return deviceType == null ? "未知设备" : deviceType;
+        }
+
         public CompoundTag toNbt() {
             CompoundTag tag = new CompoundTag();
             tag.putLong("Pos", pos.asLong());

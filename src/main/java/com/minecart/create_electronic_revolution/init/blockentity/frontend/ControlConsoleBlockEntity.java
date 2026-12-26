@@ -790,8 +790,11 @@ public class ControlConsoleBlockEntity extends BlockEntity implements NetworkCon
         ControlConsoleBlockEntity ctrl = resolveController();
         java.util.Map<Integer, String> oldChById = new java.util.HashMap<>();
         for (ConsoleWidget ow : ctrl.widgets) {
-            if (ow != null && ow.channel != null && !ow.channel.isBlank()) {
-                oldChById.put(ow.id, ow.channel);
+            if (ow != null) {
+                String effOld = ctrl.resolvedBusChannel(ow);
+                if (!effOld.isEmpty()) {
+                    oldChById.put(ow.id, effOld);
+                }
             }
         }
         ctrl.consoleTitle = (title == null || title.isBlank()) ? "自定义控制台" : title.trim();
@@ -827,11 +830,12 @@ public class ControlConsoleBlockEntity extends BlockEntity implements NetworkCon
         if (ctrl.level != null && !ctrl.level.isClientSide) {
             for (ConsoleWidget nw : ctrl.widgets) {
                 String oldCh = oldChById.get(nw.id);
-                if (oldCh != null && nw.channel != null && !nw.channel.isBlank()) {
+                String newCh = ctrl.resolvedBusChannel(nw);
+                if (oldCh != null && !newCh.isEmpty()) {
                     String lbl = (nw.label == null || nw.label.isBlank())
-                            ? TYPE_NAMES[Math.max(0, Math.min(TYPE_KEYPAD, nw.type))]
+                            ? (TYPE_NAMES[Math.max(0, Math.min(TYPE_KEYPAD, nw.type))] + "-" + nw.id)
                             : nw.label.trim();
-                    WirelessNetworkManager.notifyDeviceRenamed(ctrl.level, ctrl.boundTerminal, oldCh, nw.channel.trim(), lbl);
+                    WirelessNetworkManager.notifyDeviceRenamed(ctrl.level, ctrl.boundTerminal, oldCh, newCh, lbl);
                 }
             }
             ctrl.netSyncTicker = 20;
