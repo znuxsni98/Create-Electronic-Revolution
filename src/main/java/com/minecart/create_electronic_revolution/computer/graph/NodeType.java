@@ -98,6 +98,7 @@ public enum NodeType {
     SPEAKER_VOLUME("speaker_volume", Category.AUDIO, false, new String[]{"音量"}, new String[]{}),
     SPEAKER_TRACK("speaker_track", Category.AUDIO, false, new String[]{"曲目"}, new String[]{}),
     AUDIO_PLAY_IMPORT("audio_play_import", Category.AUDIO, false, new String[]{"触发", "音量"}, new String[]{}),
+    AUDIO_VOICE_CASSIE("audio_voice_cassie", Category.AUDIO, false, new String[]{"触发", "数值", "音量"}, new String[]{}),
     BEACON_CONTROL("beacon_control", Category.AUDIO, false, new String[]{"开关"}, new String[]{}),
     DISPLAY_CONFIG("display_config", Category.DISPLAY, false, new String[]{"启用"}, new String[]{}),
     DISPLAY_WRITE("display_write", Category.DISPLAY, false, new String[]{"数值"}, new String[]{}),
@@ -270,6 +271,7 @@ public enum NodeType {
             case GFX_TEXT -> "在显示屏任意坐标 (X,Y) 绘制自由定位文本（参数填 频道|文本）";
             case GFX_IMAGE -> "在显示屏绘制导入的 PNG 图片（放入 config/create_electronic_revolution/images/，参数填 频道|文件名）";
             case AUDIO_PLAY_IMPORT -> "播放导入的 WAV 音频（放入 config/create_electronic_revolution/audio/，参数填 文件名）";
+            case AUDIO_VOICE_CASSIE -> "C.A.S.S.I.E. 设施语音拼接播报（上升沿触发，支持 {val} 数值拆读与 pitch_/jam_/reverb_/bell_start 标签）";
             case DISPLAY_CLEAR -> "当息屏信号 >= 0.5 时熄灭或清空指定频道工业显示器";
             case CREATE_LINK_OUT -> "向机械动力无线红石网络发射信号";
             case CREATE_LINK_IN -> "监听机械动力无线红石网络信号";

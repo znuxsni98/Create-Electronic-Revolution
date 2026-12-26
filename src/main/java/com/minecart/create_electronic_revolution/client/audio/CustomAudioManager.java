@@ -302,6 +302,24 @@ public final class CustomAudioManager {
         }
     }
 
+    /** 播放 C.A.S.S.I.E. 设施语音合成广播（支持按坐标 3D 衰减或无坐标全局播报，自动响应单人暂停与全局音符盒音量）。 */
+    public static synchronized void playCassieBroadcast(BlockPos pos, String script, float volume, float maxRange) {
+        if (script == null || script.isBlank()) return;
+        float clampedVol = Math.max(0.05F, Math.min(1.5F, volume));
+        if (pos != null) {
+            playSpeakerTrack(pos, "cassie:" + script, clampedVol, false, maxRange);
+            return;
+        }
+        stopPreview();
+        Clip clip = openClipForTrack("cassie:" + script);
+        if (clip == null) return;
+        setClipGain(clip, clampedVol);
+        previewClip = clip;
+        if (!gamePaused) {
+            clip.start();
+        }
+    }
+
     public static synchronized void previewTrack(String trackId, float volume) {
         stopPreview();
         Clip clip = openClipForTrack(trackId);
@@ -433,6 +451,17 @@ public final class CustomAudioManager {
                     }
                 }
                 return null;
+            }
+
+            if (trackKey != null && trackKey.startsWith("cassie:")) {
+                byte[] pcm = CassieVoiceEngine.synthesizeSentence(trackKey.substring(7));
+                if (pcm == null || pcm.length == 0) return null;
+                try (AudioInputStream ais = new AudioInputStream(
+                        new ByteArrayInputStream(pcm), PCM_FORMAT, pcm.length / 2)) {
+                    Clip clip = AudioSystem.getClip();
+                    clip.open(ais);
+                    return clip;
+                }
             }
 
             byte[] pcm = SYNTH_CACHE.computeIfAbsent(trackKey, CustomAudioManager::synthesizeTrack);

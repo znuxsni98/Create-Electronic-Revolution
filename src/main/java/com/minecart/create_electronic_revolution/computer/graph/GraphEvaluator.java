@@ -434,7 +434,7 @@ public class GraphEvaluator {
                         dirty.add(node.id);
                     }
                 }
-                case DELAY, PULSE, CLOCK, SMOOTH, CREATE_LINK_IN, EDGE_DETECT, RISING_EDGE, FALLING_EDGE, INTEGRATOR, PID, RANDOM, MEM_HOLD, DIFF, SUBGRAPH, CHAT_READ, FILE_CALL, FILE_INPUT, FILE_OUTPUT, FILE_BUS_SEND, FILE_BUS_RECV, NET_DEVICE_ACTUATE, CHANNEL_OUT, DISPLAY_WRITE, GFX_PIXEL, GFX_RECT, GFX_LINE, GFX_TEXT, GFX_IMAGE, AUDIO_PLAY_IMPORT -> dirty.add(node.id);
+                case DELAY, PULSE, CLOCK, SMOOTH, CREATE_LINK_IN, EDGE_DETECT, RISING_EDGE, FALLING_EDGE, INTEGRATOR, PID, RANDOM, MEM_HOLD, DIFF, SUBGRAPH, CHAT_READ, FILE_CALL, FILE_INPUT, FILE_OUTPUT, FILE_BUS_SEND, FILE_BUS_RECV, NET_DEVICE_ACTUATE, CHANNEL_OUT, DISPLAY_WRITE, GFX_PIXEL, GFX_RECT, GFX_LINE, GFX_TEXT, GFX_IMAGE, AUDIO_PLAY_IMPORT, AUDIO_VOICE_CASSIE -> dirty.add(node.id);
                 default -> {
                 }
             }
@@ -641,6 +641,22 @@ public class GraphEvaluator {
                     String fn = node.textParam.trim();
                     net.minecraftforge.fml.DistExecutor.unsafeRunWhenOn(net.minecraftforge.api.distmarker.Dist.CLIENT,
                             () -> () -> com.minecart.create_electronic_revolution.client.media.MediaAssetManager.playImportedAudio(fn, vol));
+                }
+            } else if (node.type == NodeType.AUDIO_VOICE_CASSIE) {
+                boolean hasIn = node.inlineConstA || connectedInputPins.contains(node.id + ":0");
+                boolean high = hasIn && in.length > 0 && in[0] >= 0.5;
+                boolean prevTrig = edgePrevInputs.getOrDefault(node.id, false);
+                edgePrevInputs.put(node.id, high);
+                if (high && !prevTrig && node.textParam != null && !node.textParam.isBlank()) {
+                    double numVal = (in.length > 1) ? in[1] : 0.0;
+                    String valStr = (Math.abs(numVal - Math.rint(numVal)) < 1e-3)
+                            ? String.valueOf(Math.round(numVal))
+                            : String.format(java.util.Locale.ROOT, "%.1f", numVal);
+                    String script = node.textParam.trim().replace("{val}", valStr);
+                    float vol = (in.length > 2 && in[2] > 0.01) ? (float) in[2] : 0.90F;
+                    net.minecraftforge.fml.DistExecutor.unsafeRunWhenOn(net.minecraftforge.api.distmarker.Dist.CLIENT,
+                            () -> () -> com.minecart.create_electronic_revolution.client.audio.CustomAudioManager
+                                    .playCassieBroadcast(null, script, vol, 64.0F));
                 }
             } else if (node.type == NodeType.DISPLAY_TEXT) {
                 boolean hasIn = node.inlineConstA || connectedInputPins.contains(node.id + ":0");
@@ -1173,7 +1189,7 @@ public class GraphEvaluator {
                 }
                 yield 0.0;
             }
-            case FILE_CALL, FILE_INPUT, FILE_OUTPUT, SUBGRAPH, BUS_HUB, GROUP_DEVICE_READ, GROUP_DEVICE_ACTUATE, GFX_PIXEL, GFX_RECT, GFX_LINE, GFX_TEXT, GFX_IMAGE, AUDIO_PLAY_IMPORT -> 0.0;
+            case FILE_CALL, FILE_INPUT, FILE_OUTPUT, SUBGRAPH, BUS_HUB, GROUP_DEVICE_READ, GROUP_DEVICE_ACTUATE, GFX_PIXEL, GFX_RECT, GFX_LINE, GFX_TEXT, GFX_IMAGE, AUDIO_PLAY_IMPORT, AUDIO_VOICE_CASSIE -> 0.0;
         };
     }
 

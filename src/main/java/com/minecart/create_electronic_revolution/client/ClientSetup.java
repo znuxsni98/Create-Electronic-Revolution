@@ -57,6 +57,7 @@ public class ClientSetup {
         MinecraftForge.EVENT_BUS.register(ClientDeviceLocator.class);
         MinecraftForge.EVENT_BUS.register(DisplayMonitorSeamOverlay.class);
         com.minecart.create_electronic_revolution.client.media.MediaAssetManager.ensureDirectories();
+        com.minecart.create_electronic_revolution.client.audio.CassieVoiceEngine.ensureDirectories();
         event.enqueueWork(() -> {
             MenuScreens.register(ModMenuTypes.CONTROL_TERMINAL_MENU.get(), ControlTerminalScreen::new);
             MenuScreens.register(ModMenuTypes.CODE_LIBRARY_TABLE_MENU.get(), CodeLibraryTableScreen::new);

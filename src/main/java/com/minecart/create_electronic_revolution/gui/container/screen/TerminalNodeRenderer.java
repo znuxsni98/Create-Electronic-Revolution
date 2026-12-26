@@ -289,7 +289,7 @@ final class TerminalNodeRenderer {
                 String ch = (node.textParam == null || node.textParam.isEmpty()) ? "main" : node.textParam;
                 yield "配置 @" + (ch.length() > 8 ? ch.substring(0, 8) + ".." : ch);
             }
-            case SPEAKER_VOLUME, SPEAKER_TRACK, AUDIO_PLAY_IMPORT, BEACON_CONTROL, DISPLAY_WRITE, DISPLAY_BAR, DISPLAY_STATUS, DISPLAY_THEME, DISPLAY_CLEAR, GFX_PIXEL, GFX_RECT, GFX_LINE -> {
+            case SPEAKER_VOLUME, SPEAKER_TRACK, AUDIO_PLAY_IMPORT, AUDIO_VOICE_CASSIE, BEACON_CONTROL, DISPLAY_WRITE, DISPLAY_BAR, DISPLAY_STATUS, DISPLAY_THEME, DISPLAY_CLEAR, GFX_PIXEL, GFX_RECT, GFX_LINE -> {
                 String ch = (node.textParam == null || node.textParam.isEmpty()) ? "(点设频道)" : node.textParam;
                 String lbl = "@" + ch;
                 yield lbl.length() > 12 ? lbl.substring(0, 12) + ".." : lbl;
