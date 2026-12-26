@@ -11,6 +11,7 @@ import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.network.chat.Component;
 import org.lwjgl.glfw.GLFW;
 
+import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -19,6 +20,13 @@ import java.util.List;
 final class TerminalProjectTreePanel {
 
     private static final int ROW_H = 16;
+
+    /** 跨终端共享的项目文件/目录剪贴板（登出世界时由 ControlTerminalScreen.clearClientCaches 清理） */
+    private static ProjectFileTree.ClipboardEntry CLIPBOARD = null;
+
+    static void clearClipboard() {
+        CLIPBOARD = null;
+    }
 
     private final ControlTerminalScreen host;
     private Font font;
@@ -29,15 +37,18 @@ final class TerminalProjectTreePanel {
 
     private String selectedEntryId = "file_main";
     private int scroll = 0;
+    private boolean focused = false;
 
     private String renamingEntryId = null;
     private EditBox renameBox;
 
     private CreateStyleButton addFileBtn;
     private CreateStyleButton addFolderBtn;
+    private CreateStyleButton copyBtn;
+    private CreateStyleButton pasteBtn;
+    private CreateStyleButton cloneBtn;
     private CreateStyleButton renameBtn;
     private CreateStyleButton deleteBtn;
-    private CreateStyleButton cloneBtn;
 
     TerminalProjectTreePanel(ControlTerminalScreen host) {
         this.host = host;
@@ -53,66 +64,42 @@ final class TerminalProjectTreePanel {
         int bw = (panelWidth - 10) / 2;
         int y1 = panelTop + 16;
         int y2 = y1 + 16;
+        int y3 = y2 + 16;
 
         this.addFileBtn = new CreateStyleButton(panelLeft + 4, y1, bw, 14, Component.literal("+ 文件"), b -> {
-            NodeGraph g = host.getLocalGraph();
-            ProjectFileTree tree = g.getProjectTree();
-            String parentId = resolveTargetFolderId(tree);
-            ProjectFileTree.Entry created = tree.createFile(parentId, "circuit.cer");
-            selectedEntryId = created.id;
-            if (tree.switchActiveFile(g, created.id)) {
-                host.onProjectFileSwitched();
-            }
-            host.syncGraphToServer();
-            host.showToast("已新建电路文件：" + created.name);
+            focused = true;
+            createFileIn(resolveTargetFolderId(host.getLocalGraph().getProjectTree()));
         }, CreateStyleButton.Style.BRASS);
 
-        this.addFolderBtn = new CreateStyleButton(panelLeft + 6 + bw, y1, bw, 14, Component.literal("+ 目录"), b -> {
-            NodeGraph g = host.getLocalGraph();
-            ProjectFileTree tree = g.getProjectTree();
-            String parentId = resolveTargetFolderId(tree);
-            ProjectFileTree.Entry created = tree.createFolder(parentId, "module");
-            selectedEntryId = created.id;
-            host.syncGraphToServer();
-            host.showToast("已新建目录：" + created.name);
+        this.addFolderBtn = new CreateStyleButton(panelLeft + 6 + bw, y1, panelWidth - 10 - bw, 14, Component.literal("+ 目录"), b -> {
+            focused = true;
+            createFolderIn(resolveTargetFolderId(host.getLocalGraph().getProjectTree()));
         }, CreateStyleButton.Style.WOOD);
 
-        int bw3 = (panelWidth - 12) / 3;
-        this.cloneBtn = new CreateStyleButton(panelLeft + 4, y2, bw3, 14, Component.literal("克隆"), b -> {
-            NodeGraph g = host.getLocalGraph();
-            ProjectFileTree tree = g.getProjectTree();
-            String srcId = (selectedEntryId != null && !selectedEntryId.isEmpty()) ? selectedEntryId : tree.getActiveFileId();
-            ProjectFileTree.Entry cloned = tree.cloneFileWithSmartPrefix(g, srcId);
-            if (cloned != null) {
-                selectedEntryId = cloned.id;
-                if (tree.switchActiveFile(g, cloned.id)) {
-                    host.onProjectFileSwitched();
-                }
-                host.syncGraphToServer();
-                host.showToast("已克隆并递增前缀：" + cloned.name);
-            } else {
-                host.showToast("请先选择一个 .cer 电路文件");
-            }
+        this.copyBtn = new CreateStyleButton(panelLeft + 4, y2, bw, 14, Component.literal("复制"), b -> {
+            focused = true;
+            copySelected();
+        }, CreateStyleButton.Style.WOOD);
+
+        this.pasteBtn = new CreateStyleButton(panelLeft + 6 + bw, y2, panelWidth - 10 - bw, 14, Component.literal("粘贴"), b -> {
+            focused = true;
+            pasteIntoSelected();
         }, CreateStyleButton.Style.BRASS);
 
-        this.renameBtn = new CreateStyleButton(panelLeft + 6 + bw3, y2, bw3, 14, Component.literal("改名"), b -> {
+        int bw3 = (panelWidth - 12) / 3;
+        this.cloneBtn = new CreateStyleButton(panelLeft + 4, y3, bw3, 14, Component.literal("克隆"), b -> {
+            focused = true;
+            cloneSelected();
+        }, CreateStyleButton.Style.BRASS);
+
+        this.renameBtn = new CreateStyleButton(panelLeft + 6 + bw3, y3, bw3, 14, Component.literal("改名"), b -> {
+            focused = true;
             beginRenameSelected();
         }, CreateStyleButton.Style.WOOD);
 
-        this.deleteBtn = new CreateStyleButton(panelLeft + 8 + bw3 * 2, y2, panelWidth - 12 - bw3 * 2, 14, Component.literal("删除"), b -> {
-            NodeGraph g = host.getLocalGraph();
-            ProjectFileTree tree = g.getProjectTree();
-            if (selectedEntryId == null || selectedEntryId.isEmpty()) return;
-            ProjectFileTree.Entry target = tree.findById(selectedEntryId);
-            if (target == null) return;
-            if (tree.deleteEntry(selectedEntryId, g)) {
-                selectedEntryId = tree.getActiveFileId();
-                host.onProjectFileSwitched();
-                host.syncGraphToServer();
-                host.showToast("已删除：" + target.name);
-            } else {
-                host.showToast("至少需保留一个电路文件");
-            }
+        this.deleteBtn = new CreateStyleButton(panelLeft + 8 + bw3 * 2, y3, panelWidth - 12 - bw3 * 2, 14, Component.literal("删除"), b -> {
+            focused = true;
+            deleteSelected();
         }, CreateStyleButton.Style.WOOD);
 
         this.renameBox = new CreateStyleEditBox(font, panelLeft + 4, panelTop + panelHeight - 20, panelWidth - 8, 16, Component.literal("重命名")).withPlaceholder("输入新名称");
@@ -128,6 +115,109 @@ final class TerminalProjectTreePanel {
 
     boolean isRenaming() {
         return renamingEntryId != null && renameBox != null && renameBox.isVisible();
+    }
+
+    boolean isFocused() {
+        return focused;
+    }
+
+    void setFocused(boolean focused) {
+        this.focused = focused;
+    }
+
+    boolean hasClipboard() {
+        return CLIPBOARD != null;
+    }
+
+    private void createFileIn(String parentId) {
+        NodeGraph g = host.getLocalGraph();
+        ProjectFileTree tree = g.getProjectTree();
+        ProjectFileTree.Entry created = tree.createFile(parentId, "circuit.cer");
+        selectedEntryId = created.id;
+        if (tree.switchActiveFile(g, created.id)) {
+            host.onProjectFileSwitched();
+        }
+        host.syncGraphToServer();
+        host.showToast("已新建电路文件：" + created.name);
+    }
+
+    private void createFolderIn(String parentId) {
+        NodeGraph g = host.getLocalGraph();
+        ProjectFileTree tree = g.getProjectTree();
+        ProjectFileTree.Entry created = tree.createFolder(parentId, "module");
+        selectedEntryId = created.id;
+        host.syncGraphToServer();
+        host.showToast("已新建目录：" + created.name);
+    }
+
+    private void cloneSelected() {
+        NodeGraph g = host.getLocalGraph();
+        ProjectFileTree tree = g.getProjectTree();
+        String srcId = (selectedEntryId != null && !selectedEntryId.isEmpty()) ? selectedEntryId : tree.getActiveFileId();
+        ProjectFileTree.Entry cloned = tree.cloneFileWithSmartPrefix(g, srcId);
+        if (cloned != null) {
+            selectedEntryId = cloned.id;
+            if (tree.switchActiveFile(g, cloned.id)) {
+                host.onProjectFileSwitched();
+            }
+            host.syncGraphToServer();
+            host.showToast("已克隆并递增前缀：" + cloned.name);
+        } else {
+            host.showToast("请先选择一个 .cer 电路文件");
+        }
+    }
+
+    private void deleteSelected() {
+        NodeGraph g = host.getLocalGraph();
+        ProjectFileTree tree = g.getProjectTree();
+        if (selectedEntryId == null || selectedEntryId.isEmpty()) return;
+        ProjectFileTree.Entry target = tree.findById(selectedEntryId);
+        if (target == null) return;
+        if (tree.deleteEntry(selectedEntryId, g)) {
+            selectedEntryId = tree.getActiveFileId();
+            host.onProjectFileSwitched();
+            host.syncGraphToServer();
+            host.showToast("已删除：" + target.name);
+        } else {
+            host.showToast("至少需保留一个电路文件");
+        }
+    }
+
+    boolean copySelected() {
+        NodeGraph g = host.getLocalGraph();
+        ProjectFileTree tree = g.getProjectTree();
+        String srcId = (selectedEntryId != null && !selectedEntryId.isEmpty()) ? selectedEntryId : tree.getActiveFileId();
+        ProjectFileTree.ClipboardEntry copied = tree.copyEntry(g, srcId);
+        if (copied == null) {
+            host.showToast("请先选择要复制的文件或目录");
+            return false;
+        }
+        CLIPBOARD = copied;
+        host.showToast((copied.folder ? "已复制目录：" : "已复制文件：") + copied.name);
+        return true;
+    }
+
+    boolean pasteIntoSelected() {
+        ProjectFileTree tree = host.getLocalGraph().getProjectTree();
+        return pasteIntoFolder(resolveTargetFolderId(tree));
+    }
+
+    boolean pasteIntoFolder(String targetParentId) {
+        if (CLIPBOARD == null) {
+            host.showToast("剪贴板为空，请先复制文件或目录");
+            return false;
+        }
+        NodeGraph g = host.getLocalGraph();
+        ProjectFileTree tree = g.getProjectTree();
+        ProjectFileTree.Entry pasted = tree.pasteEntry(targetParentId, CLIPBOARD);
+        if (pasted == null) return false;
+        selectedEntryId = pasted.id;
+        if (!pasted.folder && tree.switchActiveFile(g, pasted.id)) {
+            host.onProjectFileSwitched();
+        }
+        host.syncGraphToServer();
+        host.showToast((pasted.folder ? "已粘贴目录：" : "已粘贴文件：") + pasted.name);
+        return true;
     }
 
     private String resolveTargetFolderId(ProjectFileTree tree) {
@@ -173,7 +263,7 @@ final class TerminalProjectTreePanel {
     }
 
     private int listTop() {
-        return panelTop + 50;
+        return panelTop + 66;
     }
 
     private int listBottom() {
@@ -187,6 +277,8 @@ final class TerminalProjectTreePanel {
 
         addFileBtn.render(gui, mouseX, mouseY, partialTick);
         addFolderBtn.render(gui, mouseX, mouseY, partialTick);
+        copyBtn.render(gui, mouseX, mouseY, partialTick);
+        pasteBtn.render(gui, mouseX, mouseY, partialTick);
         cloneBtn.render(gui, mouseX, mouseY, partialTick);
         renameBtn.render(gui, mouseX, mouseY, partialTick);
         deleteBtn.render(gui, mouseX, mouseY, partialTick);
@@ -248,6 +340,8 @@ final class TerminalProjectTreePanel {
         }
         if (addFileBtn.mouseClicked(mouseX, mouseY, button)) return true;
         if (addFolderBtn.mouseClicked(mouseX, mouseY, button)) return true;
+        if (copyBtn.mouseClicked(mouseX, mouseY, button)) return true;
+        if (pasteBtn.mouseClicked(mouseX, mouseY, button)) return true;
         if (cloneBtn.mouseClicked(mouseX, mouseY, button)) return true;
         if (renameBtn.mouseClicked(mouseX, mouseY, button)) return true;
         if (deleteBtn.mouseClicked(mouseX, mouseY, button)) return true;
@@ -255,24 +349,56 @@ final class TerminalProjectTreePanel {
         int top = listTop();
         int bot = listBottom();
         if (mouseX >= panelLeft + 3 && mouseX <= panelLeft + panelWidth - 3
-                && mouseY >= top && mouseY <= bot && button == 0) {
+                && mouseY >= top && mouseY <= bot) {
+            focused = true;
             NodeGraph g = host.getLocalGraph();
             ProjectFileTree tree = g.getProjectTree();
             List<ProjectFileTree.VisibleRow> rows = tree.getVisibleRows();
             int idx = (int) ((mouseY - top + scroll) / ROW_H);
-            if (idx >= 0 && idx < rows.size()) {
-                ProjectFileTree.Entry e = rows.get(idx).entry();
-                selectedEntryId = e.id;
-                if (e.folder) {
-                    tree.toggleExpand(e.id);
-                    host.syncGraphToServer();
-                } else {
-                    if (tree.switchActiveFile(g, e.id)) {
-                        host.onProjectFileSwitched();
+            if (button == 0) {
+                if (idx >= 0 && idx < rows.size()) {
+                    ProjectFileTree.Entry e = rows.get(idx).entry();
+                    selectedEntryId = e.id;
+                    if (e.folder) {
+                        tree.toggleExpand(e.id);
                         host.syncGraphToServer();
-                        host.showToast("已切换电路文件：" + e.name);
+                    } else {
+                        if (tree.switchActiveFile(g, e.id)) {
+                            host.onProjectFileSwitched();
+                            host.syncGraphToServer();
+                            host.showToast("已切换电路文件：" + e.name);
+                        }
                     }
+                    return true;
                 }
+                return true;
+            }
+            if (button == 1) {
+                List<TerminalContextMenuOverlay.MenuItem> items = new ArrayList<>();
+                if (idx >= 0 && idx < rows.size()) {
+                    ProjectFileTree.Entry e = rows.get(idx).entry();
+                    selectedEntryId = e.id;
+                    String pasteTarget = e.folder ? e.id : e.parentId;
+                    items.add(new TerminalContextMenuOverlay.MenuItem("复制", this::copySelected));
+                    if (CLIPBOARD != null) {
+                        items.add(new TerminalContextMenuOverlay.MenuItem("粘贴", () -> pasteIntoFolder(pasteTarget)));
+                    }
+                    if (!e.folder) {
+                        items.add(new TerminalContextMenuOverlay.MenuItem("智能克隆", this::cloneSelected));
+                    } else {
+                        items.add(new TerminalContextMenuOverlay.MenuItem("+ 新建文件", () -> createFileIn(e.id)));
+                        items.add(new TerminalContextMenuOverlay.MenuItem("+ 新建目录", () -> createFolderIn(e.id)));
+                    }
+                    items.add(new TerminalContextMenuOverlay.MenuItem("重命名", this::beginRenameSelected));
+                    items.add(new TerminalContextMenuOverlay.MenuItem("删除", this::deleteSelected));
+                } else {
+                    if (CLIPBOARD != null) {
+                        items.add(new TerminalContextMenuOverlay.MenuItem("粘贴到根目录", () -> pasteIntoFolder(ProjectFileTree.ROOT_ID)));
+                    }
+                    items.add(new TerminalContextMenuOverlay.MenuItem("+ 新建文件", () -> createFileIn(ProjectFileTree.ROOT_ID)));
+                    items.add(new TerminalContextMenuOverlay.MenuItem("+ 新建目录", () -> createFolderIn(ProjectFileTree.ROOT_ID)));
+                }
+                host.openContextMenu((int) mouseX, (int) mouseY, items);
                 return true;
             }
         }

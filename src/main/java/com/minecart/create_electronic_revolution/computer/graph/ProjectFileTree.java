@@ -44,6 +44,28 @@ public class ProjectFileTree {
 
     public record VisibleRow(Entry entry, int depth) {}
 
+    public static class ClipboardEntry {
+        public final String name;
+        public final boolean folder;
+        public final CompoundTag graphNbt;
+        public final List<ClipboardEntry> children;
+
+        public ClipboardEntry(String name, boolean folder, CompoundTag graphNbt, List<ClipboardEntry> children) {
+            this.name = name;
+            this.folder = folder;
+            this.graphNbt = graphNbt == null ? new CompoundTag() : graphNbt.copy();
+            this.children = children == null ? new ArrayList<>() : children;
+        }
+
+        public ClipboardEntry deepCopy() {
+            List<ClipboardEntry> childCopies = new ArrayList<>(children.size());
+            for (ClipboardEntry c : children) {
+                childCopies.add(c.deepCopy());
+            }
+            return new ClipboardEntry(name, folder, graphNbt, childCopies);
+        }
+    }
+
     private final List<Entry> entries = new ArrayList<>();
     private String activeFileId = "file_main";
     private int nextEntrySeq = 1;
@@ -112,7 +134,7 @@ public class ProjectFileTree {
         String p = (parentId == null || findById(parentId) == null || !findById(parentId).folder) ? ROOT_ID : parentId;
         String base = (rawName == null || rawName.isBlank()) ? ("folder_" + nextEntrySeq) : rawName.trim();
         String name = ensureUniqueName(p, base, true);
-        Entry dir = new Entry("dir_" + (nextEntrySeq++), p, name, true);
+        Entry dir = new Entry(allocateEntryId("dir_"), p, name, true);
         dir.expanded = true;
         entries.add(dir);
         if (!p.isEmpty()) {
@@ -129,13 +151,21 @@ public class ProjectFileTree {
             base = base + ".cer";
         }
         String name = ensureUniqueName(p, base, false);
-        Entry file = new Entry("file_" + (nextEntrySeq++), p, name, false);
+        Entry file = new Entry(allocateEntryId("file_"), p, name, false);
         entries.add(file);
         if (!p.isEmpty()) {
             Entry parent = findById(p);
             if (parent != null) parent.expanded = true;
         }
         return file;
+    }
+
+    private String allocateEntryId(String prefix) {
+        String id;
+        do {
+            id = prefix + (nextEntrySeq++);
+        } while (findById(id) != null);
+        return id;
     }
 
     private String ensureUniqueName(String parentId, String desired, boolean folder) {
@@ -316,6 +346,83 @@ public class ProjectFileTree {
         copy.nextEntrySeq = nextEntrySeq;
         copy.ensureInitialized();
         return copy;
+    }
+
+    /**
+     * 复制指定文件或整个目录子树为独立剪贴板快照（自动同步当前活动画布）。
+     */
+    @Nullable
+    public ClipboardEntry copyEntry(@Nullable NodeGraph activeGraph, String sourceId) {
+        ensureInitialized();
+        if (sourceId == null || sourceId.isEmpty()) return null;
+        if (activeGraph != null) {
+            snapshotActiveFrom(activeGraph);
+        }
+        Entry src = findById(sourceId);
+        if (src == null) return null;
+        return buildClipboardTree(src, new HashSet<>());
+    }
+
+    private ClipboardEntry buildClipboardTree(Entry entry, Set<String> visited) {
+        visited.add(entry.id);
+        List<ClipboardEntry> childSnapshots = new ArrayList<>();
+        if (entry.folder) {
+            List<Entry> children = new ArrayList<>();
+            for (Entry e : entries) {
+                if (entry.id.equals(e.parentId) && !visited.contains(e.id)) {
+                    children.add(e);
+                }
+            }
+            children.sort(Comparator.comparing((Entry e) -> !e.folder).thenComparing(e -> e.name.toLowerCase()));
+            for (Entry child : children) {
+                childSnapshots.add(buildClipboardTree(child, visited));
+            }
+        }
+        return new ClipboardEntry(entry.name, entry.folder, entry.folder ? new CompoundTag() : entry.graphNbt, childSnapshots);
+    }
+
+    /**
+     * 将剪贴板中的文件或目录子树粘贴到目标目录下，重名时自动追加序号后缀。
+     */
+    @Nullable
+    public Entry pasteEntry(@Nullable String targetParentId, @Nullable ClipboardEntry clipboard) {
+        ensureInitialized();
+        if (clipboard == null) return null;
+        String p = (targetParentId == null || findById(targetParentId) == null || !findById(targetParentId).folder)
+                ? ROOT_ID : targetParentId;
+        Entry created = pasteRecursive(p, clipboard.deepCopy());
+        if (!p.isEmpty()) {
+            Entry parent = findById(p);
+            if (parent != null) parent.expanded = true;
+        }
+        return created;
+    }
+
+    private Entry pasteRecursive(String parentId, ClipboardEntry clip) {
+        String desiredName = (clip.name == null || clip.name.isBlank())
+                ? (clip.folder ? "folder" : "circuit.cer")
+                : clip.name.trim();
+        if (!clip.folder && !desiredName.endsWith(".cer")) {
+            desiredName = desiredName + ".cer";
+        }
+        String uniqueName = ensureUniqueName(parentId, desiredName, clip.folder);
+        Entry created = new Entry(
+                allocateEntryId(clip.folder ? "dir_" : "file_"),
+                parentId,
+                uniqueName,
+                clip.folder
+        );
+        if (clip.folder) {
+            created.expanded = true;
+            entries.add(created);
+            for (ClipboardEntry child : clip.children) {
+                pasteRecursive(created.id, child);
+            }
+        } else {
+            created.graphNbt = clip.graphNbt == null ? new CompoundTag() : clip.graphNbt.copy();
+            entries.add(created);
+        }
+        return created;
     }
 
     /**

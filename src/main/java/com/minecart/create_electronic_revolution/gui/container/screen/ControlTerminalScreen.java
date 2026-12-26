@@ -215,6 +215,7 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
     public static void clearClientCaches() {
         SAVED_VIEWPORTS.clear();
         TerminalGraphActions.clearPersistedHistory();
+        TerminalProjectTreePanel.clearClipboard();
     }
     private double panX = 24.0;
     private double panY = 24.0;
@@ -727,6 +728,7 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
         }
         if (!projectTreeMode) {
             projectTreePanel.cancelRename();
+            projectTreePanel.setFocused(false);
         }
     }
 
@@ -1592,6 +1594,10 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
     private void copyNodeProps(GraphNode orig, GraphNode copy) { TerminalGraphActions.copyNodeProps(orig, copy); }
 
     private void copySelectionToClipboard() { graphActions.copySelectionToClipboard(); }
+
+    void openContextMenu(int sx, int sy, List<TerminalContextMenuOverlay.MenuItem> entries) {
+        contextMenuOverlay.open(sx, sy, this.leftPos + this.imageWidth, this.topPos + this.imageHeight, entries);
+    }
 
     private void pasteClipboard() { graphActions.pasteClipboard(); }
 
@@ -2515,6 +2521,7 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
         if (!sidebarHidden && projectTreeMode && projectTreePanel.mouseClicked(mouseX, mouseY, button)) {
             return true;
         }
+        projectTreePanel.setFocused(false);
 
         if (globalSearchOpen && !globalSearchHits.isEmpty()) {
             int dx = globalDropX();
@@ -3494,13 +3501,29 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
                 performRedo();
                 return true;
             }
-            if (keyCode == 67 && !selectedNodeIds.isEmpty()) { // Ctrl+C
-                copySelectionToClipboard();
-                return true;
+            if (keyCode == 67) { // Ctrl+C
+                if (!selectedNodeIds.isEmpty()) {
+                    copySelectionToClipboard();
+                    return true;
+                }
+                if (projectTreeMode && !sidebarHidden && projectTreePanel.isFocused()) {
+                    projectTreePanel.copySelected();
+                    return true;
+                }
             }
-            if (keyCode == 86 && graphActions.hasClipboard()) { // Ctrl+V
-                pasteClipboard();
-                return true;
+            if (keyCode == 86) { // Ctrl+V
+                if (projectTreeMode && !sidebarHidden && projectTreePanel.isFocused() && projectTreePanel.hasClipboard()) {
+                    projectTreePanel.pasteIntoSelected();
+                    return true;
+                }
+                if (graphActions.hasClipboard()) {
+                    pasteClipboard();
+                    return true;
+                }
+                if (projectTreeMode && !sidebarHidden && projectTreePanel.hasClipboard()) {
+                    projectTreePanel.pasteIntoSelected();
+                    return true;
+                }
             }
             if (keyCode == 68 && !selectedNodeIds.isEmpty()) { // Ctrl+D
                 duplicateNodeSet(activeGraph(), new LinkedHashSet<>(selectedNodeIds), 24, 24);
