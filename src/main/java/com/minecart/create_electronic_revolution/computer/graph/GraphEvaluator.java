@@ -1584,17 +1584,21 @@ public class GraphEvaluator {
         boolean mainOver = readBusPair("主网_过载", "main.overstressed", readChannelPair(level, "主应力表_过载", "src_total.overstressed")) >= 0.5;
         double baseSu = Math.max(0.0, this.variables.getOrDefault("主干固定负载SU", 0.0));
         double meteredSum = 0.0;
-        int unmeteredCount = 0;
+        double unmeteredWeightSum = 0.0;
         for (SubnetCtx c : items) {
             if (c.hasDir) meteredSum += c.meteredSu;
-            else if (c.enabled) unmeteredCount++;
+            else if (c.enabled) unmeteredWeightSum += Math.max(1.0, Math.max(c.prevRpm, 1.0) * c.k);
         }
         double unmeteredTotal = Math.max(0.0, totalUsed - meteredSum - baseSu);
-        double unmeteredEach = unmeteredCount > 0 ? (unmeteredTotal / unmeteredCount) : 0.0;
-        this.internalBus.put("main.unmetered_su", unmeteredEach);
+        this.internalBus.put("main.unmetered_su", unmeteredTotal);
 
         for (SubnetCtx c : items) {
-            double s = c.hasDir ? c.meteredSu : unmeteredEach;
+            double unmeteredShare = 0.0;
+            if (!c.hasDir && c.enabled && unmeteredWeightSum > 1e-6) {
+                double w = Math.max(1.0, Math.max(c.prevRpm, 1.0) * c.k);
+                unmeteredShare = unmeteredTotal * (w / unmeteredWeightSum);
+            }
+            double s = c.hasDir ? c.meteredSu : unmeteredShare;
             boolean freeze = mainOver || c.clutchTripped;
             if (c.prevRpm >= 1.0 && s > 0.05) {
                 double kMeas = s / c.prevRpm;
