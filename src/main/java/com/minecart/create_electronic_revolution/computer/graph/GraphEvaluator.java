@@ -777,7 +777,7 @@ public class GraphEvaluator {
         this.lastTimingUnlocked = timingUnlocked;
         this.lastInjectedInputs.clear();
         this.lastInjectedInputs.putAll(injectedInputs);
-        if (callDepth == 0 && internalBus.containsKey("main.avail_budget")) {
+        if (callDepth == 0 && (internalBus.containsKey("main.avail_budget") || internalBus.containsKey("主网_安全预算"))) {
             autoDispatchSubnets(level, graph, incomingRedstone, timingUnlocked, false);
         }
         this.initialized = true;
@@ -1633,15 +1633,18 @@ public class GraphEvaluator {
             c.activeAfterShed = masterOn && c.enabled;
             if (c.activeAfterShed) totalMinNeed += c.minRpm * c.k;
         }
+        boolean anyShed = false;
         if (totalMinNeed > safeBudget + 1e-4) {
             for (int i = items.size() - 1; i >= 0 && totalMinNeed > safeBudget + 1e-4; i--) {
                 SubnetCtx c = items.get(i);
                 if (c.activeAfterShed && c.allowShutdown) {
                     c.activeAfterShed = false;
+                    anyShed = true;
                     totalMinNeed -= c.minRpm * c.k;
                 }
             }
         }
+        SimpleChannelBus.write(level, "主网_切负荷警报", anyShed ? 1.0 : 0.0);
 
         double surplus = Math.max(0.0, safeBudget - totalMinNeed);
         for (SubnetCtx c : items) {
@@ -1732,6 +1735,7 @@ public class GraphEvaluator {
             SimpleChannelBus.write(level, "显示_子网" + c.index + "顺位", c.finalOrder);
             SimpleChannelBus.write(level, "显示_子网" + c.index + "转速", actualRpm);
             SimpleChannelBus.write(level, "子网" + c.index + "_负载系数", c.k);
+            SimpleChannelBus.write(level, "子网" + c.index + "_运行中", c.activeAfterShed ? 1.0 : 0.0);
             SimpleChannelBus.write(level, "main.disp_order" + c.index, c.finalOrder);
             SimpleChannelBus.write(level, "main.disp_rpm" + c.index, actualRpm);
             SimpleChannelBus.write(level, c.prefix + ".est_k", c.k);
