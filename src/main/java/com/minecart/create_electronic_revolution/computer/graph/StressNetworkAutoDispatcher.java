@@ -193,7 +193,7 @@ final class StressNetworkAutoDispatcher {
             ctx.clutchTripped = readChannelPair(level, cnPre + "_离合器", prefix + ".clutch_tripped") >= 0.5;
             ctx.meteredSu = ctx.hasDir ? Math.max(0.0, readChannelPair(level, cnPre + "_单向表", prefix + ".stress_used")) : 0.0;
             ctx.prevRpm = eval.variables.getOrDefault("_sub_rpm_" + idx, 0.0);
-            ctx.k = Math.max(0.05, eval.variables.getOrDefault("_sub_k_" + idx, 16.0));
+            ctx.k = Math.max(0.05, eval.variables.getOrDefault("_sub_k_" + idx, 4.0));
             items.add(ctx);
         }
         if (items.isEmpty()) return;
@@ -231,6 +231,9 @@ final class StressNetworkAutoDispatcher {
             } else if (freeze && c.prevRpm >= 1.0 && s <= 0.05) {
                 // 过载停转导致读数归零时自动 1.15x 保守退避，迫使降速脱困
                 c.k = Math.min(4096.0, c.k * 1.15);
+            } else if (!freeze && c.prevRpm < 1.0 && c.enabled && c.k > 4.0) {
+                // 被切负荷停机后若玩家拆除了重负载，缓慢回落 k 以便自动重新试探启动，避免永久锁死在 0 RPM
+                c.k = Math.max(4.0, c.k * 0.985);
             }
             c.k = Math.max(0.05, c.k);
             eval.variables.put("_sub_k_" + c.index, c.k);
