@@ -1546,28 +1546,32 @@ public class GraphEvaluator {
             String prefix = "net" + idx;
             SubnetCtx ctx = new SubnetCtx(e, idx, prefix, sub, isActive);
 
-            // 读取子网自身声明变量（严格隔离，子网各自独立配置）
+            // 读取子网参数（优先读取画布上玩家可直接点击修改的「常数 -> 写入变量」节点，再回退到声明变量）
             Map<String, Double> decl = sub.getDeclaredVariables();
-            double vEn = readSubVar(decl, prefix, "启用", 1.0);
-            double vUseSw = readSubVar(decl, prefix, "使用控制台开关", 0.0);
-            double vTgt = readSubVar(decl, prefix, "目标转速", 128.0);
-            double vMin = readSubVar(decl, prefix, "最小转速", 16.0);
-            double vPrio = readSubVar(decl, prefix, "优先级", readSubVar(decl, prefix, "默认顺序", 0.0));
-            double vShut = readSubVar(decl, prefix, "可关闭", 1.0);
-            double vHasDir = readSubVar(decl, prefix, "有单向表", e.name.contains("无单向") ? 0.0 : 1.0);
+            double vEn = readSubParam(sub, decl, prefix, "启用", 1.0);
+            double vUseSw = readSubParam(sub, decl, prefix, "使用控制台开关", 0.0);
+            double vTgt = readSubParam(sub, decl, prefix, "目标转速", 256.0);
+            double vMin = readSubParam(sub, decl, prefix, "最小转速", 16.0);
+            double vPrio = readSubParam(sub, decl, prefix, "优先级", readSubParam(sub, decl, prefix, "默认顺序", 0.0));
+            double vShut = readSubParam(sub, decl, prefix, "可关闭", 1.0);
+            double vHasDir = readSubParam(sub, decl, prefix, "有单向表", e.name.contains("无单向") ? 0.0 : 1.0);
 
             String cnPre = "子网" + idx;
             double chEn = readChannelPair(level, cnPre + "_开关", prefix + ".enable");
+            boolean hasChTgt = hasChannelPair(level, cnPre + "_目标转速", prefix + ".target_rpm");
             double chTgt = readChannelPair(level, cnPre + "_目标转速", prefix + ".target_rpm");
+            boolean hasChMin = hasChannelPair(level, cnPre + "_最小转速", prefix + ".min_rpm");
             double chMin = readChannelPair(level, cnPre + "_最小转速", prefix + ".min_rpm");
             double chDynPrio = readChannelPair(level, cnPre + "_动态优先级", prefix + ".dyn_priority");
             double chMainOv = SimpleChannelBus.read(level, "main." + prefix + "_order");
 
-            ctx.enabled = (vUseSw >= 0.5 ? chEn : vEn) >= 0.5;
+            double rawTgt = hasChTgt ? chTgt : vTgt;
+            boolean explicitZeroStop = hasChTgt && rawTgt < 0.5;
+            ctx.enabled = !explicitZeroStop && ((vUseSw >= 0.5 ? chEn : vEn) >= 0.5);
             ctx.allowShutdown = vShut >= 0.5;
             ctx.hasDir = vHasDir >= 0.5;
-            ctx.minRpm = ctx.enabled ? Math.max(0.0, Math.min(256.0, chMin > 0.5 ? chMin : vMin)) : 0.0;
-            double rawTgt = chTgt > 0.5 ? chTgt : vTgt;
+            double effMin = hasChMin ? chMin : vMin;
+            ctx.minRpm = ctx.enabled ? Math.max(0.0, Math.min(256.0, effMin)) : 0.0;
             ctx.targetRpm = ctx.enabled ? Math.max(ctx.minRpm, Math.max(0.0, Math.min(256.0, rawTgt))) : 0.0;
             double basePrio = chMainOv > 0.5 ? chMainOv : vPrio;
             ctx.effPrio = basePrio + chDynPrio;
@@ -1753,10 +1757,33 @@ public class GraphEvaluator {
         return def;
     }
 
+    private static boolean hasChannelPair(Level level, String cnKey, String enKey) {
+        return SimpleChannelBus.hasValue(level, cnKey) || SimpleChannelBus.hasValue(level, enKey);
+    }
+
     private static double readChannelPair(Level level, String cnKey, String enKey) {
-        double v = SimpleChannelBus.read(level, cnKey);
-        if (Math.abs(v) > 1e-6) return v;
-        return SimpleChannelBus.read(level, enKey);
+        if (SimpleChannelBus.hasValue(level, cnKey)) return SimpleChannelBus.read(level, cnKey);
+        if (SimpleChannelBus.hasValue(level, enKey)) return SimpleChannelBus.read(level, enKey);
+        return 0.0;
+    }
+
+    private static double readSubParam(NodeGraph sub, Map<String, Double> decl, String prefix, String suffix, double def) {
+        if (sub != null) {
+            for (GraphNode n : sub.getNodes()) {
+                if (n.type == NodeType.VAR_SET && n.textParam != null
+                        && (n.textParam.equals(prefix + "_" + suffix) || n.textParam.endsWith(suffix))) {
+                    for (GraphWire w : sub.getWires()) {
+                        if (w.toNodeId == n.id && w.toPin == 0) {
+                            GraphNode srcNode = sub.getNode(w.fromNodeId);
+                            if (srcNode != null && srcNode.type == NodeType.CONSTANT) {
+                                return srcNode.paramA;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        return readSubVar(decl, prefix, suffix, def);
     }
 
     private static double readSubVar(Map<String, Double> decl, String prefix, String suffix, double def) {

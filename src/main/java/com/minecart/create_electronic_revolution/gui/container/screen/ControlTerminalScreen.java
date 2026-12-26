@@ -210,9 +210,29 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
     private float savedMainZoom = 1.0F;
 
     // 视角平移与缩放（20% ~ 200%）
+    private static final java.util.Map<String, double[]> SAVED_VIEWPORTS = new java.util.HashMap<>();
     private double panX = 24.0;
     private double panY = 24.0;
     float zoom = 1.0F;
+
+    private String viewportKey() {
+        String fileId = (localGraph != null && localGraph.getProjectTree() != null && localGraph.getProjectTree().getActiveFileId() != null)
+                ? localGraph.getProjectTree().getActiveFileId() : "main";
+        return menu.getBlockPos().toShortString() + "|" + fileId;
+    }
+
+    void saveCurrentViewport() {
+        SAVED_VIEWPORTS.put(viewportKey(), new double[]{panX, panY, zoom});
+    }
+
+    void restoreSavedViewport() {
+        double[] saved = SAVED_VIEWPORTS.get(viewportKey());
+        if (saved != null && saved.length == 3) {
+            this.panX = saved[0];
+            this.panY = saved[1];
+            this.zoom = (float) Math.max(0.2, Math.min(2.0, saved[2]));
+        }
+    }
 
     private boolean panning = false;
     private double panStartMouseX;
@@ -343,6 +363,7 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
                 && (!be.getNodeGraph().isEmpty() || !be.getNodeGraph().getModuleLibrary().isEmpty())) {
             this.localGraph = be.getNodeGraph().copy();
         }
+        restoreSavedViewport();
 
         int x = this.leftPos;
         int y = this.topPos;
@@ -773,7 +794,7 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
             for (WirelessNetworkManager.NetworkDeviceInfo info : devMap.values()) {
                 autoGrpMap.put(info.deviceKey(), info.autoGroupName() == null ? "" : info.autoGroupName());
             }
-            localGraph.getNetworkGroups().syncAutoGroups(autoGrpMap);
+            if (localGraph.getNetworkGroups().syncAutoGroups(autoGrpMap) && editingModule == null) { syncGraphToServer(); }
             List<GroupTreeData.FlatRow> flatDevRows = localGraph.getNetworkGroups().flatten(devMap.keySet());
             for (int rIdx = 0; rIdx < flatDevRows.size(); rIdx++) {
                 GroupTreeData.FlatRow row = flatDevRows.get(rIdx);
@@ -787,6 +808,7 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
                             Component.literal(prefix + grp.name + " (" + row.groupItemCount() + ")"),
                             b -> {
                                 localGraph.getNetworkGroups().toggleCollapse(grp.id);
+                                syncGraphToServer();
                                 rebuildPaletteButtons();
                             },
                             CreateStyleButton.Style.BRASS);
@@ -1670,9 +1692,16 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
     }
 
     void syncGraphToServer() {
+        saveCurrentViewport();
         this.lastLocalSyncMs = System.currentTimeMillis();
         localGraph.getProjectTree().snapshotActiveFrom(localGraph);
         ModMessages.sendToServer(new SaveGraphPacket(menu.getBlockPos(), localGraph));
+    }
+
+    @Override
+    public void removed() {
+        saveCurrentViewport();
+        super.removed();
     }
 
     void showToast(String msg) {
