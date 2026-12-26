@@ -1,78 +1,562 @@
 {
+  "credit": "Dual-dial Directional Stressometer",
   "parent": "minecraft:block/block",
   "textures": {
-    "particle": "create_electronic_revolution:block/cer_andesite_plate",
-    "andesite": "create_electronic_revolution:block/cer_andesite_plate",
+    "0": "create:block/axis",
+    "1": "create:block/axis_top",
+    "2": "create:block/gauge",
     "brass": "create_electronic_revolution:block/cer_brass_plate",
-    "dial": "create_electronic_revolution:block/cer_dial_face",
-    "axis": "create:block/axis"
+    "particle": "create:block/gauge"
   },
   "elements": [
     {
-      "name": "shaft",
-      "from": [6, 6, 0],
-      "to": [10, 10, 16],
+      "name": "GaugeBody",
+      "from": [
+        2,
+        2,
+        1
+      ],
+      "to": [
+        14,
+        14,
+        15
+      ],
       "faces": {
-        "north": {"uv": [6, 6, 10, 10], "texture": "#axis"},
-        "south": {"uv": [6, 6, 10, 10], "texture": "#axis"},
-        "east": {"uv": [6, 0, 10, 16], "rotation": 90, "texture": "#axis"},
-        "west": {"uv": [6, 0, 10, 16], "rotation": 90, "texture": "#axis"},
-        "up": {"uv": [6, 0, 10, 16], "texture": "#axis"},
-        "down": {"uv": [6, 0, 10, 16], "texture": "#axis"}
+        "north": {
+          "uv": [
+            0,
+            10,
+            6,
+            16
+          ],
+          "texture": "#2"
+        },
+        "east": {
+          "uv": [
+            9,
+            10,
+            16,
+            16
+          ],
+          "texture": "#2"
+        },
+        "south": {
+          "uv": [
+            0,
+            10,
+            6,
+            16
+          ],
+          "texture": "#2"
+        },
+        "west": {
+          "uv": [
+            9,
+            10,
+            16,
+            16
+          ],
+          "texture": "#2"
+        },
+        "up": {
+          "uv": [
+            9,
+            10,
+            16,
+            16
+          ],
+          "rotation": 90,
+          "texture": "#2"
+        },
+        "down": {
+          "uv": [
+            9,
+            10.5,
+            16,
+            15.5
+          ],
+          "rotation": 270,
+          "texture": "#2"
+        }
       }
     },
     {
-      "name": "body",
-      "from": [3, 3, 3],
-      "to": [13, 13, 13],
+      "name": "GaugeBase",
+      "from": [
+        1,
+        0,
+        0
+      ],
+      "to": [
+        15,
+        2,
+        16
+      ],
       "faces": {
-        "north": {"uv": [3, 3, 13, 13], "texture": "#andesite"},
-        "south": {"uv": [3, 3, 13, 13], "texture": "#andesite"},
-        "east": {"uv": [3, 3, 13, 13], "texture": "#dial"},
-        "west": {"uv": [3, 3, 13, 13], "texture": "#dial"},
-        "up": {"uv": [3, 3, 13, 13], "texture": "#dial"},
-        "down": {"uv": [3, 3, 13, 13], "texture": "#andesite"}
+        "north": {
+          "uv": [
+            0.5,
+            9,
+            7.5,
+            10
+          ],
+          "texture": "#2"
+        },
+        "east": {
+          "uv": [
+            0,
+            9,
+            8,
+            10
+          ],
+          "texture": "#2"
+        },
+        "south": {
+          "uv": [
+            0.5,
+            9,
+            7.5,
+            10
+          ],
+          "texture": "#2"
+        },
+        "west": {
+          "uv": [
+            0,
+            9,
+            8,
+            10
+          ],
+          "texture": "#2"
+        },
+        "up": {
+          "uv": [
+            0,
+            0,
+            8,
+            7
+          ],
+          "rotation": 270,
+          "texture": "#2"
+        },
+        "down": {
+          "uv": [
+            0,
+            0,
+            8,
+            7
+          ],
+          "rotation": 90,
+          "texture": "#2"
+        }
       }
     },
     {
-      "name": "collar_front",
-      "from": [4.5, 4.5, 13],
-      "to": [11.5, 11.5, 13.7],
+      "name": "GaugeEast",
+      "from": [
+        16.075,
+        4,
+        4
+      ],
+      "to": [
+        16.075,
+        12,
+        12
+      ],
       "faces": {
-        "south": {"uv": [4, 4, 12, 12], "texture": "#brass"},
-        "east": {"uv": [4, 4, 5, 12], "texture": "#brass"},
-        "west": {"uv": [4, 4, 5, 12], "texture": "#brass"},
-        "up": {"uv": [4, 4, 12, 5], "texture": "#brass"},
-        "down": {"uv": [4, 4, 12, 5], "texture": "#brass"}
+        "east": {
+          "uv": [
+            12,
+            0,
+            16,
+            4
+          ],
+          "texture": "#2"
+        }
       }
     },
     {
-      "name": "collar_back",
-      "from": [4.5, 4.5, 2.3],
-      "to": [11.5, 11.5, 3],
+      "name": "GaugeMetalEast",
+      "from": [
+        14,
+        3,
+        3
+      ],
+      "to": [
+        16,
+        13,
+        13
+      ],
       "faces": {
-        "north": {"uv": [4, 4, 12, 12], "texture": "#brass"},
-        "east": {"uv": [4, 4, 5, 12], "texture": "#brass"},
-        "west": {"uv": [4, 4, 5, 12], "texture": "#brass"},
-        "up": {"uv": [4, 4, 12, 5], "texture": "#brass"},
-        "down": {"uv": [4, 4, 12, 5], "texture": "#brass"}
+        "north": {
+          "uv": [
+            14,
+            5,
+            13,
+            10
+          ],
+          "texture": "#2"
+        },
+        "east": {
+          "uv": [
+            9,
+            5,
+            14,
+            10
+          ],
+          "texture": "#2"
+        },
+        "south": {
+          "uv": [
+            10,
+            5,
+            9,
+            10
+          ],
+          "texture": "#2"
+        },
+        "west": {
+          "uv": [
+            9,
+            5,
+            14,
+            10
+          ],
+          "texture": "#2"
+        },
+        "up": {
+          "uv": [
+            14,
+            5,
+            9,
+            6
+          ],
+          "rotation": 90,
+          "texture": "#2"
+        },
+        "down": {
+          "uv": [
+            9,
+            10,
+            14,
+            9
+          ],
+          "rotation": 90,
+          "texture": "#2"
+        }
       }
     },
     {
-      "name": "arrow_stem_top",
-      "from": [7.5, 13, 5],
-      "to": [8.5, 13.4, 9.5],
+      "name": "GaugeWest",
+      "from": [
+        -0.075,
+        4,
+        4
+      ],
+      "to": [
+        -0.075,
+        12,
+        12
+      ],
       "faces": {
-        "up": {"uv": [7, 5, 9, 10], "texture": "#brass"}
+        "west": {
+          "uv": [
+            12,
+            0,
+            16,
+            4
+          ],
+          "texture": "#2"
+        }
       }
     },
     {
-      "name": "arrow_head_top",
-      "from": [6, 13, 9.5],
-      "to": [10, 13.4, 11],
+      "name": "GaugeMetalWest",
+      "from": [
+        0,
+        3,
+        3
+      ],
+      "to": [
+        2,
+        13,
+        13
+      ],
       "faces": {
-        "up": {"uv": [6, 9, 10, 11], "texture": "#brass"}
+        "north": {
+          "uv": [
+            13,
+            5,
+            14,
+            10
+          ],
+          "texture": "#2"
+        },
+        "east": {
+          "uv": [
+            9,
+            5,
+            14,
+            10
+          ],
+          "texture": "#2"
+        },
+        "south": {
+          "uv": [
+            9,
+            5,
+            10,
+            10
+          ],
+          "texture": "#2"
+        },
+        "west": {
+          "uv": [
+            9,
+            5,
+            14,
+            10
+          ],
+          "texture": "#2"
+        },
+        "up": {
+          "uv": [
+            9,
+            5,
+            14,
+            6
+          ],
+          "rotation": 90,
+          "texture": "#2"
+        },
+        "down": {
+          "uv": [
+            14,
+            10,
+            9,
+            9
+          ],
+          "rotation": 90,
+          "texture": "#2"
+        }
+      }
+    },
+    {
+      "name": "Axis",
+      "from": [
+        6,
+        6,
+        0
+      ],
+      "to": [
+        10,
+        10,
+        16
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            6,
+            6,
+            10,
+            10
+          ],
+          "rotation": 180,
+          "texture": "#1"
+        },
+        "east": {
+          "uv": [
+            6,
+            0,
+            10,
+            16
+          ],
+          "rotation": 270,
+          "texture": "#0"
+        },
+        "south": {
+          "uv": [
+            6,
+            6,
+            10,
+            10
+          ],
+          "texture": "#1"
+        },
+        "west": {
+          "uv": [
+            6,
+            0,
+            10,
+            16
+          ],
+          "rotation": 90,
+          "texture": "#0"
+        },
+        "up": {
+          "uv": [
+            6,
+            0,
+            10,
+            16
+          ],
+          "rotation": 180,
+          "texture": "#0"
+        },
+        "down": {
+          "uv": [
+            6,
+            0,
+            10,
+            16
+          ],
+          "texture": "#0"
+        }
+      }
+    },
+    {
+      "name": "TopArrowStem",
+      "from": [
+        7.2,
+        14.05,
+        5.5
+      ],
+      "to": [
+        8.8,
+        14.45,
+        11.5
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            6,
+            4,
+            10,
+            12
+          ],
+          "texture": "#brass"
+        }
+      }
+    },
+    {
+      "name": "TopArrowHead",
+      "from": [
+        5.5,
+        14.05,
+        3.5
+      ],
+      "to": [
+        10.5,
+        14.45,
+        5.5
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            4,
+            4,
+            12,
+            8
+          ],
+          "texture": "#brass"
+        }
       }
     }
-  ]
+  ],
+  "display": {
+    "thirdperson_righthand": {
+      "rotation": [
+        75,
+        45,
+        0
+      ],
+      "translation": [
+        0,
+        2.5,
+        0
+      ],
+      "scale": [
+        0.375,
+        0.375,
+        0.375
+      ]
+    },
+    "thirdperson_lefthand": {
+      "rotation": [
+        75,
+        45,
+        0
+      ],
+      "translation": [
+        0,
+        2.5,
+        0
+      ],
+      "scale": [
+        0.375,
+        0.375,
+        0.375
+      ]
+    },
+    "firstperson_righthand": {
+      "rotation": [
+        0,
+        -165,
+        0
+      ],
+      "scale": [
+        0.4,
+        0.4,
+        0.4
+      ]
+    },
+    "firstperson_lefthand": {
+      "rotation": [
+        0,
+        23,
+        0
+      ],
+      "scale": [
+        0.4,
+        0.4,
+        0.4
+      ]
+    },
+    "ground": {
+      "translation": [
+        0,
+        3,
+        0
+      ],
+      "scale": [
+        0.25,
+        0.25,
+        0.25
+      ]
+    },
+    "gui": {
+      "rotation": [
+        30,
+        225,
+        0
+      ],
+      "scale": [
+        0.625,
+        0.625,
+        0.625
+      ]
+    },
+    "fixed": {
+      "rotation": [
+        0,
+        89,
+        0
+      ],
+      "scale": [
+        0.5,
+        0.5,
+        0.5
+      ]
+    }
+  }
 }

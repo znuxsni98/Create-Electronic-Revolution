@@ -81,7 +81,7 @@ public class DirectionalStressometerBlock extends DirectionalKineticBlock implem
 
     @Override
     public RenderShape getRenderShape(BlockState state) {
-        return RenderShape.ENTITYBLOCK_ANIMATED;
+        return RenderShape.MODEL;
     }
 
     @Override

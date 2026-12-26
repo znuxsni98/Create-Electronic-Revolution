@@ -1,7 +1,27 @@
 {
   "variants": {
-    "": {
+    "facing=north": {
       "model": "create_electronic_revolution:block/directional_stressometer"
+    },
+    "facing=south": {
+      "model": "create_electronic_revolution:block/directional_stressometer",
+      "y": 180
+    },
+    "facing=east": {
+      "model": "create_electronic_revolution:block/directional_stressometer",
+      "y": 90
+    },
+    "facing=west": {
+      "model": "create_electronic_revolution:block/directional_stressometer",
+      "y": 270
+    },
+    "facing=up": {
+      "model": "create_electronic_revolution:block/directional_stressometer",
+      "x": 90
+    },
+    "facing=down": {
+      "model": "create_electronic_revolution:block/directional_stressometer",
+      "x": 270
     }
   }
 }
