@@ -202,22 +202,30 @@ final class StressNetworkAutoDispatcher {
         double totalUsed = readBusPair(eval, "主网_总已用", "main.total_used", readChannelPair(level, "主应力表_已用", "src_total.used"));
         boolean mainOver = readBusPair(eval, "主网_过载", "main.overstressed", readChannelPair(level, "主应力表_过载", "src_total.overstressed")) >= 0.5;
         double baseSu = Math.max(0.0, eval.variables.getOrDefault("主干固定负载SU", 0.0));
+        // 若某「有单向表」子网未实际绑定单向表设备且读数为 0，则自动按无单向表参与全网差值反推，避免 k 永远停留在默认值不降速
+        Set<Integer> meteredIdx = new HashSet<>();
         double meteredSum = 0.0;
         double unmeteredWeightSum = 0.0;
         for (SubnetCtx c : items) {
-            if (c.hasDir) meteredSum += c.meteredSu;
-            else if (c.enabled) unmeteredWeightSum += Math.max(1.0, Math.max(c.prevRpm, 1.0) * c.k);
+            boolean effMetered = c.hasDir && (c.meteredSu > 0.05 || hasBoundDirMeter(level, c.parsed, "子网" + c.index + "_单向表", c.prefix + ".stress_used"));
+            if (effMetered) {
+                meteredIdx.add(c.index);
+                meteredSum += c.meteredSu;
+            } else if (c.enabled) {
+                unmeteredWeightSum += Math.max(1.0, Math.max(c.prevRpm, 1.0) * c.k);
+            }
         }
         double unmeteredTotal = Math.max(0.0, totalUsed - meteredSum - baseSu);
         eval.internalBus.put("main.unmetered_su", unmeteredTotal);
 
         for (SubnetCtx c : items) {
+            boolean effMetered = meteredIdx.contains(c.index);
             double unmeteredShare = 0.0;
-            if (!c.hasDir && c.enabled && unmeteredWeightSum > 1e-6) {
+            if (!effMetered && c.enabled && unmeteredWeightSum > 1e-6) {
                 double w = Math.max(1.0, Math.max(c.prevRpm, 1.0) * c.k);
                 unmeteredShare = unmeteredTotal * (w / unmeteredWeightSum);
             }
-            double s = c.hasDir ? c.meteredSu : unmeteredShare;
+            double s = effMetered ? c.meteredSu : unmeteredShare;
             boolean freeze = mainOver || c.clutchTripped;
             if (c.prevRpm >= 1.0 && s > 0.05) {
                 double kMeas = s / c.prevRpm;
@@ -253,15 +261,45 @@ final class StressNetworkAutoDispatcher {
         double masterEn = readBusPair(eval, "主网_总开关", "main.master_enable", 1.0);
         boolean masterOn = masterEn >= 0.5;
 
-        // 3. 阶段 1：保底 min_rpm；若总保底超出安全预算，按优先级由低到高对「可关闭=1」子网停机
+        // 2.5 主网实际已用应力闭环纠偏：
+        // 当主干存在未纳管的固定负载、或存在未接真实设备的默认启用子网分走估算值导致「主应力 > 安全预算」时，
+        // 自动平滑收紧可分配预算，确保可控子网及时降速到安全预算以内；负载撤除后缓慢恢复，避免振荡。
+        double plannedManagedSu = 0.0;
+        for (SubnetCtx c : items) {
+            if (c.enabled && c.prevRpm >= 1.0) {
+                plannedManagedSu += c.prevRpm * c.k;
+            }
+        }
+        double extSu = Math.max(baseSu, eval.variables.getOrDefault("_main_ext_su", baseSu));
+        double rawExt = Math.max(baseSu, totalUsed - plannedManagedSu);
+        if (mainOver) {
+            extSu = Math.min(safeBudget, Math.max(extSu, rawExt) + Math.max(32.0, safeBudget * 0.05));
+        } else if (totalUsed > safeBudget + 1.0) {
+            double over = totalUsed - safeBudget;
+            if (rawExt > extSu + 1.0) {
+                extSu = extSu * 0.5 + rawExt * 0.5;
+            } else {
+                extSu = Math.min(safeBudget, extSu + Math.max(over * 0.25, 8.0));
+            }
+        } else if (totalUsed < safeBudget - 16.0) {
+            double targetExt = Math.min(extSu, rawExt);
+            double headroom = safeBudget - totalUsed;
+            double step = Math.min(extSu - targetExt, Math.max(headroom * 0.15, 4.0));
+            extSu = Math.max(baseSu, extSu - step);
+        }
+        extSu = Math.max(baseSu, Math.min(safeBudget, extSu));
+        eval.variables.put("_main_ext_su", extSu);
+        double effectiveBudget = Math.max(0.0, safeBudget - extSu);
+
+        // 3. 阶段 1：保底 min_rpm；若总保底超出有效安全预算，按优先级由低到高对「可关闭=1」子网停机
         double totalMinNeed = 0.0;
         for (SubnetCtx c : items) {
             c.activeAfterShed = masterOn && c.enabled;
             if (c.activeAfterShed) totalMinNeed += c.minRpm * c.k;
         }
         boolean anyShed = false;
-        if (totalMinNeed > safeBudget + 1e-4) {
-            for (int i = items.size() - 1; i >= 0 && totalMinNeed > safeBudget + 1e-4; i--) {
+        if (totalMinNeed > effectiveBudget + 1e-4) {
+            for (int i = items.size() - 1; i >= 0 && totalMinNeed > effectiveBudget + 1e-4; i--) {
                 SubnetCtx c = items.get(i);
                 if (c.activeAfterShed && c.allowShutdown) {
                     c.activeAfterShed = false;
@@ -272,7 +310,7 @@ final class StressNetworkAutoDispatcher {
         }
         SimpleChannelBus.write(level, "主网_切负荷警报", anyShed ? 1.0 : 0.0);
 
-        double surplus = Math.max(0.0, safeBudget - totalMinNeed);
+        double surplus = Math.max(0.0, effectiveBudget - totalMinNeed);
         for (SubnetCtx c : items) {
             c.assignedRpm = c.activeAfterShed ? c.minRpm : 0.0;
         }
@@ -367,6 +405,29 @@ final class StressNetworkAutoDispatcher {
             SimpleChannelBus.write(level, c.prefix + ".est_k", c.k);
             SimpleChannelBus.write(level, c.prefix + ".eff_prio", c.effPrio);
         }
+    }
+
+    private static boolean hasBoundDirMeter(Level level, NodeGraph sub, String cnChannel, String enChannel) {
+        if (level == null || sub == null) return false;
+        for (GraphNode n : sub.getNodes()) {
+            if (n.type == NodeType.CHANNEL_OUT && n.textParam != null
+                    && (cnChannel.equals(n.textParam.trim()) || enChannel.equals(n.textParam.trim()))) {
+                for (GraphWire w : sub.getWires()) {
+                    if (!w.disconnected && w.toNodeId == n.id && w.toPin == 0) {
+                        GraphNode srcNode = sub.getNode(w.fromNodeId);
+                        if (srcNode != null && srcNode.type == NodeType.NET_DEVICE_READ
+                                && srcNode.textParam != null && !srcNode.textParam.isBlank()) {
+                            String devKey = srcNode.textParam.trim();
+                            if (!devKey.equals(cnChannel) && !devKey.equals(enChannel)
+                                    && SimpleChannelBus.hasValue(level, devKey)) {
+                                return true;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        return false;
     }
 
     private static double readBusPair(GraphEvaluator eval, String cnKey, String enKey, double def) {
