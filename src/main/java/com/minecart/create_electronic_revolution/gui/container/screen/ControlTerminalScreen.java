@@ -124,6 +124,7 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
 
     // 储存值超限加载警告弹窗
     private boolean storageWarningOpen = false;
+    private WirelessNetworkManager.NetworkDeviceInfo inspectingDevice = null;
     private int storageWarnNeeded = 0;
     private int storageWarnAvail = 0;
 
@@ -633,7 +634,7 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
     private boolean isAnyModalOpen() {
         return settingsOverlay.isOpen() || groupManagerOverlay.isOpen()
                 || scopeConfirmOverlay.isOpen() || itemPickerOverlay.isOpen()
-                || nodeHelpOverlay.isOpen();
+                || nodeHelpOverlay.isOpen() || inspectingDevice != null;
     }
 
     private void updateModeButtonVisual() {
@@ -795,7 +796,9 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
                     if (dev == null) continue;
                     boolean inGroup = row.depth() > 0;
                     String treePrefix = "";
-                    String displayName = (dev.frequency() != null && !dev.frequency().isBlank()) ? dev.frequency().trim() : dev.label();
+                    String displayName = ("console_widget".equals(dev.deviceType()) || (dev.frequency() != null && dev.frequency().startsWith("console:")))
+                            ? ((dev.label() != null && !dev.label().isBlank()) ? dev.label().trim() : dev.frequency())
+                            : ((dev.frequency() != null && !dev.frequency().isBlank()) ? dev.frequency().trim() : dev.label());
                     String shortLabel = displayName;
                     int itemX = baseX + rowIndent;
                     int availW = Math.max(40, fullW - rowIndent);
@@ -828,10 +831,10 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
                                 CreateStyleButton.Style.PALETTE_ITEM).withAccent(accent);
                         CreateStyleButton locBtn = new CreateStyleButton(
                                 itemX + curDevW + 2, 0, actW, btnH,
-                                Component.literal("定"),
+                                Component.literal("?"),
                                 b -> {
-                                    ClientDeviceLocator.locate(dev.pos(), displayName);
-                                    onClose();
+                                    inspectingDevice = dev;
+                                    closeContextMenu();
                                 },
                                 CreateStyleButton.Style.WOOD);
                         paletteRows.add(new PaletteRow(readBtn, locBtn));
@@ -2054,8 +2057,10 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
 
     boolean hasParamRow(NodeType type) {
         return switch (type) {
-            case CONSTANT, VAR_GET, VAR_SET, COMPARE, CLAMP, MAP, HYSTERESIS,
-                 DELAY, PULSE, CLOCK, SMOOTH, PID, CHANNEL_IN, CHANNEL_OUT, SPEAKER_BROADCAST, SPEAKER_VOLUME, SPEAKER_TRACK, BEACON_CONTROL, DISPLAY_CONFIG, DISPLAY_WRITE, DISPLAY_BAR, DISPLAY_STATUS, DISPLAY_TEXT, DISPLAY_TITLE, DISPLAY_THEME, DISPLAY_CLEAR, CREATE_LINK_OUT, CREATE_LINK_IN,
+            case CONSTANT, UI_BUTTON, TEXT_CONST, VAR_GET, VAR_SET, COMPARE, CLAMP, MAP, HYSTERESIS,
+                 DELAY, PULSE, CLOCK, SMOOTH, PID, CHANNEL_IN, CHANNEL_OUT, SPEAKER_BROADCAST, SPEAKER_VOLUME, SPEAKER_TRACK, AUDIO_PLAY_IMPORT, AUDIO_VOICE_CASSIE, BEACON_CONTROL,
+                 DISPLAY_CONFIG, DISPLAY_WRITE, DISPLAY_BAR, DISPLAY_STATUS, DISPLAY_TEXT, DISPLAY_TITLE, DISPLAY_THEME, DISPLAY_CLEAR,
+                 GFX_PIXEL, GFX_RECT, GFX_LINE, GFX_TEXT, GFX_IMAGE, CREATE_LINK_OUT, CREATE_LINK_IN,
                  ITEM_PARAM, ITEM_TAG_PARAM, STOCK_ITEM_COUNT,
                  NET_DEVICE_READ, NET_DEVICE_ACTUATE, STOCK_READ, STOCK_REQUEST, TRAIN_STATUS,
                  SUB_INPUT, SUB_OUTPUT, SUBGRAPH -> true;
@@ -2277,6 +2282,41 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
             int by = py + ph - 24;
             if (button == 0 && mouseX >= bx && mouseX <= bx + 76 && mouseY >= by && mouseY <= by + 18) {
                 storageWarningOpen = false;
+            }
+            return true;
+        }
+        // 0.1 设备详情弹窗拦截
+        if (inspectingDevice != null) {
+            WirelessNetworkManager.NetworkDeviceInfo dev = inspectingDevice;
+            int pw = 252, ph = 148;
+            int px = (this.width - pw) / 2;
+            int py = (this.height - ph) / 2;
+            int by = py + ph - 24;
+            int b1x = px + 10, b1w = 88;
+            int b2x = b1x + b1w + 6, b2w = 78;
+            int b3x = b2x + b2w + 6, b3w = 54;
+            if (button == 0) {
+                if (mouseX >= b1x && mouseX <= b1x + b1w && mouseY >= by && mouseY <= by + 18) {
+                    String lbl = ("console_widget".equals(dev.deviceType()) && dev.label() != null && !dev.label().isBlank())
+                            ? dev.label() : ((dev.frequency() != null && !dev.frequency().isBlank()) ? dev.frequency() : dev.label());
+                    ClientDeviceLocator.locate(dev.pos(), lbl);
+                    inspectingDevice = null;
+                    onClose();
+                    return true;
+                }
+                if (mouseX >= b2x && mouseX <= b2x + b2w && mouseY >= by && mouseY <= by + 18) {
+                    NodeType targetType = "display_monitor".equals(dev.deviceType())
+                            ? NodeType.DISPLAY_WRITE
+                            : (dev.actuator() ? NodeType.NET_DEVICE_ACTUATE : NodeType.NET_DEVICE_READ);
+                    inspectingDevice = null;
+                    spawnNetworkDeviceNode(targetType, dev);
+                    return true;
+                }
+                if ((mouseX >= b3x && mouseX <= b3x + b3w && mouseY >= by && mouseY <= by + 18)
+                        || mouseX < px || mouseX > px + pw || mouseY < py || mouseY > py + ph) {
+                    inspectingDevice = null;
+                    return true;
+                }
             }
             return true;
         }
@@ -2960,7 +3000,11 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
             }
             case SPEAKER_BROADCAST -> { if (this.minecraft != null) this.minecraft.setScreen(new SpeakerNodeConfigScreen(this, node, this::syncGraphToServer)); }
             case DISPLAY_CONFIG -> { if (this.minecraft != null) this.minecraft.setScreen(DisplayMonitorScreen.forComputerNode(this, node, this::syncGraphToServer)); }
-            case CHANNEL_IN, CHANNEL_OUT, SPEAKER_VOLUME, SPEAKER_TRACK, BEACON_CONTROL, DISPLAY_WRITE, DISPLAY_BAR, DISPLAY_STATUS, DISPLAY_TEXT, DISPLAY_TITLE, DISPLAY_THEME, DISPLAY_CLEAR, NET_DEVICE_READ, NET_DEVICE_ACTUATE, TRAIN_STATUS, VAR_GET, VAR_SET, SUB_INPUT, SUB_OUTPUT, SUBGRAPH -> beginTextEdit(node);
+            case UI_BUTTON -> {
+                node.paramA = (node.paramA > 0.5) ? 0.0 : 1.0;
+                if (editingModule == null) syncGraphToServer();
+            }
+            case TEXT_CONST, CHANNEL_IN, CHANNEL_OUT, SPEAKER_VOLUME, SPEAKER_TRACK, AUDIO_PLAY_IMPORT, AUDIO_VOICE_CASSIE, BEACON_CONTROL, DISPLAY_WRITE, DISPLAY_BAR, DISPLAY_STATUS, DISPLAY_TEXT, DISPLAY_TITLE, DISPLAY_THEME, DISPLAY_CLEAR, GFX_PIXEL, GFX_RECT, GFX_LINE, GFX_TEXT, GFX_IMAGE, NET_DEVICE_READ, NET_DEVICE_ACTUATE, TRAIN_STATUS, VAR_GET, VAR_SET, SUB_INPUT, SUB_OUTPUT, SUBGRAPH -> beginTextEdit(node);
             default -> {
             }
         }
@@ -3315,6 +3359,12 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
 
     @Override
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+        if (inspectingDevice != null) {
+            if (keyCode == 256) {
+                inspectingDevice = null;
+            }
+            return true;
+        }
         if (scopeConfirmOverlay.keyPressed(keyCode)) return true;
         if (nodeHelpOverlay.keyPressed(keyCode)) return true;
         if ((adjustingLabelBox != null || adjustingStickyNote != null) && (keyCode == 256 || keyCode == 257 || keyCode == 335)) {
@@ -4078,6 +4128,55 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
         int probPanelW = Math.min(340, this.imageWidth - TOOL_STRIP_W - 10);
         problemsOverlay.renderIconButton(gui, this.font, probBtnX, probBtnY, mouseX, mouseY);
         problemsOverlay.renderPanel(gui, this.font, probPanelX, probBtnY + 16, probPanelW, mouseX, mouseY);
+
+        // 设备详情弹窗（点击左侧设备栏 [?] 弹出）
+        if (inspectingDevice != null) {
+            WirelessNetworkManager.NetworkDeviceInfo dev = inspectingDevice;
+            gui.pose().pushPose();
+            gui.pose().translate(0.0F, 0.0F, 45.0F);
+            int pw = 252, ph = 148;
+            int px = (this.width - pw) / 2;
+            int py = (this.height - ph) / 2;
+            gui.fill(0, 0, this.width, this.height, 0x88000000);
+            gui.fill(px - 2, py - 2, px + pw + 2, py + ph + 2, COL_BRASS_ACCENT);
+            gui.fill(px, py, px + pw, py + ph, 0xFF2B1C14);
+            gui.fill(px + 1, py + 1, px + pw - 1, py + 20, 0xFF3E2A1E);
+            String titleName = ("console_widget".equals(dev.deviceType()) && dev.label() != null && !dev.label().isBlank())
+                    ? dev.label() : ((dev.frequency() != null && !dev.frequency().isBlank()) ? dev.frequency() : dev.label());
+            gui.drawString(this.font, "设备详情: " + this.font.plainSubstrByWidth(titleName, pw - 62), px + 8, py + 6, 0xFFFFE082, false);
+            int y = py + 27;
+            String grpStr = (dev.autoGroupName() != null && !dev.autoGroupName().isBlank()) ? dev.autoGroupName() : "未分组";
+            java.util.UUID customGid = localGraph.getNetworkGroups().findGroupOfItem(dev.deviceKey());
+            if (customGid != null) {
+                com.minecart.create_electronic_revolution.computer.graph.GroupTreeData.GroupNode g = localGraph.getNetworkGroups().findGroup(customGid);
+                if (g != null && g.name != null && !g.name.isBlank()) grpStr = g.name;
+            }
+            gui.drawString(this.font, "所属分组: " + this.font.plainSubstrByWidth(grpStr, pw - 68), px + 10, y, 0xFFE6C88A, false); y += 14;
+            String idStr = (dev.frequency() != null && !dev.frequency().isBlank()) ? dev.frequency() : dev.deviceKey();
+            gui.drawString(this.font, "唯一 ID: " + this.font.plainSubstrByWidth(idStr, pw - 62), px + 10, y, 0xFFCFC4B0, false); y += 14;
+            String coordStr = String.format("世界坐标: X=%d, Y=%d, Z=%d", dev.pos().getX(), dev.pos().getY(), dev.pos().getZ());
+            gui.drawString(this.font, coordStr, px + 10, y, 0xFF7FD6FF, false); y += 14;
+            String statusStr = dev.online() ? "在线" : "离线";
+            String roleStr = dev.actuator() ? "执行器" : "传感器/输入";
+            gui.drawString(this.font, "状态: " + statusStr + "   类型: " + roleStr + "   跳数: " + dev.hops(), px + 10, y, dev.online() ? 0xFF7AE898 : 0xFFFF8880, false); y += 14;
+            gui.drawString(this.font, String.format("当前实时数值: %.2f", dev.liveValue()), px + 10, y, 0xFFF2E6D0, false);
+
+            int by = py + ph - 24;
+            int b1x = px + 10, b1w = 88;
+            int b2x = b1x + b1w + 6, b2w = 78;
+            int b3x = b2x + b2w + 6, b3w = 54;
+            boolean h1 = mouseX >= b1x && mouseX <= b1x + b1w && mouseY >= by && mouseY <= by + 18;
+            boolean h2 = mouseX >= b2x && mouseX <= b2x + b2w && mouseY >= by && mouseY <= by + 18;
+            boolean h3 = mouseX >= b3x && mouseX <= b3x + b3w && mouseY >= by && mouseY <= by + 18;
+            gui.fill(b1x, by, b1x + b1w, by + 18, h1 ? 0xFF4288AA : 0xFF2B627D);
+            gui.drawCenteredString(this.font, "世界定位高亮", b1x + b1w / 2, by + 5, 0xFFFFFFFF);
+            gui.fill(b2x, by, b2x + b2w, by + 18, h2 ? COL_BRASS_ACCENT : 0xFF8C6B32);
+            gui.drawCenteredString(this.font, "添加到画布", b2x + b2w / 2, by + 5, h2 ? 0xFF2B1C14 : 0xFFFFF5E0);
+            gui.fill(b3x, by, b3x + b3w, by + 18, h3 ? 0xFF6E4C36 : 0xFF4B3324);
+            gui.drawCenteredString(this.font, "关闭", b3x + b3w / 2, by + 5, 0xFFE8DAC0);
+            gui.flush();
+            gui.pose().popPose();
+        }
 
         // 储存值超限弹窗警告
         if (storageWarningOpen) {

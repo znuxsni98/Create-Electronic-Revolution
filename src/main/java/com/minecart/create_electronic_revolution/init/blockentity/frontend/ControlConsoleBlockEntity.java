@@ -327,7 +327,7 @@ public class ControlConsoleBlockEntity extends BlockEntity implements NetworkCon
         ControlConsoleBlockEntity ctrl = resolveController();
         if (channelName != null && !channelName.isBlank()) {
             for (ConsoleWidget w : ctrl.widgets) {
-                if (w != null && channelName.equals(w.channel)) {
+                if (w != null && (channelName.equals(ctrl.resolvedBusChannel(w)) || channelName.equals(w.channel))) {
                     return w.currentValue;
                 }
             }
@@ -348,7 +348,7 @@ public class ControlConsoleBlockEntity extends BlockEntity implements NetworkCon
             if (w == null) continue;
             boolean isInputWidget = (w.type == TYPE_LAMP || w.type == TYPE_MINI_DISPLAY || w.type == TYPE_GAUGE);
             if (!isInputWidget) continue;
-            if ((channelName == null || channelName.isBlank() || channelName.equals(w.channel))
+            if ((channelName == null || channelName.isBlank() || channelName.equals(ctrl.resolvedBusChannel(w)) || channelName.equals(w.channel))
                     && Math.abs(w.currentValue - value) > 1e-4) {
                 w.currentValue = value;
                 updated = true;
@@ -856,20 +856,20 @@ public class ControlConsoleBlockEntity extends BlockEntity implements NetworkCon
         if (w.type == TYPE_BUTTON) {
             w.currentValue = w.maxValue;
             w.pulseTicks = 10;
-            if (!w.channel.isBlank()) SimpleChannelBus.write(ctrl.level, w.channel, w.currentValue);
+            String _ch = ctrl.resolvedBusChannel(w); if (!_ch.isEmpty()) SimpleChannelBus.write(ctrl.level, _ch, w.currentValue);
             ctrl.level.playSound(null, ctrl.worldPosition, SoundEvents.STONE_BUTTON_CLICK_ON, SoundSource.BLOCKS, 0.7F, 1.1F);
             handled = true;
         } else if (w.type == TYPE_LEVER) {
             boolean isOn = Math.abs(w.currentValue - w.maxValue) < 1e-4;
             w.currentValue = isOn ? w.minValue : w.maxValue;
-            if (!w.channel.isBlank()) SimpleChannelBus.write(ctrl.level, w.channel, w.currentValue);
+            String _ch = ctrl.resolvedBusChannel(w); if (!_ch.isEmpty()) SimpleChannelBus.write(ctrl.level, _ch, w.currentValue);
             ctrl.level.playSound(null, ctrl.worldPosition, SoundEvents.LEVER_CLICK, SoundSource.BLOCKS, 0.7F, isOn ? 0.75F : 1.15F);
             handled = true;
         } else if (w.type == TYPE_SWITCH) {
             // 严格二态开关：仅 0 或 1
             boolean isOn = w.currentValue > 0.5;
             w.currentValue = isOn ? 0.0 : 1.0;
-            if (!w.channel.isBlank()) SimpleChannelBus.write(ctrl.level, w.channel, w.currentValue);
+            String _ch = ctrl.resolvedBusChannel(w); if (!_ch.isEmpty()) SimpleChannelBus.write(ctrl.level, _ch, w.currentValue);
             ctrl.level.playSound(null, ctrl.worldPosition, SoundEvents.LEVER_CLICK, SoundSource.BLOCKS, 0.65F, isOn ? 0.85F : 1.3F);
             handled = true;
         } else if (w.type == TYPE_SLIDER) {
@@ -886,7 +886,7 @@ public class ControlConsoleBlockEntity extends BlockEntity implements NetworkCon
                 rawVal = lo + Math.round((rawVal - lo) / w.step) * w.step;
             }
             w.currentValue = Math.max(lo, Math.min(hi, rawVal));
-            if (!w.channel.isBlank()) SimpleChannelBus.write(ctrl.level, w.channel, w.currentValue);
+            String _ch = ctrl.resolvedBusChannel(w); if (!_ch.isEmpty()) SimpleChannelBus.write(ctrl.level, _ch, w.currentValue);
             ctrl.level.playSound(null, ctrl.worldPosition, SoundEvents.UI_BUTTON_CLICK.value(), SoundSource.BLOCKS, 0.45F, 1.0F + (float) frac * 0.4F);
             if (player != null) {
                 String name = w.label.isBlank() ? "滑杆" : w.label;
@@ -919,7 +919,7 @@ public class ControlConsoleBlockEntity extends BlockEntity implements NetworkCon
                 frac = Math.max(0.0, Math.min(1.0, (double) idx / intervals));
             }
             w.currentValue = Math.max(lo, Math.min(hi, Math.round((lo + frac * range) * 100.0) / 100.0));
-            if (!w.channel.isBlank()) SimpleChannelBus.write(ctrl.level, w.channel, w.currentValue);
+            String _ch = ctrl.resolvedBusChannel(w); if (!_ch.isEmpty()) SimpleChannelBus.write(ctrl.level, _ch, w.currentValue);
             ctrl.level.playSound(null, ctrl.worldPosition, SoundEvents.UI_BUTTON_CLICK.value(), SoundSource.BLOCKS, 0.45F, 0.85F + (float) frac * 0.55F);
             if (player != null) {
                 String name = w.label.isBlank() ? "旋钮" : w.label;
@@ -960,7 +960,7 @@ public class ControlConsoleBlockEntity extends BlockEntity implements NetworkCon
                         try {
                             double parsed = Double.parseDouble(w.inputBuffer);
                             w.currentValue = parsed;
-                            if (!w.channel.isBlank()) SimpleChannelBus.write(ctrl.level, w.channel, w.currentValue);
+                            String _ch = ctrl.resolvedBusChannel(w); if (!_ch.isEmpty()) SimpleChannelBus.write(ctrl.level, _ch, w.currentValue);
                             if (player != null) {
                                 String name = w.label.isBlank() ? "数字输入盘" : w.label;
                                 player.displayClientMessage(Component.literal(name + " 已确认输入: " + w.inputBuffer)
@@ -1004,7 +1004,7 @@ public class ControlConsoleBlockEntity extends BlockEntity implements NetworkCon
             int nextIdx = Math.max(0, Math.min(intervals, (int) Math.round(curFrac * intervals) + dir));
             double frac = (double) nextIdx / intervals;
             w.currentValue = Math.max(lo, Math.min(hi, Math.round((lo + frac * range) * 100.0) / 100.0));
-            if (!w.channel.isBlank()) SimpleChannelBus.write(ctrl.level, w.channel, w.currentValue);
+            String _ch = ctrl.resolvedBusChannel(w); if (!_ch.isEmpty()) SimpleChannelBus.write(ctrl.level, _ch, w.currentValue);
             ctrl.level.playSound(null, ctrl.worldPosition, SoundEvents.UI_BUTTON_CLICK.value(), SoundSource.BLOCKS, 0.35F, 0.90F + (float) frac * 0.50F);
             if (player != null) {
                 String name = w.label.isBlank() ? "旋钮" : w.label;
@@ -1022,7 +1022,7 @@ public class ControlConsoleBlockEntity extends BlockEntity implements NetworkCon
             double next = Math.max(lo, Math.min(hi, w.currentValue + dir * stepVal));
             w.currentValue = Math.round(next * 100.0) / 100.0;
             double frac = Math.max(0.0, Math.min(1.0, (w.currentValue - lo) / range));
-            if (!w.channel.isBlank()) SimpleChannelBus.write(ctrl.level, w.channel, w.currentValue);
+            String _ch = ctrl.resolvedBusChannel(w); if (!_ch.isEmpty()) SimpleChannelBus.write(ctrl.level, _ch, w.currentValue);
             ctrl.level.playSound(null, ctrl.worldPosition, SoundEvents.UI_BUTTON_CLICK.value(), SoundSource.BLOCKS, 0.35F, 1.0F + (float) frac * 0.4F);
             if (player != null) {
                 String name = w.label.isBlank() ? "滑杆" : w.label;
@@ -1064,7 +1064,7 @@ public class ControlConsoleBlockEntity extends BlockEntity implements NetworkCon
                 w.pulseTicks--;
                 if (w.pulseTicks == 0) {
                     w.currentValue = w.minValue;
-                    if (!w.channel.isBlank()) SimpleChannelBus.write(level, w.channel, w.currentValue);
+                    String _ch = resolvedBusChannel(w); if (!_ch.isEmpty()) SimpleChannelBus.write(level, _ch, w.currentValue);
                     level.playSound(null, worldPosition, SoundEvents.STONE_BUTTON_CLICK_OFF, SoundSource.BLOCKS, 0.5F, 0.9F);
                     dirty = true;
                 }
@@ -1125,20 +1125,17 @@ public class ControlConsoleBlockEntity extends BlockEntity implements NetworkCon
 
         List<WirelessNetworkManager.NetworkDeviceInfo> entries = new ArrayList<>();
         String title = (consoleTitle == null || consoleTitle.isBlank()) ? "自定义控制台" : consoleTitle;
-        String grpName = autoGroupEnabled
-                ? ("控制台: " + title + " (" + pos.getX() + "," + pos.getY() + "," + pos.getZ() + ")")
-                : "";
+        String grpName = autoGroupEnabled ? ("控制台: " + title) : "";
         for (ConsoleWidget w : widgets) {
             if (w == null) continue;
-            String effCh = effectiveChannel(w);
+            String effCh = resolvedBusChannel(w);
             boolean isActuator = (w.type == TYPE_GAUGE || w.type == TYPE_LAMP || w.type == TYPE_MINI_DISPLAY);
             String baseLbl = (w.label == null || w.label.isBlank())
-                    ? TYPE_NAMES[Math.max(0, Math.min(TYPE_KEYPAD, w.type))]
+                    ? (TYPE_NAMES[Math.max(0, Math.min(TYPE_KEYPAD, w.type))] + "-" + w.id)
                     : w.label.trim();
-            String lbl = baseLbl.equals(effCh) ? baseLbl : (baseLbl + " [" + effCh + "]");
             String key = "console:" + pos.getX() + "," + pos.getY() + "," + pos.getZ() + ":" + w.id;
             entries.add(new WirelessNetworkManager.NetworkDeviceInfo(
-                    pos, "console_widget", lbl, effCh, isActuator, this.signalOnline, this.lastHops, w.currentValue, true, grpName, key));
+                    pos, "console_widget", baseLbl, effCh, isActuator, this.signalOnline, this.lastHops, w.currentValue, true, grpName, key));
         }
         if (entries.isEmpty() && boundTerminal != null) {
             String key = "console:" + pos.getX() + "," + pos.getY() + "," + pos.getZ() + ":ready";
@@ -1156,10 +1153,22 @@ public class ControlConsoleBlockEntity extends BlockEntity implements NetworkCon
         return TYPE_NAMES[Math.max(0, Math.min(TYPE_KEYPAD, w.type))] + "-" + w.id;
     }
 
+    /** 将控制台唯一坐标+组件ID与显示名彻底分离：未手填自定义频道（或仍为默认“类型-编号”）时分配全局唯一控制台通道 ID，杜绝多控制台串号。 */
+    public String resolvedBusChannel(ConsoleWidget w) {
+        if (w == null) return "";
+        String defaultName = TYPE_NAMES[Math.max(0, Math.min(TYPE_KEYPAD, w.type))] + "-" + w.id;
+        String raw = (w.channel == null) ? "" : w.channel.trim();
+        if (raw.isEmpty() || raw.equals(defaultName)) {
+            BlockPos p = resolveController().worldPosition;
+            return "console:" + p.getX() + "," + p.getY() + "," + p.getZ() + ":" + w.id;
+        }
+        return raw;
+    }
+
     private void pushOutputChannels(Level level) {
         for (ConsoleWidget w : widgets) {
             if (w == null) continue;
-            String ch = effectiveChannel(w);
+            String ch = resolvedBusChannel(w);
             if (ch.isEmpty()) continue;
             boolean isOutput = w.type == TYPE_LEVER || w.type == TYPE_SWITCH || w.type == TYPE_SLIDER
                     || w.type == TYPE_DIAL || w.type == TYPE_KEYPAD || w.type == TYPE_BUTTON;
@@ -1174,7 +1183,7 @@ public class ControlConsoleBlockEntity extends BlockEntity implements NetworkCon
         boolean changed = false;
         for (ConsoleWidget w : widgets) {
             if (w == null) continue;
-            String ch = effectiveChannel(w);
+            String ch = resolvedBusChannel(w);
             if (ch.isEmpty()) continue;
             boolean isInput = w.type == TYPE_LAMP || w.type == TYPE_MINI_DISPLAY || w.type == TYPE_GAUGE;
             if (isInput) {

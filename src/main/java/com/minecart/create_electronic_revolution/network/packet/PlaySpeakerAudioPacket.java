@@ -39,7 +39,7 @@ public class PlaySpeakerAudioPacket {
 
     public PlaySpeakerAudioPacket(FriendlyByteBuf buf) {
         this.pos = buf.readBlockPos();
-        this.trackId = buf.readUtf(128);
+        this.trackId = buf.readUtf(512);
         this.volume = buf.readFloat();
         this.loop = buf.readBoolean();
         this.play = buf.readBoolean();
@@ -49,7 +49,7 @@ public class PlaySpeakerAudioPacket {
 
     public void toBytes(FriendlyByteBuf buf) {
         buf.writeBlockPos(pos);
-        buf.writeUtf(trackId, 128);
+        buf.writeUtf(trackId, 512);
         buf.writeFloat(volume);
         buf.writeBoolean(loop);
         buf.writeBoolean(play);
@@ -61,7 +61,11 @@ public class PlaySpeakerAudioPacket {
         NetworkEvent.Context ctx = ctxSupplier.get();
         ctx.enqueueWork(() -> DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> () -> {
             if (play) {
-                CustomAudioManager.playSpeakerTrack(pos, trackId, volume, loop, range);
+                if (pos.equals(BlockPos.ZERO) && trackId.startsWith("cassie:")) {
+                    CustomAudioManager.playCassieBroadcast(null, trackId.substring(7), volume, range);
+                } else {
+                    CustomAudioManager.playSpeakerTrack(pos, trackId, volume, loop, range);
+                }
                 Minecraft mc = Minecraft.getInstance();
                 if (!topBannerText.isEmpty() && mc.player != null) {
                     double distSq = mc.player.distanceToSqr(pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5);

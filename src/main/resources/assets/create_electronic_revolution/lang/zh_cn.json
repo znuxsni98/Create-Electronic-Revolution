@@ -393,5 +393,7 @@
   "gui.create_electronic_revolution.node.gfx_text": "自由文本",
   "gui.create_electronic_revolution.node.gfx_image": "绘制导入图片",
   "gui.create_electronic_revolution.node.audio_play_import": "播放导入音频",
-  "gui.create_electronic_revolution.node.audio_voice_cassie": "设施语音合成 (C.A.S.S.I.E.)"
+  "gui.create_electronic_revolution.node.audio_voice_cassie": "设施语音合成 (C.A.S.S.I.E.)",
+  "gui.create_electronic_revolution.node.ui_button": "节点按钮",
+  "gui.create_electronic_revolution.node.text_const": "文本常量"
 }

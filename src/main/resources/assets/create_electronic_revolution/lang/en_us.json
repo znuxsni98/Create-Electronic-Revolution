@@ -378,5 +378,7 @@
   "gui.create_electronic_revolution.node.gfx_text": "Free Text",
   "gui.create_electronic_revolution.node.gfx_image": "Draw Imported Image",
   "gui.create_electronic_revolution.node.audio_play_import": "Play Imported Audio",
-  "gui.create_electronic_revolution.node.audio_voice_cassie": "Facility Voice Synth (C.A.S.S.I.E.)"
+  "gui.create_electronic_revolution.node.audio_voice_cassie": "Facility Voice Synth (C.A.S.S.I.E.)",
+  "gui.create_electronic_revolution.node.ui_button": "Canvas Button",
+  "gui.create_electronic_revolution.node.text_const": "Text Constant"
 }

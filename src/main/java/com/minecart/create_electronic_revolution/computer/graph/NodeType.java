@@ -7,6 +7,7 @@ public enum NodeType {
 
     // ===== 1. 输入 / 输出与变量 (I/O) =====
     CONSTANT("constant", Category.IO, false, new String[]{}, new String[]{"输出"}),
+    UI_BUTTON("ui_button", Category.IO, false, new String[]{}, new String[]{"信号"}),
     VAR_GET("var_get", Category.IO, false, new String[]{}, new String[]{"值"}),
     VAR_SET("var_set", Category.IO, false, new String[]{"值"}, new String[]{"透传"}),
     REDSTONE_IN("redstone_in", Category.IO, false, new String[]{}, new String[]{"强度"}),
@@ -98,7 +99,7 @@ public enum NodeType {
     SPEAKER_VOLUME("speaker_volume", Category.AUDIO, false, new String[]{"音量"}, new String[]{}),
     SPEAKER_TRACK("speaker_track", Category.AUDIO, false, new String[]{"曲目"}, new String[]{}),
     AUDIO_PLAY_IMPORT("audio_play_import", Category.AUDIO, false, new String[]{"触发", "音量"}, new String[]{}),
-    AUDIO_VOICE_CASSIE("audio_voice_cassie", Category.AUDIO, false, new String[]{"触发", "数值", "音量"}, new String[]{}),
+    AUDIO_VOICE_CASSIE("audio_voice_cassie", Category.AUDIO, false, new String[]{"触发", "文本", "数值", "音量"}, new String[]{"输出"}),
     BEACON_CONTROL("beacon_control", Category.AUDIO, false, new String[]{"开关"}, new String[]{}),
     DISPLAY_CONFIG("display_config", Category.DISPLAY, false, new String[]{"启用"}, new String[]{}),
     DISPLAY_WRITE("display_write", Category.DISPLAY, false, new String[]{"数值"}, new String[]{}),
@@ -119,6 +120,7 @@ public enum NodeType {
     OUTPUT_DISPLAY("output_display", Category.DEBUG, false, new String[]{"输入1"}, new String[]{"输出1"}),
 
     // ===== 5.5 列表与文本处理 (Data) =====
+    TEXT_CONST("text_const", Category.DATA, false, new String[]{}, new String[]{"文本"}),
     LIST_CREATE("list_create", Category.DATA, false, new String[]{"A", "B", "C"}, new String[]{"列表"}),
     LIST_APPEND("list_append", Category.DATA, false, new String[]{"列表", "元素"}, new String[]{"新列表"}),
     LIST_GET("list_get", Category.DATA, false, new String[]{"列表", "索引"}, new String[]{"元素"}),
@@ -244,6 +246,8 @@ public enum NodeType {
     public String getDescription() {
         return switch (this) {
             case CONSTANT -> "输出固定的常数值（可点击数值手动输入）";
+            case UI_BUTTON -> "画布内可点击的虚拟按钮节点（点击切换 0 / 1 输出信号，适合调试与手动触发）";
+            case TEXT_CONST -> "输出固定文本字符串（点击参数栏编辑，可连入 C.A.S.S.I.E. 语音合成器或字符串节点）";
             case VAR_GET -> "读取持久化变量的值";
             case VAR_SET -> "将输入值写入持久化变量并透传";
             case REDSTONE_IN -> "读取主控台周围最大红石强度 (0~15)";

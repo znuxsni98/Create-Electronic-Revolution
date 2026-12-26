@@ -278,6 +278,15 @@ final class TerminalNodeRenderer {
     private String formatParamRowText(GraphNode node) {
         return switch (node.type) {
             case CONSTANT -> String.format("-  %.1f  +", node.paramA);
+            case UI_BUTTON -> node.paramA > 0.5 ? "[ ● 已按下 (1) ]" : "[ ○ 点击触发 (0) ]";
+            case TEXT_CONST -> {
+                String t = (node.textParam == null || node.textParam.isEmpty()) ? "(点设文本)" : node.textParam;
+                yield t.length() > 12 ? t.substring(0, 12) + ".." : t;
+            }
+            case AUDIO_VOICE_CASSIE -> {
+                String t = (node.textParam == null || node.textParam.isEmpty()) ? "(默认警报词)" : node.textParam;
+                yield t.length() > 12 ? t.substring(0, 12) + ".." : t;
+            }
             case DELAY, PULSE -> String.format("-  %d刻  +", (int) Math.round(node.paramA));
             case CLOCK -> String.format("- 周期%d +", (int) Math.round(node.paramA));
             case SMOOTH -> String.format("- %.2f +", node.paramA);
@@ -289,7 +298,7 @@ final class TerminalNodeRenderer {
                 String ch = (node.textParam == null || node.textParam.isEmpty()) ? "main" : node.textParam;
                 yield "配置 @" + (ch.length() > 8 ? ch.substring(0, 8) + ".." : ch);
             }
-            case SPEAKER_VOLUME, SPEAKER_TRACK, AUDIO_PLAY_IMPORT, AUDIO_VOICE_CASSIE, BEACON_CONTROL, DISPLAY_WRITE, DISPLAY_BAR, DISPLAY_STATUS, DISPLAY_THEME, DISPLAY_CLEAR, GFX_PIXEL, GFX_RECT, GFX_LINE -> {
+            case SPEAKER_VOLUME, SPEAKER_TRACK, AUDIO_PLAY_IMPORT, BEACON_CONTROL, DISPLAY_WRITE, DISPLAY_BAR, DISPLAY_STATUS, DISPLAY_THEME, DISPLAY_CLEAR, GFX_PIXEL, GFX_RECT, GFX_LINE -> {
                 String ch = (node.textParam == null || node.textParam.isEmpty()) ? "(点设频道)" : node.textParam;
                 String lbl = "@" + ch;
                 yield lbl.length() > 12 ? lbl.substring(0, 12) + ".." : lbl;
@@ -328,7 +337,7 @@ final class TerminalNodeRenderer {
                 String cachedLbl = (node.itemParamA != null && !node.itemParamA.isEmpty()
                         && !CreateFilterHelper.isFilterParam(node.itemParamA)
                         && !node.itemParamA.contains(":")) ? node.itemParamA.trim() : "";
-                String txt = !freq.isEmpty() ? freq : (!cachedLbl.isEmpty() ? cachedLbl : "未指定设备");
+                String txt = (freq.startsWith("console:") && !cachedLbl.isEmpty()) ? cachedLbl : (!freq.isEmpty() ? freq : (!cachedLbl.isEmpty() ? cachedLbl : "未指定设备"));
                 String grpName = resolveDeviceGroupName(freq);
                 if (!grpName.isEmpty()) {
                     String shortGrp = grpName.length() > 5 ? grpName.substring(0, 5) + ".." : grpName;

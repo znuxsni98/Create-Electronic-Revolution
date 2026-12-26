@@ -8,7 +8,6 @@ import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.math.Axis;
 import com.simibubi.create.AllPartialModels;
 import com.simibubi.create.content.kinetics.base.ShaftRenderer;
-import net.createmod.catnip.math.AngleHelper;
 import net.createmod.catnip.render.CachedBuffers;
 import net.createmod.catnip.render.SuperByteBuffer;
 import net.minecraft.client.renderer.LightTexture;
@@ -23,9 +22,10 @@ import net.minecraft.world.level.block.state.BlockState;
 /**
  * 单向应力表 3D 双面表渲染器：
  * <ul>
- *   <li>直接继承机械动力官方 {@link ShaftRenderer}，传动轴相位与位置 100% 同步；</li>
- *   <li>在垂直于传动轴的<strong>正反双面</strong>挂载官方 {@code GAUGE_HEAD_STRESS} 与联动 {@code GAUGE_DIAL} 指针（双面表）；</li>
- *   <li>机身外壳与官方应力表尺寸协调一致，并在非表盘的顶/底面嵌入精致黄铜单向箭头标示下游统计方向。</li>
+ *   <li>继承机械动力官方 {@link ShaftRenderer}，贯穿传动轴相位与位置 100% 同步；</li>
+ *   <li>严格遵循机械动力官方 {@code GaugeRenderer.rotateBufferTowards} 旋转公式，将两块官方 {@code GAUGE_HEAD_STRESS}
+ *       表盘与 {@code GAUGE_DIAL} 指针精准挂载在垂直于传动轴的正反两侧（绝不占用输入/输出轴端）；</li>
+ *   <li>在未装表盘的顶/底面嵌入精致单向箭头标示下游统计方向。</li>
  * </ul>
  */
 public class DirectionalStressometerRenderer extends ShaftRenderer<DirectionalStressometerBlockEntity> {
@@ -53,7 +53,7 @@ public class DirectionalStressometerRenderer extends ShaftRenderer<DirectionalSt
         float sharePct = Mth.clamp(be.getDirectionalSharePercent(), 0.0F, 100.0F);
         float dialProgress = sharePct / 100.0F;
 
-        // 2. 双面官方应力表盘：垂直于传动轴的一对相对水平面
+        // 2. 双面官方应力表盘：严格位于垂直于传动轴的两个相对侧面
         Direction faceA;
         Direction faceB;
         if (facing.getAxis() == Direction.Axis.X) {
@@ -77,13 +77,11 @@ public class DirectionalStressometerRenderer extends ShaftRenderer<DirectionalSt
         poseStack.translate(0.5, 0.5, 0.5);
         orientLocalPlusZTo(poseStack, facing);
 
-        // 规整安山岩核心壳体（严格收敛在双面表盘以内，不穿模不遮挡表盘）
         VertexConsumer ironVc = Rack3DPrimitives.texturedSolidConsumer(bufferSource, ANDESITE_TEX);
         Rack3DPrimitives.drawTexturedBox(ironVc, poseStack,
                 -0.372F, -0.372F, -0.372F, 0.372F, 0.372F, 0.372F,
                 0F, 0F, 1F, 1F, 0.86F, 0.87F, 0.90F, 1.0F, packedLight, packedOverlay);
 
-        // 出端/进端黄铜细环（出端略亮，方便识别测量下游）
         VertexConsumer brassVc = Rack3DPrimitives.texturedSolidConsumer(bufferSource, BRASS_TEX);
         Rack3DPrimitives.drawTexturedBox(brassVc, poseStack,
                 -0.388F, -0.388F, 0.285F, 0.388F, 0.388F, 0.390F,
@@ -92,7 +90,7 @@ public class DirectionalStressometerRenderer extends ShaftRenderer<DirectionalSt
                 -0.382F, -0.382F, -0.386F, 0.382F, 0.382F, -0.305F,
                 0F, 0.78F, 1F, 1F, 0.82F, 0.78F, 0.66F, 1.0F, packedLight, packedOverlay);
 
-        // 仅在未安装表盘的两个相对面（顶面 & 底面，竖轴时为东 & 西面）绘制精巧单向箭头（指向 +Z = FACING）
+        // 仅在未安装表盘的两个相对面绘制单向箭头（指向 +Z = FACING）
         float ar, ag, ab;
         if (sharePct >= 80.0F) {
             ar = 1.00F; ag = 0.28F; ab = 0.24F;
@@ -103,17 +101,14 @@ public class DirectionalStressometerRenderer extends ShaftRenderer<DirectionalSt
         }
         VertexConsumer glowVc = Rack3DPrimitives.solidConsumer(bufferSource);
         int fullLight = LightTexture.FULL_BRIGHT;
-        // 局部 +Y 与 -Y（水平轴时对应上/下面；竖直轴时对应南/北或东/西无表盘面）
         int[] arrowAngles = (facing.getAxis() == Direction.Axis.Y) ? new int[]{0, 180} : new int[]{90, 270};
         for (int deg : arrowAngles) {
             poseStack.pushPose();
             poseStack.mulPose(Axis.ZP.rotationDegrees(deg));
             float surfX = 0.376F;
-            // 深色嵌槽
             Rack3DPrimitives.drawBox(glowVc, poseStack,
                     surfX - 0.002F, -0.14F, -0.21F, surfX + 0.004F, 0.14F, 0.21F,
                     0.12F, 0.13F, 0.16F, 1.0F, packedLight, packedOverlay);
-            // 清晰箭头（指向 +Z）
             Rack3DPrimitives.drawBox(glowVc, poseStack,
                     surfX, -0.028F, -0.16F, surfX + 0.010F, 0.028F, 0.04F,
                     ar, ag, ab, 1.0F, fullLight, packedOverlay);
@@ -132,23 +127,20 @@ public class DirectionalStressometerRenderer extends ShaftRenderer<DirectionalSt
         poseStack.popPose();
     }
 
+    /** 严格复用机械动力官方 GaugeRenderer.rotateBufferTowards 的朝向公式 */
     private static void renderGaugeFace(BlockState state, Direction face, float dialProgress, float dialPivot,
                                         PoseStack poseStack, VertexConsumer solidVb, int packedLight) {
         SuperByteBuffer headBuf = CachedBuffers.partial(AllPartialModels.GAUGE_HEAD_STRESS, state);
         SuperByteBuffer dialBuf = CachedBuffers.partial(AllPartialModels.GAUGE_DIAL, state);
-        float yAngle = AngleHelper.horizontalAngle(face);
+        float rad = (float) ((-face.toYRot() - 90.0F) * Mth.DEG_TO_RAD);
 
         poseStack.pushPose();
-        headBuf.center()
-                .rotateYDegrees(yAngle)
-                .uncenter()
+        headBuf.rotateCentered(rad, Direction.UP)
                 .light(packedLight)
                 .renderInto(poseStack, solidVb);
-        dialBuf.center()
-                .rotateYDegrees(yAngle)
-                .uncenter()
+        dialBuf.rotateCentered(rad, Direction.UP)
                 .translate(0, dialPivot, dialPivot)
-                .rotate(Direction.Axis.X, (float) (Math.PI / 2.0 * -dialProgress))
+                .rotate((float) (Math.PI / 2.0 * -dialProgress), Direction.EAST)
                 .translate(0, -dialPivot, -dialPivot)
                 .light(packedLight)
                 .renderInto(poseStack, solidVb);

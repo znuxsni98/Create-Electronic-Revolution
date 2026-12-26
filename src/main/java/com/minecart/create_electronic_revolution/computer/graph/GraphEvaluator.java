@@ -647,16 +647,23 @@ public class GraphEvaluator {
                 boolean high = hasIn && in.length > 0 && in[0] >= 0.5;
                 boolean prevTrig = edgePrevInputs.getOrDefault(node.id, false);
                 edgePrevInputs.put(node.id, high);
-                if (high && !prevTrig && node.textParam != null && !node.textParam.isBlank()) {
-                    double numVal = (in.length > 1) ? in[1] : 0.0;
+                lastOutputs.put(node.id, high ? 1.0 : 0.0);
+                if (high && !prevTrig) {
+                    String rawScript = isInputPinConnected(node.id, 1)
+                            ? resolveTextForPin(node, 1, in.length > 1 ? in[1] : 0.0)
+                            : (node.textParam == null ? "" : node.textParam.trim());
+                    if (rawScript == null || rawScript.isBlank()) {
+                        rawScript = "bell_start warning {val} bell_end";
+                    }
+                    double numVal = (in.length > 2) ? in[2] : 0.0;
                     String valStr = (Math.abs(numVal - Math.rint(numVal)) < 1e-3)
                             ? String.valueOf(Math.round(numVal))
                             : String.format(java.util.Locale.ROOT, "%.1f", numVal);
-                    String script = node.textParam.trim().replace("{val}", valStr);
-                    float vol = (in.length > 2 && in[2] > 0.01) ? (float) in[2] : 0.90F;
-                    net.minecraftforge.fml.DistExecutor.unsafeRunWhenOn(net.minecraftforge.api.distmarker.Dist.CLIENT,
-                            () -> () -> com.minecart.create_electronic_revolution.client.audio.CustomAudioManager
-                                    .playCassieBroadcast(null, script, vol, 64.0F));
+                    String script = rawScript.replace("{val}", valStr);
+                    float vol = (in.length > 3 && in[3] > 0.01) ? (float) in[3] : 0.95F;
+                    com.minecart.create_electronic_revolution.network.ModMessages.sendToAll(
+                            new com.minecart.create_electronic_revolution.network.packet.PlaySpeakerAudioPacket(
+                                    net.minecraft.core.BlockPos.ZERO, "cassie:" + script, vol, false, true, 128.0F, ""));
                 }
             } else if (node.type == NodeType.DISPLAY_TEXT) {
                 boolean hasIn = node.inlineConstA || connectedInputPins.contains(node.id + ":0");
@@ -795,6 +802,12 @@ public class GraphEvaluator {
     private double computeNode(Level level, GraphNode node, double[] in, int incomingRedstone) {
         return switch (node.type) {
             case CONSTANT -> node.paramA;
+            case UI_BUTTON -> node.paramA > 0.5 ? 1.0 : 0.0;
+            case TEXT_CONST -> {
+                String txt = (node.textParam == null) ? "" : node.textParam;
+                lastTextOutputs.put(node.id, txt);
+                yield txt.isEmpty() ? 0.0 : 1.0;
+            }
             case VAR_GET -> variables.getOrDefault(normalizeVarName(node.textParam), 0.0);
             case VAR_SET -> {
                 variables.put(normalizeVarName(node.textParam), in[0]);
@@ -1189,7 +1202,8 @@ public class GraphEvaluator {
                 }
                 yield 0.0;
             }
-            case FILE_CALL, FILE_INPUT, FILE_OUTPUT, SUBGRAPH, BUS_HUB, GROUP_DEVICE_READ, GROUP_DEVICE_ACTUATE, GFX_PIXEL, GFX_RECT, GFX_LINE, GFX_TEXT, GFX_IMAGE, AUDIO_PLAY_IMPORT, AUDIO_VOICE_CASSIE -> 0.0;
+            case FILE_CALL, FILE_INPUT, FILE_OUTPUT, SUBGRAPH, BUS_HUB, GROUP_DEVICE_READ, GROUP_DEVICE_ACTUATE, GFX_PIXEL, GFX_RECT, GFX_LINE, GFX_TEXT, GFX_IMAGE, AUDIO_PLAY_IMPORT -> 0.0;
+            case AUDIO_VOICE_CASSIE -> (in.length > 0 && in[0] >= 0.5) ? 1.0 : 0.0;
         };
     }
 

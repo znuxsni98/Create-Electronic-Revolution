@@ -495,204 +495,250 @@ public final class CustomAudioManager {
         return genChime();
     }
 
-    /** 现实：国际 ISO 8201 / NFPA Temporal-3 火警（三短响 + 1.5s 静默循环） */
+    /** 通用工业喇叭大厅混响（赋予警报空间纵深与真实厂房回声） */
+    private static void addIndustrialReverb(double[] buf, double mix) {
+        int[] taps = {
+                (int) (SAMPLE_RATE * 0.058),
+                (int) (SAMPLE_RATE * 0.119),
+                (int) (SAMPLE_RATE * 0.193),
+                (int) (SAMPLE_RATE * 0.287)
+        };
+        double[] gains = {0.42 * mix, 0.30 * mix, 0.20 * mix, 0.13 * mix};
+        for (int k = 0; k < taps.length; k++) {
+            int d = taps[k];
+            double g = gains[k];
+            for (int i = d; i < buf.length; i++) {
+                buf[i] = Math.max(-0.98, Math.min(0.98, buf[i] + buf[i - d] * g));
+            }
+        }
+    }
+
+    /** 柔和多谐波铜管/号角锯齿合成（无刺耳混叠，厚重有冲击力） */
+    private static double hornWave(double phase, int harmonics) {
+        double sum = 0.0;
+        for (int h = 1; h <= harmonics; h++) {
+            sum += Math.sin(phase * h) / Math.pow(h, 0.85);
+        }
+        return sum * 0.52;
+    }
+
+    /** 现实：国际 ISO 8201 / NFPA Temporal-3 火警（强穿透三连电子号角 + 建筑混响） */
     private static byte[] genBeaconNfpaT3() {
         double dur = 4.0;
         int n = (int) (SAMPLE_RATE * dur);
         double[] buf = new double[n];
+        double p1 = 0, p2 = 0;
         for (int i = 0; i < n; i++) {
             double t = i / SAMPLE_RATE;
             double local = -1.0;
-            if (t < 0.5) local = t;
-            else if (t >= 1.0 && t < 1.5) local = t - 1.0;
-            else if (t >= 2.0 && t < 2.5) local = t - 2.0;
+            if (t < 0.50) local = t;
+            else if (t >= 1.00 && t < 1.50) local = t - 1.00;
+            else if (t >= 2.00 && t < 2.50) local = t - 2.00;
             if (local >= 0.0) {
-                double env = Math.min(1.0, local / 0.012) * Math.min(1.0, (0.5 - local) / 0.018);
-                double s = Math.sin(2 * Math.PI * 520.0 * t) * 0.55
-                        + Math.sin(2 * Math.PI * 1040.0 * t) * 0.30
-                        + Math.sin(2 * Math.PI * 1560.0 * t) * 0.22
-                        + Math.sin(2 * Math.PI * 2600.0 * t) * 0.10;
-                buf[i] = Math.tanh(s * 1.45) * 0.62 * env;
+                double env = Math.min(1.0, local / 0.008) * Math.min(1.0, (0.50 - local) / 0.015);
+                // 真实火警号角：520Hz 基频 + 失谐双声部 + 2950Hz 压电穿透峰
+                p1 += 2 * Math.PI * 520.0 / SAMPLE_RATE;
+                p2 += 2 * Math.PI * 523.5 / SAMPLE_RATE;
+                double body = hornWave(p1, 6) * 0.55 + hornWave(p2, 5) * 0.45;
+                double piezo = Math.sin(2 * Math.PI * 2950.0 * t) * 0.22;
+                buf[i] = Math.tanh((body + piezo) * 1.85) * 0.72 * env;
             }
         }
+        addIndustrialReverb(buf, 0.42);
         return encodePcm(buf);
     }
 
-    /** 现实：潜艇/舰船经典 Klaxon「阿乌嘎」号角 */
+    /** 现实：潜艇/舰船经典 Klaxon「阿乌嘎」机械振膜号角（厚重低频起振 + 嘶哑金属共鸣） */
     private static byte[] genBeaconSubmarineKlaxon() {
-        double dur = 1.8;
+        double dur = 2.0;
         int n = (int) (SAMPLE_RATE * dur);
         double[] buf = new double[n];
-        double phase = 0.0;
+        double p1 = 0, p2 = 0, pSub = 0;
         for (int i = 0; i < n; i++) {
             double t = i / SAMPLE_RATE;
-            double env = 0.0;
-            double freq = 220.0;
-            if (t < 1.15) {
-                if (t < 0.22) {
-                    freq = 165.0 + (t / 0.22) * 235.0;
-                } else if (t < 0.72) {
-                    freq = 400.0 + Math.sin(t * 28.0) * 14.0;
+            if (t < 1.32) {
+                double freq;
+                if (t < 0.24) {
+                    double u = t / 0.24;
+                    freq = 135.0 + 285.0 * (u * u);
+                } else if (t < 0.78) {
+                    freq = 420.0 + Math.sin(t * 42.0) * 18.0;
                 } else {
-                    freq = 400.0 - ((t - 0.72) / 0.43) * 195.0;
+                    double u = (t - 0.78) / 0.54;
+                    freq = 420.0 - 275.0 * Math.pow(u, 0.85);
                 }
-                env = Math.min(1.0, t / 0.025) * Math.min(1.0, (1.15 - t) / 0.06);
+                double env = Math.min(1.0, t / 0.022) * Math.min(1.0, (1.32 - t) / 0.09);
+                p1 += 2 * Math.PI * freq / SAMPLE_RATE;
+                p2 += 2 * Math.PI * (freq * 1.012) / SAMPLE_RATE;
+                pSub += 2 * Math.PI * (freq * 0.5) / SAMPLE_RATE;
+                // 机械振膜高频鼻音共振（880Hz 调制）
+                double rasp = 0.82 + 0.18 * Math.sin(2 * Math.PI * 95.0 * t);
+                double raw = (hornWave(p1, 8) + hornWave(p2, 7) * 0.7 + Math.sin(pSub) * 0.45) * rasp;
+                buf[i] = Math.tanh(raw * 2.1) * 0.76 * env;
             }
-            phase += 2 * Math.PI * freq / SAMPLE_RATE;
-            // 鼻音金属锯齿泛音（Klaxon 振膜质感）
-            double raw = Math.sin(phase) * 0.45
-                    + Math.sin(2 * phase) * 0.32
-                    + Math.sin(3 * phase) * 0.28
-                    + Math.sin(4 * phase) * 0.16
-                    + Math.sin(5 * phase) * 0.10;
-            buf[i] = Math.tanh(raw * 1.6) * 0.60 * env;
         }
+        addIndustrialReverb(buf, 0.50);
         return encodePcm(buf);
     }
 
-    /** 现实：化工厂/毒气泄漏高频颤音警报 */
+    /** 现实：化工厂/毒气泄漏高危双声部颤音警笛（极具紧迫感） */
     private static byte[] genBeaconHazmatWarble() {
         double dur = 1.6;
         int n = (int) (SAMPLE_RATE * dur);
         double[] buf = new double[n];
-        double phase = 0.0;
+        double p1 = 0, p2 = 0;
         for (int i = 0; i < n; i++) {
             double t = i / SAMPLE_RATE;
-            double mod = Math.sin(2 * Math.PI * 7.5 * t);
-            double freq = 910.0 + 230.0 * mod;
-            phase += 2 * Math.PI * freq / SAMPLE_RATE;
-            double gate = (t < 1.35) ? Math.min(1.0, t / 0.02) * Math.min(1.0, (1.35 - t) / 0.05) : 0.0;
-            double s = Math.sin(phase) * 0.65 + Math.sin(2 * phase) * 0.22 + Math.sin(3 * phase) * 0.12;
-            buf[i] = Math.tanh(s * 1.3) * 0.56 * gate;
+            double mod = Math.sin(2 * Math.PI * 8.5 * t);
+            double f1 = 840.0 + 260.0 * mod;
+            double f2 = 630.0 + 195.0 * mod;
+            p1 += 2 * Math.PI * f1 / SAMPLE_RATE;
+            p2 += 2 * Math.PI * f2 / SAMPLE_RATE;
+            double gate = (t < 1.38) ? Math.min(1.0, t / 0.015) * Math.min(1.0, (1.38 - t) / 0.06) : 0.0;
+            double raw = hornWave(p1, 5) * 0.68 + hornWave(p2, 4) * 0.42;
+            buf[i] = Math.tanh(raw * 1.75) * 0.68 * gate;
         }
+        addIndustrialReverb(buf, 0.38);
         return encodePcm(buf);
     }
 
-    /** 现实：高压电力室/弧光故障压电急促双连蜂鸣 */
+    /** 现实：高压电力室/弧光故障压电三连急促告警 + 60Hz 交流电嗡鸣 */
     private static byte[] genBeaconArcFault() {
-        double dur = 1.2;
+        double dur = 1.1;
         int n = (int) (SAMPLE_RATE * dur);
         double[] buf = new double[n];
         for (int i = 0; i < n; i++) {
             double t = i / SAMPLE_RATE;
             double env = 0.0;
-            double freq = 1860.0;
-            if (t < 0.14) {
-                env = Math.min(1.0, t / 0.006) * Math.min(1.0, (0.14 - t) / 0.01);
-                freq = 1860.0;
-            } else if (t >= 0.20 && t < 0.34) {
-                double lt = t - 0.20;
-                env = Math.min(1.0, lt / 0.006) * Math.min(1.0, (0.14 - lt) / 0.01);
-                freq = 1480.0;
-            } else if (t >= 0.44 && t < 0.58) {
-                double lt = t - 0.44;
-                env = Math.min(1.0, lt / 0.006) * Math.min(1.0, (0.14 - lt) / 0.01);
-                freq = 1860.0;
+            double freq = 2150.0;
+            if (t < 0.13) {
+                env = Math.min(1.0, t / 0.005) * Math.min(1.0, (0.13 - t) / 0.01);
+                freq = 2150.0;
+            } else if (t >= 0.18 && t < 0.31) {
+                double lt = t - 0.18;
+                env = Math.min(1.0, lt / 0.005) * Math.min(1.0, (0.13 - lt) / 0.01);
+                freq = 1620.0;
+            } else if (t >= 0.36 && t < 0.56) {
+                double lt = t - 0.36;
+                env = Math.min(1.0, lt / 0.005) * Math.min(1.0, (0.20 - lt) / 0.015);
+                freq = 2150.0;
             }
-            if (env > 0.0) {
-                double s = Math.sin(2 * Math.PI * freq * t) * 0.72 + Math.sin(2 * Math.PI * freq * 2.0 * t) * 0.20;
-                buf[i] = s * 0.54 * env;
-            }
+            double hum = (Math.sin(2 * Math.PI * 120.0 * t) * 0.12 + Math.sin(2 * Math.PI * 240.0 * t) * 0.08);
+            double beep = env > 0 ? Math.tanh((Math.sin(2 * Math.PI * freq * t) * 0.75
+                    + Math.sin(2 * Math.PI * freq * 1.5 * t) * 0.30) * 1.5) * 0.65 * env : 0.0;
+            buf[i] = Math.max(-0.95, Math.min(0.95, beep + hum * (env > 0 ? 1.0 : 0.35)));
         }
+        addIndustrialReverb(buf, 0.32);
         return encodePcm(buf);
     }
 
-    /** 游戏（参考 SCP / 黑山基地）：收容失效重型低频工业号角 */
+    /** 游戏（参考 SCP / 黑山基地）：收容失效深沉三声部工业雾号 + 长走廊金属混响 */
     private static byte[] genBeaconContainmentHorn() {
-        double dur = 3.2;
+        double dur = 3.6;
         int n = (int) (SAMPLE_RATE * dur);
         double[] buf = new double[n];
+        double p1 = 0, p2 = 0, p3 = 0, pSub = 0;
         for (int i = 0; i < n; i++) {
             double t = i / SAMPLE_RATE;
             double env = 0.0;
-            if (t < 0.95) {
-                env = Math.min(1.0, t / 0.06) * Math.min(1.0, (0.95 - t) / 0.14);
-            } else if (t >= 1.25 && t < 2.25) {
-                double lt = t - 1.25;
-                env = Math.min(1.0, lt / 0.06) * Math.min(1.0, (1.0 - lt) / 0.18);
+            double bend = 1.0;
+            if (t < 1.10) {
+                env = Math.min(1.0, t / 0.07) * Math.min(1.0, (1.10 - t) / 0.22);
+                bend = 1.0 - 0.035 * (t / 1.10);
+            } else if (t >= 1.38 && t < 2.55) {
+                double lt = t - 1.38;
+                env = Math.min(1.0, lt / 0.07) * Math.min(1.0, (1.17 - lt) / 0.26);
+                bend = 1.0 - 0.055 * (lt / 1.17);
             }
             if (env > 0.0) {
-                // 不协和增四度低沉金属工业号角（148Hz + 209Hz 泛音）
-                double s1 = Math.sin(2 * Math.PI * 148.0 * t) * 0.48
-                        + Math.sin(2 * Math.PI * 296.0 * t) * 0.30
-                        + Math.sin(2 * Math.PI * 444.0 * t) * 0.18;
-                double s2 = Math.sin(2 * Math.PI * 209.0 * t) * 0.34
-                        + Math.sin(2 * Math.PI * 418.0 * t) * 0.22;
-                double tremor = 0.92 + 0.08 * Math.sin(2 * Math.PI * 16.0 * t);
-                buf[i] = Math.tanh((s1 + s2) * 1.45) * 0.62 * env * tremor;
+                // 不协和低沉压迫感三和弦雾号（110Hz + 155.5Hz 增四度 + 221Hz 失谐）
+                p1 += 2 * Math.PI * (110.0 * bend) / SAMPLE_RATE;
+                p2 += 2 * Math.PI * (155.56 * bend) / SAMPLE_RATE;
+                p3 += 2 * Math.PI * (221.4 * bend) / SAMPLE_RATE;
+                pSub += 2 * Math.PI * (55.0 * bend) / SAMPLE_RATE;
+                double tremor = 0.90 + 0.10 * Math.sin(2 * Math.PI * 11.0 * t);
+                double raw = hornWave(p1, 9) * 0.62 + hornWave(p2, 7) * 0.48
+                        + hornWave(p3, 6) * 0.34 + Math.sin(pSub) * 0.48;
+                buf[i] = Math.tanh(raw * 1.95) * 0.76 * env * tremor;
             }
         }
-        // 轻量设施走廊混响尾音
-        int delay = (int) (SAMPLE_RATE * 0.13);
-        for (int i = delay; i < n; i++) {
-            buf[i] = Math.max(-1.0, Math.min(1.0, buf[i] + buf[i - delay] * 0.26));
-        }
+        addIndustrialReverb(buf, 0.72);
         return encodePcm(buf);
     }
 
-    /** 游戏（参考科幻反应堆熔毁倒计时）：急促上升扫频 + 低频脉动 */
+    /** 游戏（参考科幻反应堆核心熔毁）：重低音心跳脉冲 + 急促尖啸上升扫频 */
     private static byte[] genBeaconMeltdownSweep() {
-        double dur = 1.4;
+        double dur = 1.5;
         int n = (int) (SAMPLE_RATE * dur);
         double[] buf = new double[n];
-        double phase = 0.0;
+        double p1 = 0, p2 = 0, pSub = 0;
         for (int i = 0; i < n; i++) {
             double t = i / SAMPLE_RATE;
-            double cyc = (t % 0.7) / 0.7;
-            double freq = 310.0 + 960.0 * Math.pow(cyc, 1.35);
-            phase += 2 * Math.PI * freq / SAMPLE_RATE;
-            double env = Math.min(1.0, cyc / 0.04) * Math.min(1.0, (1.0 - cyc) / 0.08);
-            double sub = Math.sin(2 * Math.PI * 110.0 * t) * 0.25;
-            double lead = Math.sin(phase) * 0.55 + Math.sin(2 * phase) * 0.25 + Math.sin(3 * phase) * 0.14;
-            buf[i] = Math.tanh((lead + sub) * 1.35) * 0.60 * env;
+            double cyc = (t % 0.75) / 0.75;
+            double freq = 240.0 + 1080.0 * Math.pow(cyc, 1.45);
+            p1 += 2 * Math.PI * freq / SAMPLE_RATE;
+            p2 += 2 * Math.PI * (freq * 1.018) / SAMPLE_RATE;
+            double subFreq = 85.0 * Math.pow(0.45, cyc);
+            pSub += 2 * Math.PI * subFreq / SAMPLE_RATE;
+            double env = Math.min(1.0, cyc / 0.03) * Math.min(1.0, (1.0 - cyc) / 0.08);
+            double subEnv = Math.exp(-cyc * 6.0);
+            double raw = (hornWave(p1, 6) * 0.6 + hornWave(p2, 5) * 0.45) * env + Math.sin(pSub) * 0.55 * subEnv;
+            buf[i] = Math.tanh(raw * 1.85) * 0.74;
         }
+        addIndustrialReverb(buf, 0.48);
         return encodePcm(buf);
     }
 
-    /** 游戏（参考星舰/太空站红色警戒）：经典双段金属扫频 Klaxon */
+    /** 游戏（参考星舰/太空站红色警戒）：经典金属双段上扬 Klaxon 急鸣 */
     private static byte[] genBeaconRedAlert() {
         double dur = 1.8;
         int n = (int) (SAMPLE_RATE * dur);
         double[] buf = new double[n];
-        double phase = 0.0;
+        double p1 = 0, p2 = 0;
         for (int i = 0; i < n; i++) {
             double t = i / SAMPLE_RATE;
             double local = -1.0;
-            if (t < 0.52) local = t / 0.52;
-            else if (t >= 0.68 && t < 1.20) local = (t - 0.68) / 0.52;
+            if (t < 0.48) local = t / 0.48;
+            else if (t >= 0.60 && t < 1.08) local = (t - 0.60) / 0.48;
             if (local >= 0.0) {
-                double freq = 420.0 + 540.0 * Math.sin(local * Math.PI * 0.85);
-                phase += 2 * Math.PI * freq / SAMPLE_RATE;
-                double env = Math.min(1.0, local / 0.06) * Math.min(1.0, (1.0 - local) / 0.12);
-                double s = Math.sin(phase) * 0.55 + Math.sin(2 * phase) * 0.28 + Math.sin(3 * phase) * 0.18;
-                buf[i] = Math.tanh(s * 1.4) * 0.58 * env;
+                // 经典星舰 Red Alert：从 410Hz 急速拉升至 1060Hz 后短促收尾
+                double freq = 410.0 + 650.0 * Math.pow(Math.sin(local * Math.PI * 0.72), 1.2);
+                p1 += 2 * Math.PI * freq / SAMPLE_RATE;
+                p2 += 2 * Math.PI * (freq * 1.50) / SAMPLE_RATE;
+                double env = Math.min(1.0, local / 0.05) * Math.min(1.0, (1.0 - local) / 0.10);
+                double raw = hornWave(p1, 7) * 0.68 + hornWave(p2, 4) * 0.36;
+                buf[i] = Math.tanh(raw * 1.90) * 0.72 * env;
             }
         }
+        addIndustrialReverb(buf, 0.52);
         return encodePcm(buf);
     }
 
-    /** 游戏（参考潜行/设施安保拦截）：锐利双连雷达锁定告警 */
+    /** 游戏（参考潜行/设施安保入侵）：锐利战术雷达双连锁定 + 低频警报底脉冲 */
     private static byte[] genBeaconSecurityBreach() {
-        double dur = 1.0;
+        double dur = 1.1;
         int n = (int) (SAMPLE_RATE * dur);
         double[] buf = new double[n];
+        double p = 0;
         for (int i = 0; i < n; i++) {
             double t = i / SAMPLE_RATE;
             double env = 0.0;
-            double freq = 1180.0;
-            if (t < 0.18) {
-                env = Math.min(1.0, t / 0.008) * Math.min(1.0, (0.18 - t) / 0.02);
-                freq = 1180.0;
-            } else if (t >= 0.24 && t < 0.46) {
-                double lt = t - 0.24;
-                env = Math.min(1.0, lt / 0.008) * Math.min(1.0, (0.22 - lt) / 0.025);
-                freq = 1620.0;
+            double freq = 1150.0;
+            if (t < 0.16) {
+                env = Math.min(1.0, t / 0.006) * Math.min(1.0, (0.16 - t) / 0.02);
+                freq = 1150.0 + (t / 0.16) * 280.0;
+            } else if (t >= 0.22 && t < 0.44) {
+                double lt = t - 0.22;
+                env = Math.min(1.0, lt / 0.006) * Math.min(1.0, (0.22 - lt) / 0.025);
+                freq = 1680.0 + (lt / 0.22) * 320.0;
             }
             if (env > 0.0) {
-                double s = Math.sin(2 * Math.PI * freq * t) * 0.68 + Math.sin(2 * Math.PI * freq * 1.5 * t) * 0.20;
-                buf[i] = s * 0.55 * env;
+                p += 2 * Math.PI * freq / SAMPLE_RATE;
+                double raw = hornWave(p, 5) * 0.72 + Math.sin(2 * Math.PI * 190.0 * t) * 0.28;
+                buf[i] = Math.tanh(raw * 1.70) * 0.68 * env;
             }
         }
+        addIndustrialReverb(buf, 0.36);
         return encodePcm(buf);
     }
 

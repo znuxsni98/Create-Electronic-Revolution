@@ -15,7 +15,12 @@ import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.ChatFormatting;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.TooltipFlag;
+import java.util.List;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
@@ -120,6 +125,21 @@ public class ControlTerminalBlock extends AbstractRackBlock {
             return terminal.getRedstoneOutputSignal();
         }
         return 0;
+    }
+
+    @Override
+    public void appendHoverText(ItemStack stack, @Nullable BlockGetter level, List<Component> tooltip, TooltipFlag flag) {
+        super.appendHoverText(stack, level, tooltip, flag);
+        CompoundTag beTag = BlockItem.getBlockEntityData(stack);
+        if (beTag != null && beTag.contains("NodeGraph", CompoundTag.TAG_COMPOUND)) {
+            CompoundTag graphTag = beTag.getCompound("NodeGraph");
+            int nodeCount = graphTag.getList("Nodes", CompoundTag.TAG_COMPOUND).size();
+            int fileCount = graphTag.getList("Files", CompoundTag.TAG_COMPOUND).size();
+            if (nodeCount > 0 || fileCount > 0) {
+                tooltip.add(Component.literal("已保存程序: " + Math.max(1, fileCount) + " 个文件 / " + nodeCount + " 个节点")
+                        .withStyle(ChatFormatting.AQUA));
+            }
+        }
     }
 
     @Override

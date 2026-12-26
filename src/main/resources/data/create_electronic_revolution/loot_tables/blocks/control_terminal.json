@@ -6,7 +6,30 @@
       "entries": [
         {
           "type": "minecraft:item",
-          "name": "create_electronic_revolution:control_terminal"
+          "name": "create_electronic_revolution:control_terminal",
+          "functions": [
+            {
+              "function": "minecraft:copy_nbt",
+              "source": "block_entity",
+              "ops": [
+                {
+                  "source": "NodeGraph",
+                  "target": "BlockEntityTag.NodeGraph",
+                  "op": "replace"
+                },
+                {
+                  "source": "GraphRev",
+                  "target": "BlockEntityTag.GraphRev",
+                  "op": "replace"
+                },
+                {
+                  "source": "AutoBoot",
+                  "target": "BlockEntityTag.AutoBoot",
+                  "op": "replace"
+                }
+              ]
+            }
+          ]
         }
       ],
       "conditions": [
