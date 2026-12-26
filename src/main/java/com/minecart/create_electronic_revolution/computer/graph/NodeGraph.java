@@ -29,6 +29,7 @@ public class NodeGraph {
         public int x, y, w, h;
         public String title;
         public int color; // ARGB 边框与底色主色调（渲染时自动加半透明）
+        public boolean pinned = false;
 
         public LabelBox(int id, int x, int y, int w, int h, String title, int color) {
             this.id = id;
@@ -41,7 +42,9 @@ public class NodeGraph {
         }
 
         public LabelBox copy() {
-            return new LabelBox(id, x, y, w, h, title, color);
+            LabelBox c = new LabelBox(id, x, y, w, h, title, color);
+            c.pinned = this.pinned;
+            return c;
         }
 
         public CompoundTag toNbt() {
@@ -53,6 +56,7 @@ public class NodeGraph {
             t.putInt("H", h);
             t.putString("Title", title == null ? "" : title);
             t.putInt("Color", color);
+            t.putBoolean("Pinned", pinned);
             return t;
         }
 
@@ -91,6 +95,7 @@ public class NodeGraph {
         public int x, y, w, h;
         public String text;
         public int color; // ARGB 便签纸底色
+        public boolean pinned = false;
 
         public StickyNote(int id, int x, int y, int w, int h, String text, int color) {
             this.id = id;
@@ -103,7 +108,9 @@ public class NodeGraph {
         }
 
         public StickyNote copy() {
-            return new StickyNote(id, x, y, w, h, text, color);
+            StickyNote c = new StickyNote(id, x, y, w, h, text, color);
+            c.pinned = this.pinned;
+            return c;
         }
 
         public CompoundTag toNbt() {
@@ -115,6 +122,7 @@ public class NodeGraph {
             t.putInt("H", h);
             t.putString("Text", text == null ? "" : text);
             t.putInt("Color", color);
+            t.putBoolean("Pinned", pinned);
             return t;
         }
 

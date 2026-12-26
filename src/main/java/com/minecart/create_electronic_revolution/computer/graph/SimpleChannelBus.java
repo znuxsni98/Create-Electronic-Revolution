@@ -246,6 +246,61 @@ public final class SimpleChannelBus {
         return dimMap == null ? null : dimMap.get(channelName.trim());
     }
 
+
+    /** CC 风格基础自由图形绘制指令（坐标系 0..100 映射至显示屏 W×H 屏幕区域） */
+    public record GfxDrawCmd(int kind, float x, float y, float x2, float y2, int color, String text, long tick) {
+        public static final int KIND_PIXEL = 0;
+        public static final int KIND_RECT = 1;
+        public static final int KIND_LINE = 2;
+        public static final int KIND_TEXT = 3;
+        public static final int KIND_IMAGE = 4;
+
+        public CompoundTag toNbt() {
+            CompoundTag t = new CompoundTag();
+            t.putInt("K", kind);
+            t.putFloat("X", x);
+            t.putFloat("Y", y);
+            t.putFloat("X2", x2);
+            t.putFloat("Y2", y2);
+            t.putInt("C", color);
+            t.putString("T", text == null ? "" : text);
+            return t;
+        }
+
+        public static GfxDrawCmd fromNbt(CompoundTag t) {
+            return new GfxDrawCmd(t.getInt("K"), t.getFloat("X"), t.getFloat("Y"),
+                    t.getFloat("X2"), t.getFloat("Y2"), t.getInt("C"), t.getString("T"), 0L);
+        }
+    }
+
+    private static final Map<ResourceKey<Level>, Map<String, Map<String, GfxDrawCmd>>> GFX_LAYERS = new ConcurrentHashMap<>();
+
+    public static void writeGfxCmd(Level level, String channelName, String slotKey, GfxDrawCmd cmd) {
+        if (level == null || channelName == null || channelName.isBlank() || cmd == null) return;
+        GFX_LAYERS.computeIfAbsent(level.dimension(), k -> new ConcurrentHashMap<>())
+                .computeIfAbsent(channelName.trim(), k -> new ConcurrentHashMap<>())
+                .put(slotKey, cmd);
+    }
+
+    public static java.util.List<GfxDrawCmd> readGfxCmds(Level level, String channelName) {
+        if (level == null || channelName == null || channelName.isBlank()) return java.util.List.of();
+        Map<String, Map<String, GfxDrawCmd>> dimMap = GFX_LAYERS.get(level.dimension());
+        if (dimMap == null) return java.util.List.of();
+        Map<String, GfxDrawCmd> chMap = dimMap.get(channelName.trim());
+        if (chMap == null || chMap.isEmpty()) return java.util.List.of();
+        long now = level.getGameTime();
+        java.util.List<GfxDrawCmd> out = new java.util.ArrayList<>();
+        chMap.entrySet().removeIf(e -> now - e.getValue().tick() > 40L);
+        out.addAll(chMap.values());
+        return out;
+    }
+
+    public static void clearGfxChannel(Level level, String channelName) {
+        if (level == null || channelName == null || channelName.isBlank()) return;
+        Map<String, Map<String, GfxDrawCmd>> dimMap = GFX_LAYERS.get(level.dimension());
+        if (dimMap != null) dimMap.remove(channelName.trim());
+    }
+
     public static void clearAll() {
         BUS.clear();
         STOCK_SNAPSHOTS.clear();
@@ -257,6 +312,7 @@ public final class SimpleChannelBus {
         DISPLAY_CONFIGS.clear();
         SPEAKER_VOLUMES.clear();
         SPEAKER_TRACKS.clear();
+        GFX_LAYERS.clear();
     }
 
     public static void writeText(Level level, String channelName, String text) {

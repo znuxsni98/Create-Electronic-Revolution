@@ -3,7 +3,6 @@ package com.minecart.create_electronic_revolution.wireless;
 import com.minecart.create_electronic_revolution.init.block.custom.wireless.CableHubBlock;
 import com.minecart.create_electronic_revolution.init.block.custom.wireless.SolidCableBlock;
 import com.minecart.create_electronic_revolution.init.blockentity.frontend.ControlConsoleBlockEntity;
-import com.minecart.create_electronic_revolution.init.blockentity.frontend.DisplayMonitorBlockEntity;
 import com.minecart.create_electronic_revolution.init.blockentity.rack.ControlTerminalBlockEntity;
 import com.minecart.create_electronic_revolution.init.blockentity.wireless.ConnectionPanelBlockEntity;
 import net.minecraft.core.BlockPos;
@@ -49,8 +48,6 @@ public final class CableNetworkManager {
                 boundPanels++;
             } else if (be instanceof ControlConsoleBlockEntity consoleBe) {
                 consoleBe.setWiredTerminal(terminalPos);
-            } else if (be instanceof DisplayMonitorBlockEntity monBe) {
-                monBe.setWiredTerminal(terminalPos);
             }
 
             // 1. 悬空节点线缆邻居（ICableEndpoint，最长 16 格）
@@ -71,8 +68,6 @@ public final class CableNetworkManager {
                 BlockEntity nbBe = level.getBlockEntity(nb);
                 if (nbBe instanceof ControlConsoleBlockEntity consoleBe) {
                     consoleBe.setWiredTerminal(terminalPos);
-                } else if (nbBe instanceof DisplayMonitorBlockEntity monBe) {
-                    monBe.setWiredTerminal(terminalPos);
                 }
                 if (visited.contains(nb)) continue;
                 BlockState ns = level.getBlockState(nb);

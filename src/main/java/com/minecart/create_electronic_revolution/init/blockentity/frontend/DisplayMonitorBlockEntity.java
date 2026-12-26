@@ -192,6 +192,26 @@ public class DisplayMonitorBlockEntity extends BlockEntity implements IHaveGoggl
     private long wiredRefreshTick = -1000L;
     private boolean signalOnline = true;
     private int lastHops = 0;
+    private long connectorLinkedTick = -1000L;
+    private final List<SimpleChannelBus.GfxDrawCmd> gfxCmds = new ArrayList<>();
+
+    public void markConnectorLinked(long gameTime, @Nullable String channel) {
+        DisplayMonitorBlockEntity ctrl = resolveController();
+        ctrl.connectorLinkedTick = gameTime;
+        if (channel != null && !channel.isBlank() && !channel.trim().equals(ctrl.monitorChannel)) {
+            ctrl.monitorChannel = channel.trim();
+            ctrl.setChanged();
+        }
+    }
+
+    public boolean isConnectorLinked() {
+        DisplayMonitorBlockEntity ctrl = resolveController();
+        return ctrl.level != null && (ctrl.level.getGameTime() - ctrl.connectorLinkedTick) <= 60L;
+    }
+
+    public List<SimpleChannelBus.GfxDrawCmd> getGfxCmds() {
+        return resolveController().gfxCmds;
+    }
 
     public boolean isEdgeSevered(Direction dir) {
         return (crafterSeveredMask & (1 << dir.get3DDataValue())) != 0;
@@ -295,9 +315,7 @@ public class DisplayMonitorBlockEntity extends BlockEntity implements IHaveGoggl
 
     protected DisplayMonitorBlockEntity(BlockEntityType<?> type, BlockPos pos, BlockState state) {
         super(type, pos, state);
-        rows.add(new MonitorRow("转速", "rpm", MODE_VALUE, "RPM", 256.0));
-        rows.add(new MonitorRow("应力", "bar_1", MODE_BAR, "%", 100.0));
-        rows.add(new MonitorRow("状态", "running", MODE_STATUS, "", 1.0));
+        // 默认空白屏幕，仅在接入网络连接器并由计算机节点驱动后显示内容
     }
 
     public boolean isController() { return controllerPos == null || controllerPos.equals(this.worldPosition); }
@@ -564,24 +582,25 @@ public class DisplayMonitorBlockEntity extends BlockEntity implements IHaveGoggl
             }
             return;
         }
+        boolean linked = isConnectorLinked();
         int cost = FE_PER_TILE_TICK * getSpanW() * getSpanH();
-        boolean nowPowered = energyStorage.getEnergyStored() >= cost;
-        if (nowPowered) {
-            // 直接消耗内部能量
+        boolean hasFe = energyStorage.getEnergyStored() >= cost;
+        if (hasFe) {
             int remaining = energyStorage.getEnergyStored() - cost;
-            CompoundTag tmp = new CompoundTag();
             energyStorage.deserializeNBT(net.minecraft.nbt.IntTag.valueOf(Math.max(0, remaining)));
         }
+        // 必须通过网络连接器接入才可点亮并接收数据（支持连接器直供信号或外接 FE）
+        boolean nowPowered = linked;
         boolean powerChanged = (nowPowered != this.powered);
         this.powered = nowPowered;
 
         tickCounter++;
         if (powerChanged) {
+            if (!nowPowered) {
+                this.gfxCmds.clear();
+            }
             setChanged();
             syncToTrackingClients();
-        }
-        if (tickCounter == 1 || tickCounter % 20 == 0) {
-            syncMonitorNetworkNow(level, pos);
         }
         if (tickCounter % 5 != 0) {
             return;
@@ -678,6 +697,13 @@ public class DisplayMonitorBlockEntity extends BlockEntity implements IHaveGoggl
                 row.liveValue = next;
                 changed = true;
             }
+        }
+        // 拉取 CC 风格自由图形指令（画点/矩形/线段/定位文本/图片）
+        List<SimpleChannelBus.GfxDrawCmd> freshGfx = SimpleChannelBus.readGfxCmds(level, monitorChannel);
+        if (freshGfx.size() != this.gfxCmds.size() || !freshGfx.isEmpty()) {
+            this.gfxCmds.clear();
+            this.gfxCmds.addAll(freshGfx);
+            changed = true;
         }
         return changed;
     }
@@ -786,6 +812,9 @@ public class DisplayMonitorBlockEntity extends BlockEntity implements IHaveGoggl
             list.add(row.toNbt());
         }
         tag.put("Rows", list);
+        ListTag gfxList = new ListTag();
+        for (SimpleChannelBus.GfxDrawCmd cmd : gfxCmds) gfxList.add(cmd.toNbt());
+        tag.put("GfxCmds", gfxList);
     }
 
     @Override
@@ -813,6 +842,11 @@ public class DisplayMonitorBlockEntity extends BlockEntity implements IHaveGoggl
             this.controllerPos = new BlockPos(tag.getInt("CtrlX"), tag.getInt("CtrlY"), tag.getInt("CtrlZ"));
         } else {
             this.controllerPos = null;
+        }
+        this.gfxCmds.clear();
+        if (tag.contains("GfxCmds", Tag.TAG_LIST)) {
+            ListTag gl = tag.getList("GfxCmds", Tag.TAG_COMPOUND);
+            for (int i = 0; i < gl.size(); i++) this.gfxCmds.add(SimpleChannelBus.GfxDrawCmd.fromNbt(gl.getCompound(i)));
         }
         if (tag.contains("Rows", Tag.TAG_LIST)) {
             this.rows.clear();

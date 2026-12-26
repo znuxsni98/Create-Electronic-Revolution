@@ -111,14 +111,36 @@ public class CreateStyleButton extends Button {
         }
 
         Font font = Minecraft.getInstance().font;
-        String label = this.getMessage().getString();
-        int maxTextW = w - 6 - textLeftPad;
-        if (font.width(label) > maxTextW) {
-            label = font.plainSubstrByWidth(label, Math.max(4, maxTextW - 6)) + "..";
+        String text = getMessage().getString();
+        int leftPad = (accentColor != 0) ? 6 : 3;
+        int rightPad = 3;
+        int availW = Math.max(4, w - leftPad - rightPad);
+        int textW = font.width(text);
+        int ty = y + (h - 8) / 2;
+
+        if (textW <= availW) {
+            int tx = x + leftPad + (availW - textW) / 2;
+            gui.drawString(font, text, tx, ty, textColor, style != Style.BRASS && !selected);
+        } else {
+            // 长文字自动左右往返平滑滚动（带两端停顿与裁剪）
+            int overflow = textW - availW;
+            double speedPxPerSec = 26.0;
+            double travelSec = overflow / speedPxPerSec;
+            double pauseSec = 0.85;
+            double halfCycle = pauseSec + travelSec + pauseSec;
+            double t = ((System.currentTimeMillis() / 1000.0) % (halfCycle * 2.0));
+            double frac;
+            if (t < halfCycle) {
+                double lt = t - pauseSec;
+                frac = Math.max(0.0, Math.min(1.0, lt / Math.max(0.01, travelSec)));
+            } else {
+                double lt = (t - halfCycle) - pauseSec;
+                frac = 1.0 - Math.max(0.0, Math.min(1.0, lt / Math.max(0.01, travelSec)));
+            }
+            int scrollX = (int) Math.round(overflow * frac);
+            gui.enableScissor(x + leftPad, y + 1, x + w - rightPad, y + h - 1);
+            gui.drawString(font, text, x + leftPad - scrollX, ty, textColor, style != Style.BRASS && !selected);
+            gui.disableScissor();
         }
-        int tw = font.width(label);
-        int tx = x + textLeftPad + (w - textLeftPad - tw) / 2;
-        int ty = y + (h - font.lineHeight) / 2 + 1;
-        gui.drawString(font, label, tx, ty, textColor, style != Style.BRASS && !selected);
     }
 }

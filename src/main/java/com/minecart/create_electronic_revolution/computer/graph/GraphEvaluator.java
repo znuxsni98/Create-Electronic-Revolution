@@ -434,7 +434,7 @@ public class GraphEvaluator {
                         dirty.add(node.id);
                     }
                 }
-                case DELAY, PULSE, CLOCK, SMOOTH, CREATE_LINK_IN, EDGE_DETECT, RISING_EDGE, FALLING_EDGE, INTEGRATOR, PID, RANDOM, MEM_HOLD, DIFF, SUBGRAPH, CHAT_READ, FILE_CALL, FILE_INPUT, FILE_BUS_RECV -> dirty.add(node.id);
+                case DELAY, PULSE, CLOCK, SMOOTH, CREATE_LINK_IN, EDGE_DETECT, RISING_EDGE, FALLING_EDGE, INTEGRATOR, PID, RANDOM, MEM_HOLD, DIFF, SUBGRAPH, CHAT_READ, FILE_CALL, FILE_INPUT, FILE_OUTPUT, FILE_BUS_SEND, FILE_BUS_RECV, NET_DEVICE_ACTUATE, CHANNEL_OUT, DISPLAY_WRITE, GFX_PIXEL, GFX_RECT, GFX_LINE, GFX_TEXT, GFX_IMAGE, AUDIO_PLAY_IMPORT -> dirty.add(node.id);
                 default -> {
                 }
             }
@@ -596,6 +596,52 @@ public class GraphEvaluator {
                 if (hasIn && node.textParam != null && !node.textParam.isBlank()) {
                     SimpleChannelBus.write(level, node.textParam, in[0]);
                 }
+            } else if (node.type == NodeType.GFX_PIXEL || node.type == NodeType.GFX_RECT
+                    || node.type == NodeType.GFX_LINE || node.type == NodeType.GFX_TEXT || node.type == NodeType.GFX_IMAGE) {
+                String raw = (node.textParam == null || node.textParam.isBlank()) ? "main" : node.textParam.trim();
+                int sep = raw.indexOf('|');
+                String ch = sep >= 0 ? raw.substring(0, sep).trim() : raw;
+                String payload = sep >= 0 ? raw.substring(sep + 1).trim() : "";
+                if (!ch.isEmpty() && level != null) {
+                    long gt = level.getGameTime();
+                    String slot = "n_" + node.id;
+                    if (node.type == NodeType.GFX_PIXEL) {
+                        int col = resolveGfxColor(in.length > 2 ? in[2] : 0x55FF99);
+                        SimpleChannelBus.writeGfxCmd(level, ch, slot,
+                                new SimpleChannelBus.GfxDrawCmd(SimpleChannelBus.GfxDrawCmd.KIND_PIXEL,
+                                        (float) in[0], (float) in[1], 1.5F, 1.5F, col, "", gt));
+                    } else if (node.type == NodeType.GFX_RECT) {
+                        int col = resolveGfxColor(in.length > 4 ? in[4] : 0x55FF99);
+                        SimpleChannelBus.writeGfxCmd(level, ch, slot,
+                                new SimpleChannelBus.GfxDrawCmd(SimpleChannelBus.GfxDrawCmd.KIND_RECT,
+                                        (float) in[0], (float) in[1], (float) in[2], (float) in[3], col, "", gt));
+                    } else if (node.type == NodeType.GFX_LINE) {
+                        int col = resolveGfxColor(in.length > 4 ? in[4] : 0x55FF99);
+                        SimpleChannelBus.writeGfxCmd(level, ch, slot,
+                                new SimpleChannelBus.GfxDrawCmd(SimpleChannelBus.GfxDrawCmd.KIND_LINE,
+                                        (float) in[0], (float) in[1], (float) in[2], (float) in[3], col, "", gt));
+                    } else if (node.type == NodeType.GFX_TEXT) {
+                        int col = resolveGfxColor(in.length > 2 ? in[2] : 0xFFFFFF);
+                        String txt = payload.isEmpty() ? "TEXT" : payload;
+                        SimpleChannelBus.writeGfxCmd(level, ch, slot,
+                                new SimpleChannelBus.GfxDrawCmd(SimpleChannelBus.GfxDrawCmd.KIND_TEXT,
+                                        (float) in[0], (float) in[1], 0F, 0F, col, txt, gt));
+                    } else if (node.type == NodeType.GFX_IMAGE) {
+                        float w = in.length > 2 && in[2] > 0.1 ? (float) in[2] : 100.0F;
+                        float h = in.length > 3 && in[3] > 0.1 ? (float) in[3] : 100.0F;
+                        SimpleChannelBus.writeGfxCmd(level, ch, slot,
+                                new SimpleChannelBus.GfxDrawCmd(SimpleChannelBus.GfxDrawCmd.KIND_IMAGE,
+                                        (float) in[0], (float) in[1], w, h, 0xFFFFFFFF, payload, gt));
+                    }
+                }
+            } else if (node.type == NodeType.AUDIO_PLAY_IMPORT) {
+                boolean hasIn = node.inlineConstA || connectedInputPins.contains(node.id + ":0");
+                if (hasIn && in.length > 0 && in[0] >= 0.5 && node.textParam != null && !node.textParam.isBlank()) {
+                    float vol = (in.length > 1 && in[1] > 0.01) ? (float) in[1] : 0.85F;
+                    String fn = node.textParam.trim();
+                    net.minecraftforge.fml.DistExecutor.unsafeRunWhenOn(net.minecraftforge.api.distmarker.Dist.CLIENT,
+                            () -> () -> com.minecart.create_electronic_revolution.client.media.MediaAssetManager.playImportedAudio(fn, vol));
+                }
             } else if (node.type == NodeType.DISPLAY_TEXT) {
                 boolean hasIn = node.inlineConstA || connectedInputPins.contains(node.id + ":0");
                 if (hasIn && in[0] >= 0.5 && node.textParam != null && !node.textParam.isBlank()) {
@@ -712,6 +758,22 @@ public class GraphEvaluator {
             autoDispatchSubnets(level, graph, incomingRedstone, timingUnlocked, false);
         }
         this.initialized = true;
+    }
+
+
+    private static int resolveGfxColor(double raw) {
+        int iv = (int) Math.round(raw);
+        if (iv <= 0) return 0xFF55FF99;
+        if (iv <= 15) {
+            int[] ccPalette = {
+                    0xFFF0F0F0, 0xFFF2B233, 0xFFE57FD8, 0xFF99B2F2,
+                    0xFFDEDE6C, 0xFF7FCC19, 0xFFF2B2CC, 0xFF4C4C4C,
+                    0xFF999999, 0xFF4C99B2, 0xFFB266E5, 0xFF3366CC,
+                    0xFF7F664C, 0xFF57A64E, 0xFFCC4C4C, 0xFF191919
+            };
+            return ccPalette[iv & 15];
+        }
+        return 0xFF000000 | (iv & 0x00FFFFFF);
     }
 
     private double computeNode(Level level, GraphNode node, double[] in, int incomingRedstone) {
@@ -1111,7 +1173,7 @@ public class GraphEvaluator {
                 }
                 yield 0.0;
             }
-            case FILE_CALL, FILE_INPUT, FILE_OUTPUT, SUBGRAPH, BUS_HUB, GROUP_DEVICE_READ, GROUP_DEVICE_ACTUATE -> 0.0;
+            case FILE_CALL, FILE_INPUT, FILE_OUTPUT, SUBGRAPH, BUS_HUB, GROUP_DEVICE_READ, GROUP_DEVICE_ACTUATE, GFX_PIXEL, GFX_RECT, GFX_LINE, GFX_TEXT, GFX_IMAGE, AUDIO_PLAY_IMPORT -> 0.0;
         };
     }
 
@@ -1464,19 +1526,26 @@ public class GraphEvaluator {
                 subEval.recompile(item.parsed());
                 fileCallNbtHash.put(callKey, nbtHash);
             }
-            // 先保证子网自身声明的变量（默认转速/每转应力/默认顺序）生效，再补充主网共享变量
+            // 严格隔离每个子网自身的声明变量：修改子网变量立即刷新，且不向其他子网串扰
+            Set<String> ownDeclared = item.parsed().getDeclaredVariables().keySet();
             for (Map.Entry<String, Double> ve : item.parsed().getDeclaredVariables().entrySet()) {
-                subEval.variables.putIfAbsent(ve.getKey(), ve.getValue());
+                subEval.variables.put(ve.getKey(), ve.getValue());
             }
             for (Map.Entry<String, Double> ve : this.variables.entrySet()) {
-                subEval.variables.putIfAbsent(ve.getKey(), ve.getValue());
+                if (!ownDeclared.contains(ve.getKey())) {
+                    subEval.variables.putIfAbsent(ve.getKey(), ve.getValue());
+                }
             }
             subEval.internalBus.putAll(this.internalBus);
             // 对齐子网 file_input 引脚顺序：[0]=最终顺位, [1]=剩余应力预算, [2]=无序默认倍率(1.0), [3]=主网总开关
             subEval.fileCallArgs = new double[]{finalOrder, remBudget, 1.0, masterEn};
             subEval.fileCallResults = new double[]{remBudget, 0.0, 0.0};
             subEval.evaluate(level, item.parsed(), incomingRedstone, timingUnlocked);
-            this.variables.putAll(subEval.variables);
+            for (Map.Entry<String, Double> ve : subEval.variables.entrySet()) {
+                if (!ownDeclared.contains(ve.getKey())) {
+                    this.variables.put(ve.getKey(), ve.getValue());
+                }
+            }
             this.internalBus.putAll(subEval.internalBus);
             if (item.isActive()) {
                 this.lastOutputs.clear();

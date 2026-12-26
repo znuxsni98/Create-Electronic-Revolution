@@ -69,6 +69,11 @@ public class CableHubBlockEntity extends BlockEntity implements ICableEndpoint, 
         if (level == null || level.isClientSide) return;
         if (++scanTicker < 20) return;
         scanTicker = 0;
+        forceScanNow();
+    }
+
+    public int forceScanNow() {
+        if (level == null || level.isClientSide) return connectedPanelCount;
         BlockPos term = CableNetworkManager.findAdjacentTerminal(level, worldPosition);
         int count = term != null ? CableNetworkManager.scanAndBindFromHub(level, worldPosition, term) : 0;
         if (!java.util.Objects.equals(term, linkedTerminal) || count != connectedPanelCount) {
@@ -77,6 +82,7 @@ public class CableHubBlockEntity extends BlockEntity implements ICableEndpoint, 
             setChanged();
             syncToClients();
         }
+        return connectedPanelCount;
     }
 
     @Override

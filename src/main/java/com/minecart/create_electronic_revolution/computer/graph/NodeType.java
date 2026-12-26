@@ -94,18 +94,24 @@ public enum NodeType {
     INTEGRATOR("integrator", Category.TIMING, true, new String[]{"增量", "复位"}, new String[]{"累计"}),
 
     // ===== 4.5 显示 / 音频 (Display & Audio) =====
-    SPEAKER_BROADCAST("speaker_broadcast", Category.DISPLAY_AUDIO, false, new String[]{"触发"}, new String[]{}),
-    SPEAKER_VOLUME("speaker_volume", Category.DISPLAY_AUDIO, false, new String[]{"音量"}, new String[]{}),
-    SPEAKER_TRACK("speaker_track", Category.DISPLAY_AUDIO, false, new String[]{"曲目"}, new String[]{}),
-    BEACON_CONTROL("beacon_control", Category.DISPLAY_AUDIO, false, new String[]{"开关"}, new String[]{}),
-    DISPLAY_CONFIG("display_config", Category.DISPLAY_AUDIO, false, new String[]{"启用"}, new String[]{}),
-    DISPLAY_WRITE("display_write", Category.DISPLAY_AUDIO, false, new String[]{"数值"}, new String[]{}),
-    DISPLAY_BAR("display_bar", Category.DISPLAY_AUDIO, false, new String[]{"当前", "满值"}, new String[]{"百分比"}),
-    DISPLAY_STATUS("display_status", Category.DISPLAY_AUDIO, false, new String[]{"状态"}, new String[]{}),
-    DISPLAY_TEXT("display_text", Category.DISPLAY_AUDIO, false, new String[]{"触发"}, new String[]{}),
-    DISPLAY_TITLE("display_title", Category.DISPLAY_AUDIO, false, new String[]{"触发"}, new String[]{}),
-    DISPLAY_THEME("display_theme", Category.DISPLAY_AUDIO, false, new String[]{"告警"}, new String[]{}),
-    DISPLAY_CLEAR("display_clear", Category.DISPLAY_AUDIO, false, new String[]{"息屏"}, new String[]{}),
+    SPEAKER_BROADCAST("speaker_broadcast", Category.AUDIO, false, new String[]{"触发"}, new String[]{}),
+    SPEAKER_VOLUME("speaker_volume", Category.AUDIO, false, new String[]{"音量"}, new String[]{}),
+    SPEAKER_TRACK("speaker_track", Category.AUDIO, false, new String[]{"曲目"}, new String[]{}),
+    AUDIO_PLAY_IMPORT("audio_play_import", Category.AUDIO, false, new String[]{"触发", "音量"}, new String[]{}),
+    BEACON_CONTROL("beacon_control", Category.AUDIO, false, new String[]{"开关"}, new String[]{}),
+    DISPLAY_CONFIG("display_config", Category.DISPLAY, false, new String[]{"启用"}, new String[]{}),
+    DISPLAY_WRITE("display_write", Category.DISPLAY, false, new String[]{"数值"}, new String[]{}),
+    DISPLAY_BAR("display_bar", Category.DISPLAY, false, new String[]{"当前", "满值"}, new String[]{"百分比"}),
+    DISPLAY_STATUS("display_status", Category.DISPLAY, false, new String[]{"状态"}, new String[]{}),
+    DISPLAY_TEXT("display_text", Category.DISPLAY, false, new String[]{"触发"}, new String[]{}),
+    DISPLAY_TITLE("display_title", Category.DISPLAY, false, new String[]{"触发"}, new String[]{}),
+    DISPLAY_THEME("display_theme", Category.DISPLAY, false, new String[]{"告警"}, new String[]{}),
+    DISPLAY_CLEAR("display_clear", Category.DISPLAY, false, new String[]{"息屏"}, new String[]{}),
+    GFX_PIXEL("gfx_pixel", Category.DISPLAY, false, new String[]{"X", "Y", "颜色"}, new String[]{}),
+    GFX_RECT("gfx_rect", Category.DISPLAY, false, new String[]{"X", "Y", "宽", "高", "颜色"}, new String[]{}),
+    GFX_LINE("gfx_line", Category.DISPLAY, false, new String[]{"X1", "Y1", "X2", "Y2", "颜色"}, new String[]{}),
+    GFX_TEXT("gfx_text", Category.DISPLAY, false, new String[]{"X", "Y", "颜色"}, new String[]{}),
+    GFX_IMAGE("gfx_image", Category.DISPLAY, false, new String[]{"X", "Y", "宽", "高"}, new String[]{}),
 
     // ===== 5. 调试 (Debug) =====
     PROBE("probe", Category.DEBUG, false, new String[]{"监测"}, new String[]{"透传"}),
@@ -136,8 +142,8 @@ public enum NodeType {
     GROUP_DEVICE_READ("group_device_read", Category.NETWORK, false, new String[]{}, new String[]{"设备1", "设备2", "设备3", "设备4"}),
     GROUP_DEVICE_ACTUATE("group_device_actuate", Category.NETWORK, false, new String[]{"设备1", "设备2", "设备3", "设备4"}, new String[]{}),
     BUS_HUB("bus_hub", Category.MODULE, false, new String[]{"口1", "口2", "口3", "口4", "口5", "口6"}, new String[]{"口1", "口2", "口3", "口4", "口5", "口6"}),
-    MOUNT_POSE("mount_pose", Category.DISPLAY_AUDIO, false, new String[]{"动作号", "触发"}, new String[]{}),
-    MOUNT_ANGLE("mount_angle", Category.DISPLAY_AUDIO, false, new String[]{"偏航Yaw", "俯仰Pitch"}, new String[]{});
+    MOUNT_POSE("mount_pose", Category.DISPLAY, false, new String[]{"动作号", "触发"}, new String[]{}),
+    MOUNT_ANGLE("mount_angle", Category.DISPLAY, false, new String[]{"偏航Yaw", "俯仰Pitch"}, new String[]{});
 
     public enum Category {
         IO("io", 0xFF4A6B82),
@@ -145,7 +151,8 @@ public enum NodeType {
         LOGIC("logic", 0xFF517552),
         TIMING("timing", 0xFF795694),
         NETWORK("network", 0xFF3E7A7C),
-        DISPLAY_AUDIO("display_audio", 0xFF9E5A7B),
+        DISPLAY("display", 0xFF3E7A9E),
+        AUDIO("audio", 0xFF9E5A7B),
         DATA("data", 0xFF3E7A62),
         DEBUG("debug", 0xFF6B5344),
         MODULE("module", 0xFF8C5B38);
@@ -257,6 +264,12 @@ public enum NodeType {
             case DISPLAY_STATUS -> "将布尔信号转换为 0/1 并写入指定显示屏状态灯频道";
             case DISPLAY_TITLE -> "当触发信号有效时动态修改目标显示屏的顶部标题（格式：频道|标题）";
             case DISPLAY_THEME -> "控制指定显示屏频道的主题色（0=绿 1=黄 2=蓝 3=红，或逻辑告警自动切红）";
+            case GFX_PIXEL -> "在显示屏坐标 (0~100) 绘制单个像素点（颜色为十六进制整数或预设色号）";
+            case GFX_RECT -> "在显示屏坐标 (0~100) 绘制自由矩形色块（CC 电脑风格基础图形）";
+            case GFX_LINE -> "在显示屏两点 (X1,Y1)-(X2,Y2) 之间绘制直线";
+            case GFX_TEXT -> "在显示屏任意坐标 (X,Y) 绘制自由定位文本（参数填 频道|文本）";
+            case GFX_IMAGE -> "在显示屏绘制导入的 PNG 图片（放入 config/create_electronic_revolution/images/，参数填 频道|文件名）";
+            case AUDIO_PLAY_IMPORT -> "播放导入的 WAV 音频（放入 config/create_electronic_revolution/audio/，参数填 文件名）";
             case DISPLAY_CLEAR -> "当息屏信号 >= 0.5 时熄灭或清空指定频道工业显示器";
             case CREATE_LINK_OUT -> "向机械动力无线红石网络发射信号";
             case CREATE_LINK_IN -> "监听机械动力无线红石网络信号";

@@ -515,7 +515,7 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
         int catY = y + TOP_BAR_H + 5;
         int catBaseX = x + TOOL_STRIP_W + 4;
         int visibleCollapsedCount = 4;
-        int flyoutBaseX = x + TOOL_STRIP_W + PALETTE_W + 4;
+        int flyoutBaseX = x + TOOL_STRIP_W + PALETTE_W + 1;
         for (int i = 0; i < categoryOrder.size(); i++) {
             final int slotIdx = i;
             NodeType.Category cat = categoryOrder.get(i);
@@ -794,13 +794,9 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
                     WirelessNetworkManager.NetworkDeviceInfo dev = devMap.get(row.itemKey());
                     if (dev == null) continue;
                     boolean inGroup = row.depth() > 0;
-                    boolean isLastChild = inGroup && (rIdx + 1 >= flatDevRows.size()
-                            || flatDevRows.get(rIdx + 1).isGroup()
-                            || flatDevRows.get(rIdx + 1).depth() < row.depth());
-                    String treePrefix = inGroup ? (isLastChild ? "└" : "├") : "";
+                    String treePrefix = "";
                     String displayName = (dev.frequency() != null && !dev.frequency().isBlank()) ? dev.frequency().trim() : dev.label();
-                    int maxCh = inGroup ? 5 : 6;
-                    String shortLabel = displayName.length() > maxCh ? displayName.substring(0, maxCh) + ".." : displayName;
+                    String shortLabel = displayName;
                     int itemX = baseX + rowIndent;
                     int availW = Math.max(40, fullW - rowIndent);
                     if (!dev.bound()) {
@@ -1723,7 +1719,7 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
     }
 
     private int sidebarToggleX() { return canvasLeft(); }
-    private int sidebarToggleY() { return canvasTop() + 4; }
+    private int sidebarToggleY() { return (categoryBarExpanded && !sidebarHidden) ? (canvasTop() + 56) : (canvasTop() + 4); }
     private static final int SIDEBAR_TOGGLE_W = 12;
     private static final int SIDEBAR_TOGGLE_H = 22;
 
@@ -2775,6 +2771,13 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
         if (button == 0 && !Screen.hasControlDown()) {
             NodeGraph.StickyNote hitNote = findStickyNoteAt(target, wx, wy);
             if (hitNote != null) {
+                // 右上角图钉固定按钮（点击切换固定状态）
+                if (wx >= hitNote.x + hitNote.w - 13 && wy <= hitNote.y + 12) {
+                    hitNote.pinned = !hitNote.pinned;
+                    syncGraphToServer();
+                    showToast(hitNote.pinned ? "便签已固定（取消固定后可移动）" : "便签已取消固定");
+                    return true;
+                }
                 long now = System.currentTimeMillis();
                 if (lastStickyClickId == hitNote.id && (now - lastStickyClickMs) <= 360L) {
                     lastStickyClickId = -1;
@@ -2783,6 +2786,9 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
                 }
                 lastStickyClickId = hitNote.id;
                 lastStickyClickMs = now;
+                if (hitNote.pinned) {
+                    return true;
+                }
                 draggingStickyNote = hitNote;
                 dragStartWorldX = wx;
                 dragStartWorldY = wy;
@@ -2797,6 +2803,16 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
         if (button == 0 && !Screen.hasControlDown()) {
             NodeGraph.LabelBox hitLabel = findLabelBoxAt(target, wx, wy);
             if (hitLabel != null) {
+                // 右上角图钉固定按钮（点击切换固定状态）
+                if (wx >= hitLabel.x + hitLabel.w - 14 && wy <= hitLabel.y + 14) {
+                    hitLabel.pinned = !hitLabel.pinned;
+                    syncGraphToServer();
+                    showToast(hitLabel.pinned ? "标签框已固定（取消固定后可移动）" : "标签框已取消固定");
+                    return true;
+                }
+                if (hitLabel.pinned) {
+                    return false;
+                }
                 boolean onResizeHandle = wx >= hitLabel.x + hitLabel.w - 12 && wy >= hitLabel.y + hitLabel.h - 12;
                 if (onResizeHandle) {
                     resizingLabelBox = hitLabel;
@@ -4185,6 +4201,11 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
             gui.fill(box.x + box.w - 1, box.y, box.x + box.w, box.y + box.h, border);
             String title = (box.title == null || box.title.isEmpty()) ? "标签框" : box.title;
             gui.drawString(this.font, Component.literal(title), box.x + 4, box.y + 3, 0xFFFFFFFF, true);
+            // 右上角固定图钉图标（风格同节点 ? 图标，固定后金色高亮）
+            int px = box.x + box.w - 12;
+            int py = box.y + 2;
+            gui.fill(px, py, px + 10, py + 10, box.pinned ? 0xCC7A5618 : 0x661E1812);
+            gui.drawString(this.font, box.pinned ? "固" : "○", px + 1, py + 1, box.pinned ? 0xFFFFE066 : 0xFFB8B0A0, false);
             // 右下角缩放拖拽手柄
             int hx = box.x + box.w - 8;
             int hy = box.y + box.h - 8;
@@ -4269,6 +4290,10 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
             // 右下角折角装饰
             gui.fill(note.x + note.w - 7, note.y + note.h - 7, note.x + note.w - 1, note.y + note.h - 1, headerCol);
             gui.drawString(this.font, "便签", note.x + 4, note.y + 2, 0xFF3A2C1A, false);
+            int npx = note.x + note.w - 12;
+            int npy = note.y + 1;
+            gui.fill(npx, npy, npx + 10, npy + 10, note.pinned ? 0xCC7A5618 : 0x443A2C1A);
+            gui.drawString(this.font, note.pinned ? "固" : "○", npx + 1, npy + 1, note.pinned ? 0xFFFFE066 : 0xFF4A3A24, false);
 
             // 多行自动换行文本
             String rawText = (note.text == null || note.text.isEmpty()) ? "双击或右键编辑便签" : note.text;

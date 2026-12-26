@@ -3,6 +3,7 @@ package com.minecart.create_electronic_revolution.init.blockentity.wireless;
 import com.minecart.create_electronic_revolution.init.block.custom.wireless.NetworkConnectorBlock;
 import com.minecart.create_electronic_revolution.init.blockentity.frontend.ControlConsoleBlockEntity;
 import com.minecart.create_electronic_revolution.init.blockentity.frontend.DirectionalStressometerBlockEntity;
+import com.minecart.create_electronic_revolution.init.blockentity.frontend.DisplayMonitorBlockEntity;
 import com.minecart.create_electronic_revolution.init.item.custom.NetworkConnectorItem;
 import com.minecart.create_electronic_revolution.wireless.WirelessNetworkManager;
 
@@ -256,7 +257,8 @@ public class NetworkConnectorBlockEntity extends BlockEntity
                     || targetBe instanceof SpeedControllerBlockEntity
                     || (!(targetBe instanceof StressGaugeBlockEntity) && !(targetBe instanceof DirectionalStressometerBlockEntity) && targetBe instanceof KineticBlockEntity);
             case MODE_ACTUATE_SPEED_RPM -> targetBe instanceof SpeedControllerBlockEntity;
-            case MODE_ACTUATE_DISPLAY -> targetBe instanceof FlapDisplayBlockEntity
+            case MODE_ACTUATE_DISPLAY -> targetBe instanceof DisplayMonitorBlockEntity
+                    || targetBe instanceof FlapDisplayBlockEntity
                     || targetBe instanceof NixieTubeBlockEntity
                     || targetBe instanceof SignBlockEntity;
             case MODE_READ_STOCK_TOTAL, MODE_READ_STOCK_TYPES -> targetBe instanceof StockCheckingBlockEntity
@@ -508,6 +510,13 @@ public class NetworkConnectorBlockEntity extends BlockEntity
             case MODE_READ_STRESS_CAPACITY -> readKineticStressCapacity(targetBe).orElse(0.0);
             case MODE_READ_STRESS_REMAINING -> readKineticStressRemaining(targetBe).orElse(0.0);
             case MODE_READ_STRESS_USED -> readKineticStressUsed(targetBe).orElse(0.0);
+            case MODE_ACTUATE_DISPLAY -> {
+                if (targetBe instanceof DisplayMonitorBlockEntity mon && level != null) {
+                    mon.markConnectorLinked(level.getGameTime(), this.frequency);
+                    yield 1.0;
+                }
+                yield 0.0;
+            }
             case MODE_READ_CLUTCH_TRIPPED -> CreateConnectedCompat.readClutchTripped(level, targetPos, targetBe);
             case MODE_READ_BATTERY_PCT -> CreateConnectedCompat.readBatteryChargePct(targetBe);
             case MODE_READ_OVERSTRESSED -> readKineticOverStressed(targetBe).orElse(0.0);

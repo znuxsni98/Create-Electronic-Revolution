@@ -79,7 +79,7 @@ public class NetworkConnectorScreen extends Screen {
         List<SourceGroup> groups = new ArrayList<>();
 
         if (be.isModeRecommendedForAttached(NetworkConnectorBlockEntity.MODE_ACTUATE_DISPLAY)) {
-            groups.add(new SourceGroup("显示目标写入", List.of(
+            groups.add(new SourceGroup("显示屏 / 显示目标", List.of(
                     new MetricOption(NetworkConnectorBlockEntity.MODE_ACTUATE_DISPLAY, "写入显示文本 / 数值")
             ), true));
         }

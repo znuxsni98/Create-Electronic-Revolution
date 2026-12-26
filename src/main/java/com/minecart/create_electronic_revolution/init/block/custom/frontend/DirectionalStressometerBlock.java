@@ -2,11 +2,15 @@ package com.minecart.create_electronic_revolution.init.block.custom.frontend;
 
 import com.minecart.create_electronic_revolution.init.ModBlockEntities;
 import com.minecart.create_electronic_revolution.init.blockentity.frontend.DirectionalStressometerBlockEntity;
+import com.simibubi.create.content.equipment.wrench.IWrenchable;
 import com.simibubi.create.content.kinetics.base.DirectionalKineticBlock;
+import com.simibubi.create.content.kinetics.base.KineticBlockEntity;
 import com.simibubi.create.foundation.block.IBE;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.world.InteractionResult;
 import net.minecraft.world.item.context.BlockPlaceContext;
+import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.LevelReader;
@@ -20,11 +24,11 @@ import net.minecraft.world.phys.shapes.VoxelShape;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * 单向应力表方块（[-<-]）：
+ * 单向应力表方块（双面表 [-<-]）：
  * <ul>
- *   <li>传动轴沿 {@code FACING} 轴线贯穿两侧（-），表体带方向箭头指向 {@code FACING}（<-）；</li>
- *   <li>仅统计箭头指向那一侧连通支路的应力消耗量（SU），并实时计算「箭头方向消耗 / 全网总消耗 × 100%」；</li>
- *   <li>支持工程师护目镜、红石比较器（按消耗占比 0~15 输出）与网络连接器直接读取。</li>
+ *   <li>传动轴沿 {@code FACING} 轴线贯穿两侧，两侧垂直面配有官方双面应力表盘，顶/底带方向箭头指向 {@code FACING}；</li>
+ *   <li>扳手右键传动轴端面可一键反转箭头方向（保持轴向不断连）；右键侧面可绕点击面轴向规整旋转；</li>
+ *   <li>仅统计箭头指向那一侧连通支路的应力消耗量（SU）及全网占比。</li>
  * </ul>
  */
 public class DirectionalStressometerBlock extends DirectionalKineticBlock implements IBE<DirectionalStressometerBlockEntity> {
@@ -46,6 +50,33 @@ public class DirectionalStressometerBlock extends DirectionalKineticBlock implem
         }
         Direction look = context.getNearestLookingDirection();
         return this.defaultBlockState().setValue(FACING, sneak ? look.getOpposite() : look);
+    }
+
+    @Override
+    public InteractionResult onWrenched(BlockState state, UseOnContext context) {
+        Level world = context.getLevel();
+        BlockPos pos = context.getClickedPos();
+        Direction current = state.getValue(FACING);
+        Direction clickedFace = context.getClickedFace();
+
+        Direction nextFacing;
+        if (clickedFace.getAxis() == current.getAxis()) {
+            // 点击传动轴端面：直接反转单向测量箭头，不破坏当前传动轴向
+            nextFacing = current.getOpposite();
+        } else {
+            // 点击侧面：绕点击面轴向顺时针旋转 FACING
+            nextFacing = current.getClockWise(clickedFace.getAxis());
+        }
+
+        BlockState rotated = state.setValue(FACING, nextFacing);
+        if (!rotated.canSurvive(world, pos)) {
+            return InteractionResult.PASS;
+        }
+        if (!world.isClientSide) {
+            KineticBlockEntity.switchToBlockState(world, pos, updateAfterWrenched(rotated, context));
+            IWrenchable.playRotateSound(world, pos);
+        }
+        return InteractionResult.SUCCESS;
     }
 
     @Override
