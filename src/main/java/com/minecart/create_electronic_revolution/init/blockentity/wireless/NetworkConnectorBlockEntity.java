@@ -4,6 +4,7 @@ import com.minecart.create_electronic_revolution.init.block.custom.wireless.Netw
 import com.minecart.create_electronic_revolution.init.blockentity.frontend.ControlConsoleBlockEntity;
 import com.minecart.create_electronic_revolution.init.blockentity.frontend.DirectionalStressometerBlockEntity;
 import com.minecart.create_electronic_revolution.init.blockentity.frontend.DisplayMonitorBlockEntity;
+import com.minecart.create_electronic_revolution.init.blockentity.frontend.SpeakerBlockEntity;
 import com.minecart.create_electronic_revolution.init.item.custom.NetworkConnectorItem;
 import com.minecart.create_electronic_revolution.wireless.WirelessNetworkManager;
 
@@ -98,7 +99,8 @@ public class NetworkConnectorBlockEntity extends BlockEntity
     public static final int MODE_READ_BATTERY_PCT = 24;
     public static final int MODE_ACTUATE_BATTERY_DISCHARGE = 25;
     public static final int MODE_READ_STRESS_USED = 26;
-    private static final int MODE_COUNT = 27;
+    public static final int MODE_ACTUATE_SPEAKER = 27;
+    private static final int MODE_COUNT = 28;
 
     private static final String[] PRESET_FREQS = {
             "link_1", "link_2", "link_3", "link_4",
@@ -211,7 +213,13 @@ public class NetworkConnectorBlockEntity extends BlockEntity
             this.mode = MODE_READ_STOCK_TOTAL;
         } else if (targetBe instanceof StationBlockEntity || targetBe instanceof TrackObserverBlockEntity) {
             this.mode = MODE_READ_TRAIN_STATE;
-        } else if (targetBe instanceof FlapDisplayBlockEntity || targetBe instanceof NixieTubeBlockEntity || targetBe instanceof SignBlockEntity) {
+        } else if (targetBe instanceof SpeakerBlockEntity) {
+            this.mode = MODE_ACTUATE_SPEAKER;
+        } else if (CreateConnectedCompat.isOverstressClutch(targetBe)) {
+            this.mode = MODE_READ_CLUTCH_TRIPPED;
+        } else if (CreateConnectedCompat.isKineticBattery(targetBe)) {
+            this.mode = MODE_READ_BATTERY_PCT;
+        } else if (targetBe instanceof DisplayMonitorBlockEntity || targetBe instanceof FlapDisplayBlockEntity || targetBe instanceof NixieTubeBlockEntity || targetBe instanceof SignBlockEntity) {
             this.mode = MODE_ACTUATE_DISPLAY;
         } else if (targetBe instanceof SpeedControllerBlockEntity) {
             this.mode = MODE_ACTUATE_SPEED_RPM;
@@ -261,6 +269,9 @@ public class NetworkConnectorBlockEntity extends BlockEntity
                     || targetBe instanceof FlapDisplayBlockEntity
                     || targetBe instanceof NixieTubeBlockEntity
                     || targetBe instanceof SignBlockEntity;
+            case MODE_ACTUATE_SPEAKER -> targetBe instanceof SpeakerBlockEntity;
+            case MODE_READ_CLUTCH_TRIPPED, MODE_ACTUATE_CLUTCH_RESET -> CreateConnectedCompat.isOverstressClutch(targetBe);
+            case MODE_READ_BATTERY_PCT, MODE_ACTUATE_BATTERY_DISCHARGE -> CreateConnectedCompat.isKineticBattery(targetBe);
             case MODE_READ_STOCK_TOTAL, MODE_READ_STOCK_TYPES -> targetBe instanceof StockCheckingBlockEntity
                     || targetBe instanceof PackagerLinkBlockEntity;
             case MODE_ACTUATE_LOGISTICS_REQ -> targetBe instanceof RedstoneRequesterBlockEntity;
@@ -324,7 +335,8 @@ public class NetworkConnectorBlockEntity extends BlockEntity
 
     public boolean isActuatorMode() {
         return mode == MODE_ACTUATE_REDSTONE || mode == MODE_ACTUATE_TOGGLE
-                || mode == MODE_ACTUATE_SPEED_RPM || mode == MODE_ACTUATE_DISPLAY || mode == MODE_ACTUATE_LOGISTICS_REQ;
+                || mode == MODE_ACTUATE_SPEED_RPM || mode == MODE_ACTUATE_DISPLAY || mode == MODE_ACTUATE_LOGISTICS_REQ
+                || mode == MODE_ACTUATE_SPEAKER || mode == MODE_ACTUATE_CLUTCH_RESET || mode == MODE_ACTUATE_BATTERY_DISCHARGE;
     }
 
     public void setFrequency(String freq, @Nullable Player player) {
@@ -440,6 +452,20 @@ public class NetworkConnectorBlockEntity extends BlockEntity
                             applyDisplayTargetText(level, targetPos, nextVal);
                         }
                     }
+                } else if (mode == MODE_ACTUATE_SPEAKER) {
+                    if (level.getBlockEntity(targetPos) instanceof SpeakerBlockEntity spk) {
+                        spk.setChannelFromConnector(frequency);
+                    }
+                } else if (mode == MODE_ACTUATE_CLUTCH_RESET) {
+                    if (active && !lastActuateBool) {
+                        CreateConnectedCompat.resetOverstressClutch(level, targetPos, level.getBlockEntity(targetPos));
+                    }
+                    lastActuateBool = active;
+                } else if (mode == MODE_ACTUATE_BATTERY_DISCHARGE) {
+                    if (active != lastActuateBool) {
+                        CreateConnectedCompat.setBatteryDischargeMode(level, targetPos, level.getBlockEntity(targetPos), active);
+                        lastActuateBool = active;
+                    }
                 }
             } else {
                 nextVal = readAttachedDeviceInfo(level, pos, targetPos, facing);
@@ -479,8 +505,10 @@ public class NetworkConnectorBlockEntity extends BlockEntity
         String targetName = (customLabel != null && !customLabel.isBlank())
                 ? customLabel
                 : level.getBlockState(targetPos).getBlock().getName().getString();
+        String devType = (mode == MODE_ACTUATE_SPEAKER || level.getBlockEntity(targetPos) instanceof SpeakerBlockEntity)
+                ? "speaker" : "connector";
         WirelessNetworkManager.NetworkDeviceInfo devInfo = new WirelessNetworkManager.NetworkDeviceInfo(
-                pos, "connector", targetName, frequency, isActuatorMode(), online, status.hops(), nextVal, boundTerminal != null);
+                pos, devType, targetName, frequency, isActuatorMode(), online, status.hops(), nextVal, boundTerminal != null);
         WirelessNetworkManager.registerLoadedDevice(level, devInfo);
         if (boundTerminal != null) {
             WirelessNetworkManager.registerDevice(level, boundTerminal, devInfo);
@@ -921,6 +949,7 @@ public class NetworkConnectorBlockEntity extends BlockEntity
             case MODE_READ_FLUID_AMOUNT -> "gui.create_electronic_revolution.connector.mode_fluid_amount";
             case MODE_READ_BOILER_LEVEL -> "gui.create_electronic_revolution.connector.mode_boiler_level";
             case MODE_ACTUATE_DISPLAY -> "gui.create_electronic_revolution.connector.mode_actuate_display";
+            case MODE_ACTUATE_SPEAKER -> "gui.create_electronic_revolution.connector.mode_actuate_speaker";
             default -> "gui.create_electronic_revolution.connector.mode_auto_read";
         };
     }

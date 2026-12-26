@@ -84,6 +84,26 @@ public class NetworkConnectorScreen extends Screen {
             ), true));
         }
 
+        if (be.isModeRecommendedForAttached(NetworkConnectorBlockEntity.MODE_ACTUATE_SPEAKER)) {
+            groups.add(new SourceGroup("工业音响", List.of(
+                    new MetricOption(NetworkConnectorBlockEntity.MODE_ACTUATE_SPEAKER, "驱动音响广播 / 同步频道")
+            ), true));
+        }
+
+        if (be.isModeRecommendedForAttached(NetworkConnectorBlockEntity.MODE_READ_CLUTCH_TRIPPED)) {
+            groups.add(new SourceGroup("过应力离合器", List.of(
+                    new MetricOption(NetworkConnectorBlockEntity.MODE_READ_CLUTCH_TRIPPED, "读取熔断状态 (0/1)"),
+                    new MetricOption(NetworkConnectorBlockEntity.MODE_ACTUATE_CLUTCH_RESET, "软件复位离合器 (上升沿)")
+            ), true));
+        }
+
+        if (be.isModeRecommendedForAttached(NetworkConnectorBlockEntity.MODE_READ_BATTERY_PCT)) {
+            groups.add(new SourceGroup("动力电池", List.of(
+                    new MetricOption(NetworkConnectorBlockEntity.MODE_READ_BATTERY_PCT, "读取电量百分比 (%)"),
+                    new MetricOption(NetworkConnectorBlockEntity.MODE_ACTUATE_BATTERY_DISCHARGE, "控制放电模式 (0充电/1放电)")
+            ), true));
+        }
+
         if (be.isModeRecommendedForAttached(NetworkConnectorBlockEntity.MODE_ACTUATE_SPEED_RPM)) {
             groups.add(new SourceGroup("转速控制器", List.of(
                     new MetricOption(NetworkConnectorBlockEntity.MODE_ACTUATE_SPEED_RPM, "调控目标转速 (RPM)"),

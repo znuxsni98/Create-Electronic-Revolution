@@ -1281,6 +1281,70 @@
           "type": "file_output",
           "x": 1900,
           "y": 360
+        },
+        {
+          "id": 30,
+          "type": "net_device_read",
+          "x": 30,
+          "y": 540,
+          "text": "net1.clutch_tripped"
+        },
+        {
+          "id": 31,
+          "type": "net_device_read",
+          "x": 30,
+          "y": 620,
+          "text": "net1.stress_used"
+        },
+        {
+          "id": 32,
+          "type": "file_call",
+          "x": 320,
+          "y": 560,
+          "text": "过载恢复.cer"
+        },
+        {
+          "id": 33,
+          "type": "constant",
+          "x": 580,
+          "y": 500,
+          "paramA": 1.0,
+          "text": "测算转速(1RPM)"
+        },
+        {
+          "id": 34,
+          "type": "switch",
+          "x": 760,
+          "y": 500,
+          "text": "恢复中切1RPM"
+        },
+        {
+          "id": 35,
+          "type": "gte",
+          "x": 760,
+          "y": 600,
+          "text": "预算足够复位"
+        },
+        {
+          "id": 36,
+          "type": "and",
+          "x": 960,
+          "y": 580,
+          "text": "满足离合器复位"
+        },
+        {
+          "id": 37,
+          "type": "net_device_actuate",
+          "x": 1160,
+          "y": 500,
+          "text": "net1.battery"
+        },
+        {
+          "id": 38,
+          "type": "max",
+          "x": 1160,
+          "y": 620,
+          "text": "实测/估算取大"
         }
       ],
       "wires": [
@@ -1447,12 +1511,6 @@
           "toPin": 0
         },
         {
-          "from": 20,
-          "fromPin": 0,
-          "to": 21,
-          "toPin": 1
-        },
-        {
           "from": 21,
           "fromPin": 0,
           "to": 23,
@@ -1466,20 +1524,8 @@
         },
         {
           "from": 19,
-          "fromPin": 0,
-          "to": 24,
-          "toPin": 0
-        },
-        {
-          "from": 19,
           "fromPin": 1,
           "to": 25,
-          "toPin": 0
-        },
-        {
-          "from": 19,
-          "fromPin": 2,
-          "to": 26,
           "toPin": 0
         },
         {
@@ -1511,6 +1557,108 @@
           "fromPin": 0,
           "to": 29,
           "toPin": 2
+        },
+        {
+          "from": 30,
+          "fromPin": 0,
+          "to": 32,
+          "toPin": 0
+        },
+        {
+          "from": 31,
+          "fromPin": 0,
+          "to": 32,
+          "toPin": 1
+        },
+        {
+          "from": 8,
+          "fromPin": 0,
+          "to": 32,
+          "toPin": 2
+        },
+        {
+          "from": 1,
+          "fromPin": 1,
+          "to": 32,
+          "toPin": 3
+        },
+        {
+          "from": 32,
+          "fromPin": 0,
+          "to": 37,
+          "toPin": 0
+        },
+        {
+          "from": 32,
+          "fromPin": 0,
+          "to": 34,
+          "toPin": 0
+        },
+        {
+          "from": 33,
+          "fromPin": 0,
+          "to": 34,
+          "toPin": 1
+        },
+        {
+          "from": 19,
+          "fromPin": 0,
+          "to": 34,
+          "toPin": 2
+        },
+        {
+          "from": 34,
+          "fromPin": 0,
+          "to": 24,
+          "toPin": 0
+        },
+        {
+          "from": 1,
+          "fromPin": 1,
+          "to": 35,
+          "toPin": 0
+        },
+        {
+          "from": 32,
+          "fromPin": 1,
+          "to": 35,
+          "toPin": 1
+        },
+        {
+          "from": 30,
+          "fromPin": 0,
+          "to": 36,
+          "toPin": 0
+        },
+        {
+          "from": 35,
+          "fromPin": 0,
+          "to": 36,
+          "toPin": 1
+        },
+        {
+          "from": 36,
+          "fromPin": 0,
+          "to": 26,
+          "toPin": 0
+        },
+        {
+          "from": 20,
+          "fromPin": 0,
+          "to": 38,
+          "toPin": 0
+        },
+        {
+          "from": 31,
+          "fromPin": 0,
+          "to": 38,
+          "toPin": 1
+        },
+        {
+          "from": 38,
+          "fromPin": 0,
+          "to": 21,
+          "toPin": 1
         }
       ],
       "comments": [
@@ -1612,6 +1760,26 @@
           "title": "net1.actual_rpm 接什么",
           "body": "接子网1「显示屏/表盘」\n显示当前实际分配转速(RPM)",
           "color": 4289386485,
+          "isBox": false
+        },
+        {
+          "x": -215,
+          "y": 540,
+          "w": 210,
+          "h": 72,
+          "title": "net1.clutch_tripped / stress_used",
+          "body": "clutch_tripped 接过应力离合器(读取熔断状态)\nstress_used 接单向应力表(已用应力SU，闭环纠偏)",
+          "color": 4294228165,
+          "isBox": false
+        },
+        {
+          "x": 1560,
+          "y": 314,
+          "w": 210,
+          "h": 68,
+          "title": "net1.battery 接什么",
+          "body": "接子网「动力电池(创意传动)」\n跳闸后自动切换放电并以1RPM测算负载",
+          "color": 4290307256,
           "isBox": false
         }
       ]
@@ -1818,6 +1986,70 @@
           "type": "file_output",
           "x": 1900,
           "y": 360
+        },
+        {
+          "id": 30,
+          "type": "net_device_read",
+          "x": 30,
+          "y": 540,
+          "text": "net2.clutch_tripped"
+        },
+        {
+          "id": 31,
+          "type": "net_device_read",
+          "x": 30,
+          "y": 620,
+          "text": "net2.stress_used"
+        },
+        {
+          "id": 32,
+          "type": "file_call",
+          "x": 320,
+          "y": 560,
+          "text": "过载恢复.cer"
+        },
+        {
+          "id": 33,
+          "type": "constant",
+          "x": 580,
+          "y": 500,
+          "paramA": 1.0,
+          "text": "测算转速(1RPM)"
+        },
+        {
+          "id": 34,
+          "type": "switch",
+          "x": 760,
+          "y": 500,
+          "text": "恢复中切1RPM"
+        },
+        {
+          "id": 35,
+          "type": "gte",
+          "x": 760,
+          "y": 600,
+          "text": "预算足够复位"
+        },
+        {
+          "id": 36,
+          "type": "and",
+          "x": 960,
+          "y": 580,
+          "text": "满足离合器复位"
+        },
+        {
+          "id": 37,
+          "type": "net_device_actuate",
+          "x": 1160,
+          "y": 500,
+          "text": "net2.battery"
+        },
+        {
+          "id": 38,
+          "type": "max",
+          "x": 1160,
+          "y": 620,
+          "text": "实测/估算取大"
         }
       ],
       "wires": [
@@ -1984,12 +2216,6 @@
           "toPin": 0
         },
         {
-          "from": 20,
-          "fromPin": 0,
-          "to": 21,
-          "toPin": 1
-        },
-        {
           "from": 21,
           "fromPin": 0,
           "to": 23,
@@ -2003,20 +2229,8 @@
         },
         {
           "from": 19,
-          "fromPin": 0,
-          "to": 24,
-          "toPin": 0
-        },
-        {
-          "from": 19,
           "fromPin": 1,
           "to": 25,
-          "toPin": 0
-        },
-        {
-          "from": 19,
-          "fromPin": 2,
-          "to": 26,
           "toPin": 0
         },
         {
@@ -2048,6 +2262,108 @@
           "fromPin": 0,
           "to": 29,
           "toPin": 2
+        },
+        {
+          "from": 30,
+          "fromPin": 0,
+          "to": 32,
+          "toPin": 0
+        },
+        {
+          "from": 31,
+          "fromPin": 0,
+          "to": 32,
+          "toPin": 1
+        },
+        {
+          "from": 8,
+          "fromPin": 0,
+          "to": 32,
+          "toPin": 2
+        },
+        {
+          "from": 1,
+          "fromPin": 1,
+          "to": 32,
+          "toPin": 3
+        },
+        {
+          "from": 32,
+          "fromPin": 0,
+          "to": 37,
+          "toPin": 0
+        },
+        {
+          "from": 32,
+          "fromPin": 0,
+          "to": 34,
+          "toPin": 0
+        },
+        {
+          "from": 33,
+          "fromPin": 0,
+          "to": 34,
+          "toPin": 1
+        },
+        {
+          "from": 19,
+          "fromPin": 0,
+          "to": 34,
+          "toPin": 2
+        },
+        {
+          "from": 34,
+          "fromPin": 0,
+          "to": 24,
+          "toPin": 0
+        },
+        {
+          "from": 1,
+          "fromPin": 1,
+          "to": 35,
+          "toPin": 0
+        },
+        {
+          "from": 32,
+          "fromPin": 1,
+          "to": 35,
+          "toPin": 1
+        },
+        {
+          "from": 30,
+          "fromPin": 0,
+          "to": 36,
+          "toPin": 0
+        },
+        {
+          "from": 35,
+          "fromPin": 0,
+          "to": 36,
+          "toPin": 1
+        },
+        {
+          "from": 36,
+          "fromPin": 0,
+          "to": 26,
+          "toPin": 0
+        },
+        {
+          "from": 20,
+          "fromPin": 0,
+          "to": 38,
+          "toPin": 0
+        },
+        {
+          "from": 31,
+          "fromPin": 0,
+          "to": 38,
+          "toPin": 1
+        },
+        {
+          "from": 38,
+          "fromPin": 0,
+          "to": 21,
+          "toPin": 1
         }
       ],
       "comments": [
@@ -2149,6 +2465,26 @@
           "title": "net2.actual_rpm 接什么",
           "body": "接子网2「显示屏/表盘」\n显示当前实际分配转速(RPM)",
           "color": 4289386485,
+          "isBox": false
+        },
+        {
+          "x": -215,
+          "y": 540,
+          "w": 210,
+          "h": 72,
+          "title": "net2.clutch_tripped / stress_used",
+          "body": "clutch_tripped 接过应力离合器(读取熔断状态)\nstress_used 接单向应力表(已用应力SU，闭环纠偏)",
+          "color": 4294228165,
+          "isBox": false
+        },
+        {
+          "x": 1560,
+          "y": 314,
+          "w": 210,
+          "h": 68,
+          "title": "net2.battery 接什么",
+          "body": "接子网「动力电池(创意传动)」\n跳闸后自动切换放电并以1RPM测算负载",
+          "color": 4290307256,
           "isBox": false
         }
       ]

@@ -823,7 +823,9 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
                         int curDevW = Math.max(20, availW - actW - 2);
                         NodeType targetType = "display_monitor".equals(dev.deviceType())
                                 ? NodeType.DISPLAY_WRITE
-                                : (dev.actuator() ? NodeType.NET_DEVICE_ACTUATE : NodeType.NET_DEVICE_READ);
+                                : ("speaker".equals(dev.deviceType())
+                                        ? NodeType.SPEAKER_BROADCAST
+                                        : (dev.actuator() ? NodeType.NET_DEVICE_ACTUATE : NodeType.NET_DEVICE_READ));
                         CreateStyleButton readBtn = new CreateStyleButton(
                                 itemX, 0, curDevW, btnH,
                                 Component.literal(treePrefix + (dev.online() ? "●" : "○") + shortLabel),
@@ -1575,7 +1577,10 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
     void spawnNetworkDeviceNode(NodeType type, WirelessNetworkManager.NetworkDeviceInfo dev) {
         NodeType effectiveType = ("display_monitor".equals(dev.deviceType())
                 && (type == NodeType.NET_DEVICE_READ || type == NodeType.NET_DEVICE_ACTUATE))
-                ? NodeType.DISPLAY_WRITE : type;
+                ? NodeType.DISPLAY_WRITE
+                : (("speaker".equals(dev.deviceType())
+                        && (type == NodeType.NET_DEVICE_READ || type == NodeType.NET_DEVICE_ACTUATE))
+                        ? NodeType.SPEAKER_BROADCAST : type);
         groupManagerOverlay.close();
         refreshSettingsWidgets();
         addNodeToCanvas(effectiveType);
@@ -2307,7 +2312,9 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
                 if (mouseX >= b2x && mouseX <= b2x + b2w && mouseY >= by && mouseY <= by + 18) {
                     NodeType targetType = "display_monitor".equals(dev.deviceType())
                             ? NodeType.DISPLAY_WRITE
-                            : (dev.actuator() ? NodeType.NET_DEVICE_ACTUATE : NodeType.NET_DEVICE_READ);
+                            : ("speaker".equals(dev.deviceType())
+                                    ? NodeType.SPEAKER_BROADCAST
+                                    : (dev.actuator() ? NodeType.NET_DEVICE_ACTUATE : NodeType.NET_DEVICE_READ));
                     inspectingDevice = null;
                     spawnNetworkDeviceNode(targetType, dev);
                     return true;

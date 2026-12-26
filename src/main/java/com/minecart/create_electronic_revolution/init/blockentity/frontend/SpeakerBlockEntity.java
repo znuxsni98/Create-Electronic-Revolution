@@ -91,6 +91,17 @@ public class SpeakerBlockEntity extends BlockEntity implements IHaveGoggleInform
         return channel;
     }
 
+    /** 由附着的网络连接器同步频道，使音响直接兼容有线/无线网络 */
+    public void setChannelFromConnector(String freq) {
+        if (freq == null || freq.isBlank()) return;
+        String trimmed = freq.trim();
+        if (!trimmed.equals(this.channel)) {
+            this.channel = trimmed;
+            setChanged();
+            syncToClient();
+        }
+    }
+
     public String getTrackId() {
         return trackId;
     }

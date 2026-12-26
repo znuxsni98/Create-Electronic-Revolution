@@ -395,5 +395,6 @@
   "gui.create_electronic_revolution.node.audio_play_import": "播放导入音频",
   "gui.create_electronic_revolution.node.audio_voice_cassie": "设施语音合成 (C.A.S.S.I.E.)",
   "gui.create_electronic_revolution.node.ui_button": "节点按钮",
-  "gui.create_electronic_revolution.node.text_const": "文本常量"
+  "gui.create_electronic_revolution.node.text_const": "文本常量",
+  "gui.create_electronic_revolution.connector.mode_actuate_speaker": "驱动音响广播"
 }
