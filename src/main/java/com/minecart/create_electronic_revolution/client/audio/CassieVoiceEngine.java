@@ -203,6 +203,7 @@ public final class CassieVoiceEngine {
 
     public static void clearCache() {
         WORD_CACHE.clear();
+        OS_TTS_CACHE.clear();
     }
 
     /**
@@ -265,8 +266,8 @@ public final class CassieVoiceEngine {
         int jamLevel = 0;
         int jamRepeat = 1;
         int nextStutter = 0;
-        float reverbMix = 0.42F;
-        float echoMix = 0.16F;
+        float reverbMix = 0.20F;
+        float echoMix = 0.06F;
         float distortAmt = 0.0F;
         boolean radioFilter = true;
         boolean digitByDigit = false;
@@ -591,10 +592,17 @@ public final class CassieVoiceEngine {
             float rateScale = clamp(pitch * speed, 0.45F, 2.4F);
             base = (Math.abs(rateScale - 1.0F) < 0.015F) ? loaded.clone() : resample(loaded, rateScale);
         } else {
-            // 3. 完整版内置 Klatt 多共振峰 + 音素拼接语音合成器
-            String mapped = CN_FACILITY_MAP.getOrDefault(rawTok, CN_FACILITY_MAP.getOrDefault(cleanWord, cleanWord));
-            if (mapped.isEmpty()) mapped = lower;
-            base = synthesizeFormantWord(mapped, pitch, speed, rng);
+            // 2.5 优先调用系统原生 TTS（Windows SAPI5 / macOS say / Linux espeak-ng），支持清晰中英文发音并自动缓存
+            float[] nativeTts = synthesizeViaOsTts(rawTok);
+            if (nativeTts != null && nativeTts.length > 32) {
+                float rateScale = clamp(pitch * speed, 0.45F, 2.4F);
+                base = (Math.abs(rateScale - 1.0F) < 0.015F) ? nativeTts.clone() : resample(nativeTts, rateScale);
+            } else {
+                // 3. 无系统 TTS 环境时回退到内置 Klatt 多共振峰音素引擎
+                String mapped = CN_FACILITY_MAP.getOrDefault(rawTok, CN_FACILITY_MAP.getOrDefault(cleanWord, cleanWord));
+                if (mapped.isEmpty()) mapped = lower;
+                base = synthesizeFormantWord(mapped, pitch, speed, rng);
+            }
         }
 
         if (jamLevel > 0 && base.length > 64) {
@@ -637,6 +645,107 @@ public final class CassieVoiceEngine {
         } catch (Exception ignored) {
             return null;
         }
+    }
+
+
+    private static final Map<String, float[]> OS_TTS_CACHE = new ConcurrentHashMap<>();
+    private static volatile boolean osTtsAvailable = true;
+
+    /**
+     * 调用系统原生语音合成器将单词/短语渲染为 22050Hz 单声道浮点 PCM 并缓存：
+     * Windows 使用内置 System.Speech (SAPI5，无需安装第三方软件，原生支持中/英文)；
+     * macOS 使用 say + afconvert；Linux 使用 espeak-ng / espeak。
+     */
+    private static float[] synthesizeViaOsTts(String text) {
+        if (!osTtsAvailable || text == null || text.isBlank()) return null;
+        String key = text.trim();
+        if (OS_TTS_CACHE.containsKey(key)) {
+            return OS_TTS_CACHE.get(key);
+        }
+        Path tmpWav = null;
+        try {
+            tmpWav = Files.createTempFile("cer_cassie_", ".wav");
+            String os = System.getProperty("os.name", "").toLowerCase(Locale.ROOT);
+            ProcessBuilder pb;
+            if (os.contains("win")) {
+                String ps = "Add-Type -AssemblyName System.Speech; "
+                        + "$s = New-Object System.Speech.Synthesis.SpeechSynthesizer; "
+                        + "$s.Rate = 1; "
+                        + "$fmt = New-Object System.Speech.AudioFormat.SpeechAudioFormatInfo(22050, [System.Speech.AudioFormat.AudioBitsPerSample]::Sixteen, [System.Speech.AudioFormat.AudioChannel]::Mono); "
+                        + "$s.SetOutputToWaveFile($env:CER_TTS_OUT, $fmt); "
+                        + "$s.Speak($env:CER_TTS_TEXT); "
+                        + "$s.Dispose();";
+                pb = new ProcessBuilder("powershell", "-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-Command", ps);
+                pb.environment().put("CER_TTS_TEXT", key);
+                pb.environment().put("CER_TTS_OUT", tmpWav.toAbsolutePath().toString());
+            } else if (os.contains("mac")) {
+                pb = new ProcessBuilder("say", "-o", tmpWav.toAbsolutePath().toString(), "--data-format=LEI16@22050", key);
+            } else {
+                pb = new ProcessBuilder("espeak-ng", "-s", "165", "-w", tmpWav.toAbsolutePath().toString(), key);
+            }
+            pb.redirectErrorStream(true);
+            Process proc = pb.start();
+            boolean finished = proc.waitFor(4500L, java.util.concurrent.TimeUnit.MILLISECONDS);
+            if (!finished) {
+                proc.destroyForcibly();
+                return null;
+            }
+            if (proc.exitValue() != 0 || !Files.exists(tmpWav) || Files.size(tmpWav) < 64) {
+                return null;
+            }
+            float[] decoded = readWavToFloat(tmpWav);
+            if (decoded != null && decoded.length > 32) {
+                float[] trimmed = trimSilence(decoded, 0.012F);
+                OS_TTS_CACHE.put(key, trimmed);
+                return trimmed;
+            }
+        } catch (IOException e) {
+            // 系统无对应 TTS 命令时关闭探测，避免每次都阻塞
+            osTtsAvailable = false;
+        } catch (Exception ignored) {
+        } finally {
+            if (tmpWav != null) {
+                try { Files.deleteIfExists(tmpWav); } catch (IOException ignored) {}
+            }
+        }
+        return null;
+    }
+
+    private static float[] readWavToFloat(Path wavPath) {
+        try (InputStream fis = Files.newInputStream(wavPath);
+             AudioInputStream raw = AudioSystem.getAudioInputStream(new BufferedInputStream(fis))) {
+            AudioFormat targetFmt = new AudioFormat(
+                    AudioFormat.Encoding.PCM_SIGNED,
+                    SAMPLE_RATE, 16, 1, 2, SAMPLE_RATE, false);
+            try (AudioInputStream decoded = AudioSystem.getAudioInputStream(targetFmt, raw)) {
+                byte[] bytes = decoded.readAllBytes();
+                int count = bytes.length / 2;
+                float[] samples = new float[count];
+                for (int i = 0; i < count; i++) {
+                    int lo = bytes[i * 2] & 0xFF;
+                    int hi = bytes[i * 2 + 1];
+                    short s = (short) ((hi << 8) | lo);
+                    samples[i] = s / 32768.0F;
+                }
+                return samples;
+            }
+        } catch (Exception ignored) {
+            return null;
+        }
+    }
+
+    private static float[] trimSilence(float[] samples, float threshold) {
+        int start = 0;
+        while (start < samples.length && Math.abs(samples[start]) < threshold) start++;
+        int end = samples.length - 1;
+        while (end > start && Math.abs(samples[end]) < threshold) end--;
+        int pad = (int) (SAMPLE_RATE * 0.015F);
+        start = Math.max(0, start - pad);
+        end = Math.min(samples.length - 1, end + pad);
+        int len = Math.max(1, end - start + 1);
+        float[] out = new float[len];
+        System.arraycopy(samples, start, out, 0, len);
+        return out;
     }
 
     // =========================================================================
@@ -1096,8 +1205,8 @@ public final class CassieVoiceEngine {
     /** 二阶高通 + 二阶低通无线电广播带通滤波（300Hz–3400Hz） */
     private static void applyButterworthRadioBandpass(float[] buf, Random rng) {
         // 两次一阶高通 + 两次一阶低通级联 = 陡峭 12dB/oct 无线电带通
-        float hpA = 0.918F;
-        float lpA = 0.56F;
+        float hpA = 0.935F;
+        float lpA = 0.74F;
         float prev1 = 0, hp1 = 0, prev2 = 0, hp2 = 0;
         float lp1 = 0, lp2 = 0;
         for (int i = 0; i < buf.length; i++) {
@@ -1106,8 +1215,8 @@ public final class CassieVoiceEngine {
             hp2 = hpA * (hp2 + hp1 - prev2); prev2 = hp1;
             lp1 = lp1 + lpA * (hp2 - lp1);
             lp2 = lp2 + lpA * (lp1 - lp2);
-            float hiss = (rng.nextFloat() * 2.0F - 1.0F) * 0.005F;
-            buf[i] = (float) Math.tanh((lp2 + hiss) * 1.32F);
+            float hiss = (rng.nextFloat() * 2.0F - 1.0F) * 0.0022F;
+            buf[i] = (float) Math.tanh((lp2 + hiss) * 1.18F);
         }
     }
 
@@ -1134,7 +1243,7 @@ public final class CassieVoiceEngine {
                 (int) (SAMPLE_RATE * 0.0411F),
                 (int) (SAMPLE_RATE * 0.0437F)
         };
-        float[] combGains = {0.72F, 0.68F, 0.65F, 0.62F};
+        float[] combGains = {0.48F, 0.44F, 0.40F, 0.36F};
         float[] wet = new float[buf.length];
 
         for (int c = 0; c < combDelays.length; c++) {
@@ -1162,9 +1271,9 @@ public final class CassieVoiceEngine {
             wet = ap;
         }
 
-        float dry = 1.0F - mix * 0.35F;
+        float dry = 1.0F - mix * 0.22F;
         for (int i = 0; i < buf.length; i++) {
-            buf[i] = buf[i] * dry + wet[i] * mix * 0.55F;
+            buf[i] = buf[i] * dry + wet[i] * mix * 0.42F;
         }
     }
 
