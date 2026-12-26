@@ -40,7 +40,16 @@ public final class CassieVoiceEngine {
 
     public static final float SAMPLE_RATE = 22050.0F;
     private static final int MAX_OUTPUT_SAMPLES = (int) (SAMPLE_RATE * 35.0F);
-    private static final Map<String, float[]> WORD_CACHE = new ConcurrentHashMap<>();
+    private static <V> Map<String, V> createBoundedCache(int maxEntries) {
+        return java.util.Collections.synchronizedMap(new java.util.LinkedHashMap<String, V>(32, 0.75F, true) {
+            @Override
+            protected boolean removeEldestEntry(Map.Entry<String, V> eldest) {
+                return size() > maxEntries;
+            }
+        });
+    }
+
+    private static final Map<String, float[]> WORD_CACHE = createBoundedCache(256);
 
     private static final String[] ONES = {
             "zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine",
@@ -169,7 +178,7 @@ public final class CassieVoiceEngine {
 
     private CassieVoiceEngine() {}
 
-    private static final Map<String, byte[]> RENDERED_CACHE = new ConcurrentHashMap<>();
+    private static final Map<String, byte[]> RENDERED_CACHE = createBoundedCache(64);
     private static final java.util.concurrent.ExecutorService CASSIE_POOL =
             java.util.concurrent.Executors.newSingleThreadExecutor(r -> {
                 Thread t = new Thread(r, "CER-CASSIE-TTS");
@@ -753,7 +762,14 @@ public final class CassieVoiceEngine {
     }
 
 
-    private static final Map<String, float[]> OS_TTS_CACHE = new ConcurrentHashMap<>();
+    private static final Map<String, float[]> OS_TTS_CACHE = createBoundedCache(64);
+
+    /** 清理运行期内存语音缓存（不删除磁盘持久缓存）。 */
+    public static void clearRuntimeCaches() {
+        WORD_CACHE.clear();
+        RENDERED_CACHE.clear();
+        OS_TTS_CACHE.clear();
+    }
     private static volatile boolean osTtsAvailable = true;
 
     /**

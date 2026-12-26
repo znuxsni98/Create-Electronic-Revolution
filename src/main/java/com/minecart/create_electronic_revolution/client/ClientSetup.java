@@ -57,8 +57,10 @@ public class ClientSetup {
         ModSpriteShifts.init();
         MinecraftForge.EVENT_BUS.register(ClientDeviceLocator.class);
         MinecraftForge.EVENT_BUS.register(DisplayMonitorSeamOverlay.class);
-        MinecraftForge.EVENT_BUS.addListener((ClientPlayerNetworkEvent.LoggingOut e) ->
-                ControlTerminalScreen.clearClientCaches());
+        MinecraftForge.EVENT_BUS.addListener((ClientPlayerNetworkEvent.LoggingOut e) -> {
+            ControlTerminalScreen.clearClientCaches();
+            com.minecart.create_electronic_revolution.client.audio.CassieVoiceEngine.clearRuntimeCaches();
+        });
         com.minecart.create_electronic_revolution.client.media.MediaAssetManager.ensureDirectories();
         com.minecart.create_electronic_revolution.client.audio.CassieVoiceEngine.ensureDirectories();
         event.enqueueWork(() -> {

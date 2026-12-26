@@ -40,27 +40,27 @@ public class GraphEvaluator {
     private List<GraphNode> compiledOrder = Collections.emptyList();
     private final Map<Integer, List<GraphWire>> wiresBySource = new HashMap<>();
     private final Map<Integer, double[]> nodeInputs = new HashMap<>();
-    private final Map<Integer, Double> lastOutputs = new HashMap<>();
+    final Map<Integer, Double> lastOutputs = new HashMap<>();
     private final Map<Integer, String> lastTextOutputs = new HashMap<>();
     private final Map<Integer, List<String>> lastListOutputs = new HashMap<>();
-    private final Map<String, Double> internalBus = new HashMap<>();
-    private final Map<String, GraphEvaluator> fileCallEvaluators = new HashMap<>();
-    private double[] fileCallArgs = new double[]{0.0, 0.0, 0.0, 0.0};
-    private double[] fileCallResults = new double[]{0.0, 0.0, 0.0};
-    private ProjectFileTree rootProjectTree = null;
-    private final Map<String, Integer> fileCallNbtHash = new HashMap<>();
-    private int callDepth = 0;
-    private final Map<Integer, double[]> lastMultiOutputs = new HashMap<>();
+    final Map<String, Double> internalBus = new HashMap<>();
+    final Map<String, GraphEvaluator> fileCallEvaluators = new HashMap<>();
+    double[] fileCallArgs = new double[]{0.0, 0.0, 0.0, 0.0};
+    double[] fileCallResults = new double[]{0.0, 0.0, 0.0};
+    ProjectFileTree rootProjectTree = null;
+    final Map<String, Integer> fileCallNbtHash = new HashMap<>();
+    int callDepth = 0;
+    final Map<Integer, double[]> lastMultiOutputs = new HashMap<>();
     private final Map<Integer, Integer> lastRedstoneByNode = new HashMap<>();
-    private final Map<Integer, CreateLinkSignal> activeCreateLinks = new HashMap<>();
+    final Map<Integer, CreateLinkSignal> activeCreateLinks = new HashMap<>();
     private final Map<Integer, GraphEvaluator> subEvaluators = new HashMap<>();
     private final Set<Integer> pendingDirtyNodes = new HashSet<>();
 
-    private boolean initialized = false;
-    private int lastIncomingRedstone = Integer.MIN_VALUE;
-    private boolean lastTimingUnlocked = false;
+    boolean initialized = false;
+    int lastIncomingRedstone = Integer.MIN_VALUE;
+    boolean lastTimingUnlocked = false;
     private final Map<Integer, Double> lastChannelReads = new HashMap<>();
-    private final Map<String, Double> variables = new HashMap<>();
+    final Map<String, Double> variables = new HashMap<>();
     private final Map<Integer, Double> lastVarReads = new HashMap<>();
     private final Map<Long, Double> lastInjectedInputs = new HashMap<>();
     private Map<Long, Double> currentInjectedInputs = Collections.emptyMap();
@@ -88,7 +88,7 @@ public class GraphEvaluator {
     private final Set<String> connectedInputPins = new HashSet<>();
     private NodeGraph currentEvalGraph = null;
 
-    private int lastRedstoneOutput = 0;
+    int lastRedstoneOutput = 0;
 
     public void recompile(NodeGraph graph) {
         rebuildCompiledStructure(graph);
@@ -348,7 +348,7 @@ public class GraphEvaluator {
     }
 
     public void evaluate(Level level, NodeGraph graph, int incomingRedstone, boolean timingUnlocked) {
-        if (callDepth == 0 && tryEvaluateAsActiveSubnet(level, graph, incomingRedstone, timingUnlocked)) {
+        if (callDepth == 0 && StressNetworkAutoDispatcher.tryEvaluateAsActiveSubnet(this, level, graph, incomingRedstone, timingUnlocked)) {
             return;
         }
         evaluateWithInjectedInputs(level, graph, incomingRedstone, timingUnlocked, Collections.emptyMap());
@@ -777,8 +777,8 @@ public class GraphEvaluator {
         this.lastTimingUnlocked = timingUnlocked;
         this.lastInjectedInputs.clear();
         this.lastInjectedInputs.putAll(injectedInputs);
-        if (callDepth == 0 && (internalBus.containsKey("main.avail_budget") || internalBus.containsKey("主网_安全预算"))) {
-            autoDispatchSubnets(level, graph, incomingRedstone, timingUnlocked, false);
+        if (callDepth == 0 && StressNetworkAutoDispatcher.shouldAutoDispatch(this)) {
+            StressNetworkAutoDispatcher.autoDispatchSubnets(this, level, graph, incomingRedstone, timingUnlocked, false);
         }
         this.initialized = true;
     }
@@ -1408,393 +1408,4 @@ public class GraphEvaluator {
         return new double[]{subEval.fileCallResults[0], subEval.fileCallResults[1], subEval.fileCallResults[2]};
     }
 
-    /**
-     * 当主网通过内部总线发布 "main.avail_budget" 时，自动发现项目树中 subnets 目录（或以「子网」/「net_」命名）的全部子网文件，
-     * 按「有顺序 > 无顺序、冲突自动顺延」规则排序并依次传递剩余应力预算执行。
-     * 玩家只需克隆任意子网文件并在子网内配置参数即可自动接入调度，无需修改主网调度文件。
-     */
-    private static boolean isRealSubnetEntry(ProjectFileTree.Entry e, Set<String> subnetFolderIds) {
-        if (e == null || e.folder || e.name == null) return false;
-        String lower = e.name.toLowerCase(java.util.Locale.ROOT);
-        if (e.name.contains("排序") || lower.contains("sort")) return false;
-        if (subnetFolderIds.contains(e.parentId)) return true;
-        return e.name.matches("^子网\\d+.*") || lower.matches("^net_?\\d+.*");
-    }
-
-    /**
-     * 当玩家在编辑器中切到某个子网标签页（含 file_input）查看或调试时，
-     * 自动在后台继续运行项目中的主网调度文件（发布 main.avail_budget），并把当前激活子网纳入调度，
-     * 同时将该子网的实时节点输出回填到主评估器，防止切到子网页后预算/总开关归零导致转速变 0。
-     */
-    private boolean tryEvaluateAsActiveSubnet(Level level, NodeGraph graph, int incomingRedstone, boolean timingUnlocked) {
-        if (graph == null) return false;
-        boolean hasFileInput = false;
-        boolean sendsMainBudget = false;
-        for (GraphNode n : graph.getNodes()) {
-            if (n.type == NodeType.FILE_INPUT) hasFileInput = true;
-            if (n.type == NodeType.FILE_BUS_SEND && ("main.avail_budget".equals(n.textParam) || "主网_安全预算".equals(n.textParam))) sendsMainBudget = true;
-        }
-        if (!hasFileInput || sendsMainBudget) return false;
-
-        ProjectFileTree tree = graph.getProjectTree();
-        if (tree == null) return false;
-        String activeId = tree.getActiveFileId();
-
-        ProjectFileTree.Entry mainEntry = null;
-        NodeGraph mainGraph = null;
-        for (ProjectFileTree.Entry e : tree.getEntries()) {
-            if (e == null || e.folder || e.id.equals(activeId)) continue;
-            if (e.graphNbt == null || e.graphNbt.isEmpty()) continue;
-            NodeGraph parsed = NodeGraph.fromNbt(e.graphNbt);
-            for (GraphNode n : parsed.getNodes()) {
-                if (n.type == NodeType.FILE_BUS_SEND && ("main.avail_budget".equals(n.textParam) || "主网_安全预算".equals(n.textParam))) {
-                    mainEntry = e;
-                    mainGraph = parsed;
-                    break;
-                }
-            }
-            if (mainEntry != null) break;
-        }
-        if (mainEntry == null || mainGraph == null) return false;
-
-        // 1. 后台运行主网调度文件，保持 main.avail_budget 与 main.master_enable 实时刷新
-        String mainKey = "auto_main_" + mainEntry.id;
-        GraphEvaluator mainEval = fileCallEvaluators.computeIfAbsent(mainKey, k -> new GraphEvaluator());
-        mainEval.callDepth = 1;
-        mainEval.rootProjectTree = tree;
-        int mainHash = mainEntry.graphNbt.hashCode();
-        Integer prevMainHash = fileCallNbtHash.get(mainKey);
-        if (prevMainHash == null || prevMainHash != mainHash || !mainEval.initialized) {
-            mainEval.recompile(mainGraph);
-            fileCallNbtHash.put(mainKey, mainHash);
-        }
-        for (Map.Entry<String, Double> ve : mainGraph.getDeclaredVariables().entrySet()) {
-            mainEval.variables.putIfAbsent(ve.getKey(), ve.getValue());
-        }
-        mainEval.evaluate(level, mainGraph, incomingRedstone, timingUnlocked);
-        this.variables.putAll(mainEval.variables);
-        this.internalBus.putAll(mainEval.internalBus);
-
-        // 2. 连同当前正在查看的子网标签页一起按顺位调度，并将当前子网的实时值回显到编辑器
-        autoDispatchSubnets(level, graph, incomingRedstone, timingUnlocked, true);
-        this.lastIncomingRedstone = incomingRedstone;
-        this.lastTimingUnlocked = timingUnlocked;
-        this.initialized = true;
-        return true;
-    }
-
-    private void autoDispatchSubnets(Level level, NodeGraph graph, int incomingRedstone, boolean timingUnlocked, boolean includeActive) {
-        ProjectFileTree tree = this.rootProjectTree != null ? this.rootProjectTree : graph.getProjectTree();
-        if (tree == null) return;
-        String activeId = tree.getActiveFileId();
-        Set<String> subnetFolderIds = new HashSet<>();
-        for (ProjectFileTree.Entry e : tree.getEntries()) {
-            if (e != null && e.folder && ("subnets".equalsIgnoreCase(e.name) || e.name.contains("子网"))) {
-                subnetFolderIds.add(e.id);
-            }
-        }
-
-        class SubnetCtx {
-            final ProjectFileTree.Entry entry;
-            final int index;
-            final String prefix;
-            final NodeGraph parsed;
-            final boolean isActive;
-            boolean enabled;
-            boolean allowShutdown;
-            boolean hasDir;
-            double minRpm;
-            double targetRpm;
-            double effPrio;
-            double meteredSu;
-            double k;
-            double prevRpm;
-            boolean clutchTripped;
-            boolean activeAfterShed;
-            double assignedRpm;
-            double assignedBudget;
-            int finalOrder;
-
-            SubnetCtx(ProjectFileTree.Entry e, int index, String prefix, NodeGraph parsed, boolean isActive) {
-                this.entry = e;
-                this.index = index;
-                this.prefix = prefix;
-                this.parsed = parsed;
-                this.isActive = isActive;
-            }
-        }
-
-        List<SubnetCtx> items = new ArrayList<>();
-        int fallbackIdx = 1;
-        for (ProjectFileTree.Entry e : tree.getEntries()) {
-            if (e == null || e.folder) continue;
-            boolean isActive = e.id.equals(activeId);
-            if (isActive && !includeActive) continue;
-            if (!isRealSubnetEntry(e, subnetFolderIds)) continue;
-            NodeGraph sub;
-            if (isActive) {
-                sub = graph;
-            } else {
-                if (e.graphNbt == null || e.graphNbt.isEmpty()) continue;
-                sub = NodeGraph.fromNbt(e.graphNbt);
-            }
-            int idx = fallbackIdx++;
-            java.util.regex.Matcher m = java.util.regex.Pattern.compile("(\\d+)").matcher(e.name);
-            if (m.find()) {
-                try { idx = Integer.parseInt(m.group(1)); } catch (NumberFormatException ignored) {}
-            }
-            String prefix = "net" + idx;
-            SubnetCtx ctx = new SubnetCtx(e, idx, prefix, sub, isActive);
-
-            // 读取子网参数（优先读取画布上玩家可直接点击修改的「常数 -> 写入变量」节点，再回退到声明变量）
-            Map<String, Double> decl = sub.getDeclaredVariables();
-            double vEn = readSubParam(sub, decl, prefix, "启用", 1.0);
-            double vUseSw = readSubParam(sub, decl, prefix, "使用控制台开关", 0.0);
-            double vTgt = readSubParam(sub, decl, prefix, "目标转速", 256.0);
-            double vMin = readSubParam(sub, decl, prefix, "最小转速", 16.0);
-            double vPrio = readSubParam(sub, decl, prefix, "优先级", readSubParam(sub, decl, prefix, "默认顺序", 0.0));
-            double vShut = readSubParam(sub, decl, prefix, "可关闭", 1.0);
-            double vHasDir = readSubParam(sub, decl, prefix, "有单向表", e.name.contains("无单向") ? 0.0 : 1.0);
-
-            String cnPre = "子网" + idx;
-            double chEn = readChannelPair(level, cnPre + "_开关", prefix + ".enable");
-            boolean hasChTgt = hasChannelPair(level, cnPre + "_目标转速", prefix + ".target_rpm");
-            double chTgt = readChannelPair(level, cnPre + "_目标转速", prefix + ".target_rpm");
-            boolean hasChMin = hasChannelPair(level, cnPre + "_最小转速", prefix + ".min_rpm");
-            double chMin = readChannelPair(level, cnPre + "_最小转速", prefix + ".min_rpm");
-            double chDynPrio = readChannelPair(level, cnPre + "_动态优先级", prefix + ".dyn_priority");
-            double chMainOv = SimpleChannelBus.read(level, "main." + prefix + "_order");
-
-            double rawTgt = hasChTgt ? chTgt : vTgt;
-            boolean explicitZeroStop = hasChTgt && rawTgt < 0.5;
-            ctx.enabled = !explicitZeroStop && ((vUseSw >= 0.5 ? chEn : vEn) >= 0.5);
-            ctx.allowShutdown = vShut >= 0.5;
-            ctx.hasDir = vHasDir >= 0.5;
-            double effMin = hasChMin ? chMin : vMin;
-            ctx.minRpm = ctx.enabled ? Math.max(0.0, Math.min(256.0, effMin)) : 0.0;
-            ctx.targetRpm = ctx.enabled ? Math.max(ctx.minRpm, Math.max(0.0, Math.min(256.0, rawTgt))) : 0.0;
-            double basePrio = chMainOv > 0.5 ? chMainOv : vPrio;
-            ctx.effPrio = basePrio + chDynPrio;
-            ctx.clutchTripped = readChannelPair(level, cnPre + "_离合器", prefix + ".clutch_tripped") >= 0.5;
-            ctx.meteredSu = ctx.hasDir ? Math.max(0.0, readChannelPair(level, cnPre + "_单向表", prefix + ".stress_used")) : 0.0;
-            ctx.prevRpm = this.variables.getOrDefault("_sub_rpm_" + idx, 0.0);
-            ctx.k = Math.max(0.05, this.variables.getOrDefault("_sub_k_" + idx, 16.0));
-            items.add(ctx);
-        }
-        if (items.isEmpty()) return;
-
-        // 1. 估算并记忆每路负载系数 k (SU/RPM)：有单向表直读，无单向表按全网差值反推
-        double totalUsed = readBusPair("主网_总已用", "main.total_used", readChannelPair(level, "主应力表_已用", "src_total.used"));
-        boolean mainOver = readBusPair("主网_过载", "main.overstressed", readChannelPair(level, "主应力表_过载", "src_total.overstressed")) >= 0.5;
-        double baseSu = Math.max(0.0, this.variables.getOrDefault("主干固定负载SU", 0.0));
-        double meteredSum = 0.0;
-        double unmeteredWeightSum = 0.0;
-        for (SubnetCtx c : items) {
-            if (c.hasDir) meteredSum += c.meteredSu;
-            else if (c.enabled) unmeteredWeightSum += Math.max(1.0, Math.max(c.prevRpm, 1.0) * c.k);
-        }
-        double unmeteredTotal = Math.max(0.0, totalUsed - meteredSum - baseSu);
-        this.internalBus.put("main.unmetered_su", unmeteredTotal);
-
-        for (SubnetCtx c : items) {
-            double unmeteredShare = 0.0;
-            if (!c.hasDir && c.enabled && unmeteredWeightSum > 1e-6) {
-                double w = Math.max(1.0, Math.max(c.prevRpm, 1.0) * c.k);
-                unmeteredShare = unmeteredTotal * (w / unmeteredWeightSum);
-            }
-            double s = c.hasDir ? c.meteredSu : unmeteredShare;
-            boolean freeze = mainOver || c.clutchTripped;
-            if (c.prevRpm >= 1.0 && s > 0.05) {
-                double kMeas = s / c.prevRpm;
-                if (kMeas >= c.k) {
-                    // 负载上升：即使在过载瞬间也立即吸收真实峰值，确保迅速降速
-                    c.k = kMeas;
-                } else if (!freeze) {
-                    // 正常运行时缓慢衰减，防止间歇机器抽搐
-                    c.k = c.k * 0.95 + kMeas * 0.05;
-                }
-            } else if (freeze && c.prevRpm >= 1.0 && s <= 0.05) {
-                // 过载停转导致读数归零时自动 1.15x 保守退避，迫使降速脱困
-                c.k = Math.min(4096.0, c.k * 1.15);
-            }
-            c.k = Math.max(0.05, c.k);
-            this.variables.put("_sub_k_" + c.index, c.k);
-        }
-
-        // 2. 按有效优先级从高到低排序（同优先级按子网编号顺延）
-        items.sort((a, b) -> {
-            int cmp = Double.compare(b.effPrio, a.effPrio);
-            if (cmp != 0) return cmp;
-            return Integer.compare(a.index, b.index);
-        });
-        for (int i = 0; i < items.size(); i++) {
-            items.get(i).finalOrder = i + 1;
-        }
-
-        double safeBudget = Math.max(0.0, readBusPair("主网_安全预算", "main.avail_budget", 0.0));
-        double masterEn = readBusPair("主网_总开关", "main.master_enable", 1.0);
-        boolean masterOn = masterEn >= 0.5;
-
-        // 3. 阶段 1：保底 min_rpm；若总保底超出安全预算，按优先级由低到高对「可关闭=1」子网停机
-        double totalMinNeed = 0.0;
-        for (SubnetCtx c : items) {
-            c.activeAfterShed = masterOn && c.enabled;
-            if (c.activeAfterShed) totalMinNeed += c.minRpm * c.k;
-        }
-        boolean anyShed = false;
-        if (totalMinNeed > safeBudget + 1e-4) {
-            for (int i = items.size() - 1; i >= 0 && totalMinNeed > safeBudget + 1e-4; i--) {
-                SubnetCtx c = items.get(i);
-                if (c.activeAfterShed && c.allowShutdown) {
-                    c.activeAfterShed = false;
-                    anyShed = true;
-                    totalMinNeed -= c.minRpm * c.k;
-                }
-            }
-        }
-        SimpleChannelBus.write(level, "主网_切负荷警报", anyShed ? 1.0 : 0.0);
-
-        double surplus = Math.max(0.0, safeBudget - totalMinNeed);
-        for (SubnetCtx c : items) {
-            c.assignedRpm = c.activeAfterShed ? c.minRpm : 0.0;
-        }
-
-        // 4. 阶段 2：按有效优先级分组注水分配余量
-        //    - 未设优先级(全相同) -> 全部在同一组，同步提升，先达 target_rpm 即止，余量继续分给未达标路，全达标不分
-        //    - 有明确静态/动态优先级 -> 高优先级组先拿满 target_rpm，余量再交给下一优先级组
-        int pos = 0;
-        while (pos < items.size() && surplus > 1e-4) {
-            double tierPrio = items.get(pos).effPrio;
-            List<SubnetCtx> tier = new ArrayList<>();
-            while (pos < items.size() && Math.abs(items.get(pos).effPrio - tierPrio) < 0.01) {
-                SubnetCtx c = items.get(pos++);
-                if (c.activeAfterShed && c.targetRpm > c.assignedRpm + 1e-4) {
-                    tier.add(c);
-                }
-            }
-            // 同优先级组内精确多轮注水（同步提速，达标即停，余量续分）
-            for (int pass = 0; pass < tier.size() && surplus > 1e-4; pass++) {
-                double sumK = 0.0;
-                for (SubnetCtx c : tier) {
-                    if (c.targetRpm - c.assignedRpm > 1e-4) sumK += c.k;
-                }
-                if (sumK <= 1e-6) break;
-                double delta = surplus / sumK;
-                double spent = 0.0;
-                for (SubnetCtx c : tier) {
-                    double remH = c.targetRpm - c.assignedRpm;
-                    if (remH <= 1e-4) continue;
-                    double add = Math.min(remH, delta);
-                    c.assignedRpm += add;
-                    spent += add * c.k;
-                }
-                surplus = Math.max(0.0, surplus - spent);
-            }
-        }
-
-        // 5. 计算每路精确配额并真正调用执行每个子网文件
-        for (SubnetCtx c : items) {
-            double flooredRpm = c.activeAfterShed ? Math.floor(Math.max(0.0, Math.min(256.0, c.assignedRpm))) : 0.0;
-            c.assignedBudget = flooredRpm * c.k;
-            this.variables.put("_sub_rpm_" + c.index, flooredRpm);
-
-            String callKey = "auto_sub_" + c.entry.id;
-            GraphEvaluator subEval = fileCallEvaluators.computeIfAbsent(callKey, k -> new GraphEvaluator());
-            subEval.callDepth = this.callDepth + 1;
-            subEval.rootProjectTree = tree;
-            int nbtHash = c.isActive
-                    ? (c.parsed.getNodes().size() * 31 + c.parsed.getWires().size())
-                    : c.entry.graphNbt.hashCode();
-            Integer prevHash = fileCallNbtHash.get(callKey);
-            if (c.isActive || prevHash == null || prevHash != nbtHash || !subEval.initialized) {
-                subEval.recompile(c.parsed);
-                fileCallNbtHash.put(callKey, nbtHash);
-            }
-            Set<String> ownDeclared = c.parsed.getDeclaredVariables().keySet();
-            for (Map.Entry<String, Double> ve : c.parsed.getDeclaredVariables().entrySet()) {
-                subEval.variables.put(ve.getKey(), ve.getValue());
-            }
-            for (Map.Entry<String, Double> ve : this.variables.entrySet()) {
-                if (!ownDeclared.contains(ve.getKey())) {
-                    subEval.variables.putIfAbsent(ve.getKey(), ve.getValue());
-                }
-            }
-            subEval.internalBus.putAll(this.internalBus);
-            // 子网 file_input 引脚：[0]=最终顺位, [1]=本路分配到的精确应力预算(SU), [2]=当前估算负载系数k(SU/RPM), [3]=允许运行标志(0/1)
-            subEval.fileCallArgs = new double[]{c.finalOrder, c.assignedBudget, c.k, c.activeAfterShed ? 1.0 : 0.0};
-            subEval.fileCallResults = new double[]{flooredRpm, c.k, c.effPrio};
-            subEval.evaluate(level, c.parsed, incomingRedstone, timingUnlocked);
-            for (Map.Entry<String, Double> ve : subEval.variables.entrySet()) {
-                if (!ownDeclared.contains(ve.getKey())) {
-                    this.variables.put(ve.getKey(), ve.getValue());
-                }
-            }
-            this.internalBus.putAll(subEval.internalBus);
-            if (c.isActive) {
-                this.lastOutputs.clear();
-                this.lastOutputs.putAll(subEval.lastOutputs);
-                this.lastMultiOutputs.clear();
-                this.lastMultiOutputs.putAll(subEval.lastMultiOutputs);
-                this.activeCreateLinks.clear();
-                this.activeCreateLinks.putAll(subEval.activeCreateLinks);
-                this.lastRedstoneOutput = subEval.lastRedstoneOutput;
-            }
-            double actualRpm = subEval.fileCallResults[0];
-            SimpleChannelBus.write(level, "显示_子网" + c.index + "顺位", c.finalOrder);
-            SimpleChannelBus.write(level, "显示_子网" + c.index + "转速", actualRpm);
-            SimpleChannelBus.write(level, "子网" + c.index + "_负载系数", c.k);
-            SimpleChannelBus.write(level, "子网" + c.index + "_运行中", c.activeAfterShed ? 1.0 : 0.0);
-            SimpleChannelBus.write(level, "main.disp_order" + c.index, c.finalOrder);
-            SimpleChannelBus.write(level, "main.disp_rpm" + c.index, actualRpm);
-            SimpleChannelBus.write(level, c.prefix + ".est_k", c.k);
-            SimpleChannelBus.write(level, c.prefix + ".eff_prio", c.effPrio);
-        }
-    }
-
-    private double readBusPair(String cnKey, String enKey, double def) {
-        if (this.internalBus.containsKey(cnKey)) return this.internalBus.get(cnKey);
-        if (this.internalBus.containsKey(enKey)) return this.internalBus.get(enKey);
-        return def;
-    }
-
-    private static boolean hasChannelPair(Level level, String cnKey, String enKey) {
-        return SimpleChannelBus.hasValue(level, cnKey) || SimpleChannelBus.hasValue(level, enKey);
-    }
-
-    private static double readChannelPair(Level level, String cnKey, String enKey) {
-        if (SimpleChannelBus.hasValue(level, cnKey)) return SimpleChannelBus.read(level, cnKey);
-        if (SimpleChannelBus.hasValue(level, enKey)) return SimpleChannelBus.read(level, enKey);
-        return 0.0;
-    }
-
-    private static double readSubParam(NodeGraph sub, Map<String, Double> decl, String prefix, String suffix, double def) {
-        if (sub != null) {
-            for (GraphNode n : sub.getNodes()) {
-                if (n.type == NodeType.VAR_SET && n.textParam != null
-                        && (n.textParam.equals(prefix + "_" + suffix) || n.textParam.endsWith(suffix))) {
-                    for (GraphWire w : sub.getWires()) {
-                        if (w.toNodeId == n.id && w.toPin == 0) {
-                            GraphNode srcNode = sub.getNode(w.fromNodeId);
-                            if (srcNode != null && srcNode.type == NodeType.CONSTANT) {
-                                return srcNode.paramA;
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        return readSubVar(decl, prefix, suffix, def);
-    }
-
-    private static double readSubVar(Map<String, Double> decl, String prefix, String suffix, double def) {
-        if (decl == null) return def;
-        Double exact = decl.get(prefix + "_" + suffix);
-        if (exact != null) return exact;
-        for (Map.Entry<String, Double> e : decl.entrySet()) {
-            if (e.getKey() != null && e.getKey().endsWith(suffix) && e.getValue() != null) {
-                return e.getValue();
-            }
-        }
-        return def;
-    }
 }
