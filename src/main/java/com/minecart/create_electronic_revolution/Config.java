@@ -28,6 +28,7 @@ public class Config {
     public static final ForgeConfigSpec.IntValue EDITOR_RELATION_DEPTH;
     public static final ForgeConfigSpec.BooleanValue EDITOR_COLLAPSE_BOX_MENU;
     public static final ForgeConfigSpec.ConfigValue<String> EDITOR_CONTEXT_MENU_HIDDEN;
+    public static final ForgeConfigSpec.ConfigValue<String> EDITOR_CATEGORY_ORDER;
 
     // ==================== 机器参数 ====================
 
@@ -100,6 +101,9 @@ public class Config {
         EDITOR_CONTEXT_MENU_HIDDEN = BUILDER
                 .comment("右键菜单中被玩家隐藏的功能项键名列表（英文逗号分隔）")
                 .define("contextMenuHiddenItems", "");
+        EDITOR_CATEGORY_ORDER = BUILDER
+                .comment("控制终端左侧节点分类栏的自定义顺序（枚举名英文逗号分隔）")
+                .define("categoryOrder", "");
         BUILDER.pop();
 
         BUILDER.push("wireless");
@@ -223,6 +227,22 @@ public class Config {
             hidden.add(key);
         }
         EDITOR_CONTEXT_MENU_HIDDEN.set(String.join(",", hidden));
+        SPEC.save();
+    }
+
+    public static String getCategoryOrderRaw() {
+        if (!SPEC.isLoaded()) {
+            return "";
+        }
+        String raw = EDITOR_CATEGORY_ORDER.get();
+        return raw == null ? "" : raw;
+    }
+
+    public static void setCategoryOrderRaw(String orderCsv) {
+        if (!SPEC.isLoaded()) {
+            return;
+        }
+        EDITOR_CATEGORY_ORDER.set(orderCsv == null ? "" : orderCsv);
         SPEC.save();
     }
 

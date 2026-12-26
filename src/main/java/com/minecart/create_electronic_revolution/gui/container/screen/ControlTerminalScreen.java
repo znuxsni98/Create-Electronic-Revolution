@@ -311,7 +311,47 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
 
     // 左侧元件栏
     private final List<CreateStyleButton> categoryButtons = new ArrayList<>();
-    private final List<NodeType.Category> categoryOrder = new ArrayList<>(java.util.Arrays.asList(NodeType.Category.values()));
+    private static List<NodeType.Category> LAST_CATEGORY_ORDER = null;
+    private final List<NodeType.Category> categoryOrder = loadSavedCategoryOrder();
+
+    private static List<NodeType.Category> loadSavedCategoryOrder() {
+        List<NodeType.Category> result = new ArrayList<>();
+        String raw = Config.getCategoryOrderRaw();
+        if (raw != null && !raw.isBlank()) {
+            for (String part : raw.split(",")) {
+                String name = part.trim();
+                if (name.isEmpty()) continue;
+                try {
+                    NodeType.Category cat = NodeType.Category.valueOf(name);
+                    if (!result.contains(cat)) {
+                        result.add(cat);
+                    }
+                } catch (IllegalArgumentException ignored) {}
+            }
+        } else if (LAST_CATEGORY_ORDER != null && !LAST_CATEGORY_ORDER.isEmpty()) {
+            for (NodeType.Category cat : LAST_CATEGORY_ORDER) {
+                if (!result.contains(cat)) {
+                    result.add(cat);
+                }
+            }
+        }
+        for (NodeType.Category cat : NodeType.Category.values()) {
+            if (!result.contains(cat)) {
+                result.add(cat);
+            }
+        }
+        return result;
+    }
+
+    private void saveCategoryOrder() {
+        LAST_CATEGORY_ORDER = new ArrayList<>(categoryOrder);
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < categoryOrder.size(); i++) {
+            if (i > 0) sb.append(',');
+            sb.append(categoryOrder.get(i).name());
+        }
+        Config.setCategoryOrderRaw(sb.toString());
+    }
     private boolean categoryBarExpanded = false;
     private CreateStyleButton categoryExpandBtn;
     private int rightDraggingCatIdx = -1;
@@ -3292,6 +3332,7 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
                 if (cb.visible && cb.isMouseOver(mouseX, mouseY) && ci != fromIdx && fromIdx < categoryOrder.size() && ci < categoryOrder.size()) {
                     NodeType.Category moved = categoryOrder.remove(fromIdx);
                     categoryOrder.add(ci, moved);
+                    saveCategoryOrder();
                     for (int k = 0; k < categoryButtons.size() && k < categoryOrder.size(); k++) {
                         categoryButtons.get(k).setMessage(Component.translatable(categoryOrder.get(k).getTranslationKey()));
                     }

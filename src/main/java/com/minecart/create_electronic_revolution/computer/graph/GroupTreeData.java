@@ -266,7 +266,7 @@ public class GroupTreeData {
      * 玩家手动分组（manualKeys 或已位于非自动组中）优先级严格大于自动分组，绝不被覆盖。
      */
     public boolean syncAutoGroups(java.util.Map<String, String> itemToAutoGroup) {
-        if (itemToAutoGroup == null) return false;
+        if (itemToAutoGroup == null || itemToAutoGroup.isEmpty()) return false;
         boolean changed = false;
         for (java.util.Map.Entry<String, String> e : itemToAutoGroup.entrySet()) {
             String key = e.getKey();
@@ -297,8 +297,6 @@ public class GroupTreeData {
             if (target == null) {
                 target = GroupNode.create(desiredGroup);
                 rootGroups.add(target);
-                autoGroupNames.add(desiredGroup);
-            } else {
                 autoGroupNames.add(desiredGroup);
             }
             if (!target.itemKeys.contains(key)) {
