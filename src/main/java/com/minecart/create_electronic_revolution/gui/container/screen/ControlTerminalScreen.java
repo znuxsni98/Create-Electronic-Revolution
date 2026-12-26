@@ -227,6 +227,8 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
         return menu.getBlockPos().toShortString() + "|" + fileId;
     }
 
+    private boolean viewportInitialized = false;
+
     void saveCurrentViewport() {
         SAVED_VIEWPORTS.put(viewportKey(), new double[]{panX, panY, zoom});
     }
@@ -369,7 +371,10 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
                 && (!be.getNodeGraph().isEmpty() || !be.getNodeGraph().getModuleLibrary().isEmpty())) {
             this.localGraph = be.getNodeGraph().copy();
         }
-        restoreSavedViewport();
+        if (!viewportInitialized) {
+            restoreSavedViewport();
+            viewportInitialized = true;
+        }
 
         int x = this.leftPos;
         int y = this.topPos;
@@ -572,10 +577,11 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
                     },
                     CreateStyleButton.Style.WOOD));
             cb.setSelected(!devicesTabSelected && cat == selectedCategory);
-            cb.visible = !projectTreeMode && (categoryBarExpanded || i < visibleCollapsedCount);
+            cb.visible = !sidebarHidden && !projectTreeMode && (categoryBarExpanded || i < visibleCollapsedCount);
             categoryButtons.add(cb);
         }
         // 第 3 行固定放「设备」与「展开▸ / 收起◂」按钮，保证未展开行坐标永远稳定
+        boolean showPaletteWidgetsInit = !sidebarHidden && !projectTreeMode;
         int fixedRowY = catY + 2 * 15;
         this.devicesTabBtn = addRenderableWidget(new CreateStyleButton(
                 catBaseX, fixedRowY, 51, 14,
@@ -588,24 +594,24 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
                 },
                 CreateStyleButton.Style.WOOD));
         this.devicesTabBtn.setSelected(devicesTabSelected);
-        this.devicesTabBtn.visible = !projectTreeMode;
+        this.devicesTabBtn.visible = showPaletteWidgetsInit;
 
         this.categoryExpandBtn = addRenderableWidget(new CreateStyleButton(
                 catBaseX + 53, fixedRowY, 51, 14,
                 Component.literal(categoryBarExpanded ? "收起◂" : "展开▸"),
                 b -> {
                     categoryBarExpanded = !categoryBarExpanded;
-                    this.rebuildWidgets();
+                    updateCategoryBarVisibility();
                 },
                 CreateStyleButton.Style.BRASS));
-        this.categoryExpandBtn.visible = !projectTreeMode;
+        this.categoryExpandBtn.visible = showPaletteWidgetsInit;
 
         // 左侧栏内独立搜索框（只过滤当前栏）
         this.paletteSearchBox = new CreateStyleEditBox(this.font,
                 x + TOOL_STRIP_W + 4, paletteDividerY() + 5, PALETTE_W - 8, 14,
                 Component.literal("栏内搜索")).withPlaceholder("筛选本栏...");
         this.paletteSearchBox.setMaxLength(28);
-        this.paletteSearchBox.setVisible(!projectTreeMode);
+        this.paletteSearchBox.setVisible(showPaletteWidgetsInit);
         this.paletteSearchBox.setResponder(s -> {
             paletteScroll = 0.0;
             rebuildPaletteButtons();
@@ -642,8 +648,26 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
 
         updateModeButtonVisual();
         updateTopBarModeVisibility();
+        syncPowerAndAutoBootButtons();
         refreshSettingsWidgets();
         rebuildPaletteButtons();
+    }
+
+    private void updateCategoryBarVisibility() {
+        boolean showPaletteWidgets = !sidebarHidden && !projectTreeMode;
+        for (int ci = 0; ci < categoryButtons.size(); ci++) {
+            categoryButtons.get(ci).visible = showPaletteWidgets && (categoryBarExpanded || ci < 4);
+        }
+        if (categoryExpandBtn != null) {
+            categoryExpandBtn.setMessage(Component.literal(categoryBarExpanded ? "收起◂" : "展开▸"));
+            categoryExpandBtn.visible = showPaletteWidgets;
+        }
+    }
+
+    private void syncPowerAndAutoBootButtons() {
+        ControlTerminalBlockEntity be = menu.getBlockEntity();
+        if (be == null || powerButton == null || autoBootButton == null) return;
+        syncPowerAndAutoBootButtons();
     }
 
     void refreshSettingsWidgets() {
@@ -3213,7 +3237,10 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
                 if (cb.visible && cb.isMouseOver(mouseX, mouseY) && ci != fromIdx && fromIdx < categoryOrder.size() && ci < categoryOrder.size()) {
                     NodeType.Category moved = categoryOrder.remove(fromIdx);
                     categoryOrder.add(ci, moved);
-                    this.rebuildWidgets();
+                    for (int k = 0; k < categoryButtons.size() && k < categoryOrder.size(); k++) {
+                        categoryButtons.get(k).setMessage(Component.translatable(categoryOrder.get(k).getTranslationKey()));
+                    }
+                    updateCategorySelection();
                     showToast("已调整节点分类顺序");
                     return true;
                 }

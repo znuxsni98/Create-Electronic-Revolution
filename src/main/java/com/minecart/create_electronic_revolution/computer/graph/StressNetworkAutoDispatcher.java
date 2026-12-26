@@ -92,7 +92,11 @@ final class StressNetworkAutoDispatcher {
             mainEval.variables.putIfAbsent(ve.getKey(), ve.getValue());
         }
         mainEval.evaluate(level, mainGraph, incomingRedstone, timingUnlocked);
-        eval.variables.putAll(mainEval.variables);
+        for (Map.Entry<String, Double> ve : mainEval.variables.entrySet()) {
+            if (!isDispatcherInternalKey(ve.getKey())) {
+                eval.variables.put(ve.getKey(), ve.getValue());
+            }
+        }
         eval.internalBus.putAll(mainEval.internalBus);
 
         // 2. 连同当前正在查看的子网标签页一起按顺位调度，并将当前子网的实时值回显到编辑器
@@ -291,14 +295,22 @@ final class StressNetworkAutoDispatcher {
         if (nowTick - lastAdjTick >= ADJUST_INTERVAL_TICKS || nowTick < lastAdjTick) {
             eval.variables.put("_main_adj_tick", (double) nowTick);
             if (mainOver) {
-                extSu = Math.min(safeBudget, Math.max(extSu, rawExt) + Math.max(32.0, safeBudget * 0.05));
+                double nextExt = Math.max(extSu, rawExt) + Math.max(32.0, safeBudget * 0.05);
+                // 过载时若仍有子网高于最小转速，先限幅至不触发全员切负荷的上限，优先靠降速脱困；
+                // 若下一个周期全员已压至最小转速仍过载，则放开上限按优先级逐级切负荷
+                if (anyRunningAboveMin) {
+                    double maxExtWithoutShed = Math.max(baseSu, safeBudget - runningMinNeed);
+                    nextExt = Math.min(nextExt, maxExtWithoutShed);
+                }
+                extSu = Math.min(safeBudget, nextExt);
             } else if (totalUsed > safeBudget + 1.0) {
                 double over = totalUsed - safeBudget;
-                double nextExt;
+                double nextExt = extSu;
                 if (rawExt > extSu + 1.0) {
                     nextExt = extSu * 0.5 + rawExt * 0.5;
-                } else {
-                    nextExt = extSu + Math.max(over * 0.45, 16.0);
+                } else if (plannedManagedSu <= safeBudget + 1.0) {
+                    // 仅当受控子网理论应力已在安全预算内、但主网实测仍超标时，才温和上调外部扣减
+                    nextExt = extSu + Math.max(over * 0.35, 16.0);
                 }
                 // 关键防过冲保护：只要还有子网高于最小转速，先通过降速消纳超额应力，绝不让 extSu 过冲导致误切负荷停机
                 if (anyRunningAboveMin) {
@@ -432,7 +444,7 @@ final class StressNetworkAutoDispatcher {
                 subEval.variables.put(ve.getKey(), ve.getValue());
             }
             for (Map.Entry<String, Double> ve : eval.variables.entrySet()) {
-                if (!ownDeclared.contains(ve.getKey())) {
+                if (!ownDeclared.contains(ve.getKey()) && !isDispatcherInternalKey(ve.getKey())) {
                     subEval.variables.putIfAbsent(ve.getKey(), ve.getValue());
                 }
             }
@@ -442,7 +454,7 @@ final class StressNetworkAutoDispatcher {
             subEval.fileCallResults = new double[]{flooredRpm, c.k, c.effPrio};
             subEval.evaluate(level, c.parsed, incomingRedstone, timingUnlocked);
             for (Map.Entry<String, Double> ve : subEval.variables.entrySet()) {
-                if (!ownDeclared.contains(ve.getKey())) {
+                if (!ownDeclared.contains(ve.getKey()) && !isDispatcherInternalKey(ve.getKey())) {
                     eval.variables.put(ve.getKey(), ve.getValue());
                 }
             }
@@ -456,7 +468,8 @@ final class StressNetworkAutoDispatcher {
                 eval.activeCreateLinks.putAll(subEval.activeCreateLinks);
                 eval.lastRedstoneOutput = subEval.lastRedstoneOutput;
             }
-            double actualRpm = subEval.fileCallResults[0];
+            double actualRpm = c.activeAfterShed ? Math.max(0.0, Math.min(256.0, subEval.fileCallResults[0])) : 0.0;
+            eval.variables.put("_sub_rpm_" + c.index, actualRpm);
             SimpleChannelBus.write(level, "显示_子网" + c.index + "顺位", c.finalOrder);
             SimpleChannelBus.write(level, "显示_子网" + c.index + "转速", actualRpm);
             SimpleChannelBus.write(level, "子网" + c.index + "_负载系数", c.k);
@@ -505,6 +518,10 @@ final class StressNetworkAutoDispatcher {
             }
             LOGGER.info(sb.toString());
         }
+    }
+
+    private static boolean isDispatcherInternalKey(String key) {
+        return key != null && (key.startsWith("_sub_") || key.startsWith("_main_"));
     }
 
     private static boolean hasBoundDirMeter(Level level, NodeGraph sub, String cnChannel, String enChannel) {
