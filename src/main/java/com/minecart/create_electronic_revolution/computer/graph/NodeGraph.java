@@ -334,6 +334,40 @@ public class NodeGraph {
         return nodes.isEmpty();
     }
 
+    /**
+     * 判断整张工程图是否包含任何用户数据（不仅看当前激活文件节点数，也涵盖多文件工程树、模块库、变量、分组与便签）。
+     */
+    public boolean hasAnyData() {
+        if (!nodes.isEmpty() || !moduleLibrary.isEmpty() || !declaredVariables.isEmpty()
+                || !labelBoxes.isEmpty() || !stickyNotes.isEmpty() || !comments.isEmpty()
+                || !variableGroups.isEmpty() || !moduleGroups.isEmpty() || !networkGroups.isEmpty()) {
+            return true;
+        }
+        if (projectTree != null) {
+            int fileCount = 0;
+            int folderCount = 0;
+            for (ProjectFileTree.Entry e : projectTree.getEntries()) {
+                if (e.folder) {
+                    folderCount++;
+                } else {
+                    fileCount++;
+                    if (e.graphNbt != null && !e.graphNbt.isEmpty()) {
+                        if (!e.graphNbt.getList("Nodes", Tag.TAG_COMPOUND).isEmpty()
+                                || !e.graphNbt.getList("LabelBoxes", Tag.TAG_COMPOUND).isEmpty()
+                                || !e.graphNbt.getList("StickyNotes", Tag.TAG_COMPOUND).isEmpty()
+                                || !e.graphNbt.getList("Comments", Tag.TAG_COMPOUND).isEmpty()) {
+                            return true;
+                        }
+                    }
+                }
+            }
+            if (fileCount > 1 || folderCount > 1) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     public boolean usesTimingNodes() {
         for (GraphNode node : nodes) {
             if (node.type.requiresTiming()) {

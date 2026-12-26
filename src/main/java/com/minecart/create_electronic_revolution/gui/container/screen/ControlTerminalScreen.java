@@ -235,6 +235,7 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
     }
 
     private boolean viewportInitialized = false;
+    private boolean graphLoadedFromBe = false;
 
     void saveCurrentViewport() {
         SAVED_VIEWPORTS.put(viewportKey(), new double[]{panX, panY, zoom});
@@ -414,9 +415,9 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
         super.init();
 
         ControlTerminalBlockEntity be = menu.getBlockEntity();
-        if (be != null && localGraph.isEmpty() && localGraph.getModuleLibrary().isEmpty()
-                && (!be.getNodeGraph().isEmpty() || !be.getNodeGraph().getModuleLibrary().isEmpty())) {
+        if (be != null && !graphLoadedFromBe) {
             this.localGraph = be.getNodeGraph().copy();
+            this.graphLoadedFromBe = true;
         }
         if (!viewportInitialized) {
             restoreSavedViewport();
@@ -714,7 +715,15 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
     private void syncPowerAndAutoBootButtons() {
         ControlTerminalBlockEntity be = menu.getBlockEntity();
         if (be == null || powerButton == null || autoBootButton == null) return;
-        syncPowerAndAutoBootButtons();
+        boolean active = be.getComputerState().isActive();
+        powerButton.setMessage(Component.translatable(active
+                ? "gui.create_electronic_revolution.button.shutdown_short"
+                : "gui.create_electronic_revolution.button.boot_short"));
+        powerButton.setStyle(active ? CreateStyleButton.Style.WOOD : CreateStyleButton.Style.BRASS);
+        autoBootButton.setMessage(Component.translatable(be.isAutoBoot()
+                ? "gui.create_electronic_revolution.button.auto_boot_short_on"
+                : "gui.create_electronic_revolution.button.auto_boot_short_off"));
+        autoBootButton.setSelected(be.isAutoBoot());
     }
 
     void refreshSettingsWidgets() {
@@ -2146,24 +2155,20 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
             return;
         }
         if (editingModule == null && !draggingSelection && wiringFromNodeId < 0
-                && editingTextNode == null && !editingModuleTitle && !projectTreeMode
-                && (System.currentTimeMillis() - lastLocalSyncMs > 2500L)
-                && be.getNodeGraph().getNodeCount() != localGraph.getNodeCount()
-                && !be.getNodeGraph().isEmpty() && statusToastTicks > 40) {
-            this.localGraph = be.getNodeGraph().copy();
-            selectedNodeIds.clear();
-            rebuildPaletteButtons();
+                && editingTextNode == null && !editingModuleTitle && !projectTreeMode) {
+            boolean lateInitialSync = (lastLocalSyncMs == 0L && !localGraph.hasAnyData() && be.getNodeGraph().hasAnyData());
+            boolean postActionSync = (System.currentTimeMillis() - lastLocalSyncMs > 2500L)
+                    && be.getNodeGraph().getNodeCount() != localGraph.getNodeCount()
+                    && be.getNodeGraph().hasAnyData() && statusToastTicks > 40;
+            if (lateInitialSync || postActionSync) {
+                this.localGraph = be.getNodeGraph().copy();
+                this.graphLoadedFromBe = true;
+                selectedNodeIds.clear();
+                rebuildPaletteButtons();
+            }
         }
 
-        boolean active = be.getComputerState().isActive();
-        powerButton.setMessage(Component.translatable(active
-                ? "gui.create_electronic_revolution.button.shutdown_short"
-                : "gui.create_electronic_revolution.button.boot_short"));
-        powerButton.setStyle(active ? CreateStyleButton.Style.WOOD : CreateStyleButton.Style.BRASS);
-        autoBootButton.setMessage(Component.translatable(be.isAutoBoot()
-                ? "gui.create_electronic_revolution.button.auto_boot_short_on"
-                : "gui.create_electronic_revolution.button.auto_boot_short_off"));
-        autoBootButton.setSelected(be.isAutoBoot());
+        syncPowerAndAutoBootButtons();
     }
 
     private int canvasLeft() { return this.leftPos + TOOL_STRIP_W + (sidebarHidden ? 2 : PALETTE_W + 2); }

@@ -344,7 +344,7 @@ public class ControlTerminalBlockEntity extends BlockEntity implements MenuProvi
             return;
         }
         // 若主机图为空且插有带数据的引导盘，开机时自动从引导盘载入
-        if (this.nodeGraph.isEmpty()) {
+        if (!this.nodeGraph.hasAnyData()) {
             loadGraphFromConnectedDisk();
         }
         if (this.computerState != ComputerState.RUNNING && this.computerState != ComputerState.BOOTING) {
@@ -880,7 +880,7 @@ public class ControlTerminalBlockEntity extends BlockEntity implements MenuProvi
         boolean isClient = (level != null && level.isClientSide);
         int incomingRev = tag.contains("GraphRev") ? tag.getInt("GraphRev") : -1;
         if (tag.contains("NodeGraph", CompoundTag.TAG_COMPOUND)) {
-            if (!isClient || incomingRev < 0 || incomingRev != this.graphRevision || this.nodeGraph.isEmpty()) {
+            if (!isClient || incomingRev < 0 || incomingRev != this.graphRevision || !this.nodeGraph.hasAnyData()) {
                 this.nodeGraph = NodeGraph.fromNbt(tag.getCompound("NodeGraph"));
                 if (!isClient) {
                     this.evaluator.recompile(this.nodeGraph);
