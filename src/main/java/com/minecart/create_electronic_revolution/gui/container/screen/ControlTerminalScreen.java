@@ -211,6 +211,11 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
 
     // 视角平移与缩放（20% ~ 200%）
     private static final java.util.Map<String, double[]> SAVED_VIEWPORTS = new java.util.HashMap<>();
+
+    public static void clearClientCaches() {
+        SAVED_VIEWPORTS.clear();
+        TerminalGraphActions.clearPersistedHistory();
+    }
     private double panX = 24.0;
     private double panY = 24.0;
     float zoom = 1.0F;
@@ -1966,7 +1971,20 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
                     editingTextNode.itemParamA = val;
                 }
             } else {
+                String prevText = editingTextNode.textParam == null ? "" : editingTextNode.textParam.trim();
                 editingTextNode.textParam = val;
+                if (!val.equals(prevText) && (editingTextNode.type == NodeType.NET_DEVICE_READ
+                        || editingTextNode.type == NodeType.NET_DEVICE_ACTUATE
+                        || editingTextNode.type == NodeType.STOCK_READ
+                        || editingTextNode.type == NodeType.STOCK_REQUEST
+                        || editingTextNode.type == NodeType.TRAIN_STATUS)) {
+                    String oldA = editingTextNode.itemParamA;
+                    if (oldA != null && !oldA.isEmpty()
+                            && !com.minecart.create_electronic_revolution.computer.graph.CreateFilterHelper.isFilterParam(oldA)
+                            && !oldA.contains(":")) {
+                        editingTextNode.itemParamA = "";
+                    }
+                }
             }
             if (editingModule == null) {
                 syncGraphToServer();

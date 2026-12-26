@@ -312,6 +312,11 @@ public class NetworkConnectorBlockEntity extends BlockEntity
     }
 
     public void applyGuiConfig(int nextMode, String nextFreq, String nextLabel, int nextLine, int nextRefresh) {
+        applyGuiConfig(nextMode, nextFreq, nextLabel, nextLine, nextRefresh, null);
+    }
+
+    public void applyGuiConfig(int nextMode, String nextFreq, String nextLabel, int nextLine, int nextRefresh,
+                               @Nullable Player player) {
         String oldFreq = this.frequency;
         this.mode = Math.max(0, Math.min(MODE_COUNT - 1, nextMode));
         if (nextFreq != null && !nextFreq.isBlank()) {
@@ -328,6 +333,15 @@ public class NetworkConnectorBlockEntity extends BlockEntity
             }
         }
         if (level != null && !level.isClientSide) {
+            WirelessNetworkManager.NetworkDeviceInfo conflict =
+                    WirelessNetworkManager.findConflictingDevice(level, worldPosition, this.frequency);
+            if (conflict != null && (!isActuatorMode() || !conflict.actuator()) && player != null) {
+                player.displayClientMessage(Component.literal(String.format(
+                        "[警告] 设备 ID [%s] 已被 (%d, %d, %d) 处的「%s」占用，传感器同名会导致数据互相覆盖！",
+                        this.frequency, conflict.pos().getX(), conflict.pos().getY(), conflict.pos().getZ(),
+                        conflict.displayName()
+                )).withStyle(ChatFormatting.YELLOW), false);
+            }
             String effectiveLabel = (this.customLabel != null && !this.customLabel.isBlank())
                     ? this.customLabel : getAttachedBlockName();
             WirelessNetworkManager.NetworkDeviceInfo updatedInfo = new WirelessNetworkManager.NetworkDeviceInfo(
@@ -353,7 +367,29 @@ public class NetworkConnectorBlockEntity extends BlockEntity
         if (freq == null || freq.isBlank()) {
             return;
         }
+        String oldFreq = this.frequency;
         this.frequency = freq.trim();
+        if (level != null && !level.isClientSide) {
+            WirelessNetworkManager.NetworkDeviceInfo conflict =
+                    WirelessNetworkManager.findConflictingDevice(level, worldPosition, this.frequency);
+            if (conflict != null && (!isActuatorMode() || !conflict.actuator()) && player != null) {
+                player.displayClientMessage(Component.literal(String.format(
+                        "[警告] 设备 ID [%s] 已被 (%d, %d, %d) 处的「%s」占用，传感器同名会导致数据互相覆盖！",
+                        this.frequency, conflict.pos().getX(), conflict.pos().getY(), conflict.pos().getZ(),
+                        conflict.displayName()
+                )).withStyle(ChatFormatting.YELLOW), false);
+            }
+            String effectiveLabel = (this.customLabel != null && !this.customLabel.isBlank())
+                    ? this.customLabel : getAttachedBlockName();
+            WirelessNetworkManager.NetworkDeviceInfo updatedInfo = new WirelessNetworkManager.NetworkDeviceInfo(
+                    worldPosition, "connector", effectiveLabel, this.frequency,
+                    isActuatorMode(), signalOnline, lastHops, liveValue, boundTerminal != null);
+            WirelessNetworkManager.registerLoadedDevice(level, updatedInfo);
+            if (boundTerminal != null) {
+                WirelessNetworkManager.registerDevice(level, boundTerminal, updatedInfo);
+            }
+            WirelessNetworkManager.notifyDeviceRenamed(level, boundTerminal, oldFreq, this.frequency, effectiveLabel);
+        }
         setChanged();
         syncToClient();
         if (player != null) {

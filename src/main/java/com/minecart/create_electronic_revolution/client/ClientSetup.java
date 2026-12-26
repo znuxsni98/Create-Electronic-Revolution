@@ -36,6 +36,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.block.Block;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.client.event.EntityRenderersEvent;
+import net.minecraftforge.client.event.ClientPlayerNetworkEvent;
 import net.minecraftforge.client.event.ModelEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
@@ -56,6 +57,8 @@ public class ClientSetup {
         ModSpriteShifts.init();
         MinecraftForge.EVENT_BUS.register(ClientDeviceLocator.class);
         MinecraftForge.EVENT_BUS.register(DisplayMonitorSeamOverlay.class);
+        MinecraftForge.EVENT_BUS.addListener((ClientPlayerNetworkEvent.LoggingOut e) ->
+                ControlTerminalScreen.clearClientCaches());
         com.minecart.create_electronic_revolution.client.media.MediaAssetManager.ensureDirectories();
         com.minecart.create_electronic_revolution.client.audio.CassieVoiceEngine.ensureDirectories();
         event.enqueueWork(() -> {

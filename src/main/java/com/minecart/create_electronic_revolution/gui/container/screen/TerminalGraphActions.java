@@ -28,6 +28,11 @@ final class TerminalGraphActions {
     private static final Map<BlockPos, Deque<CompoundTag>> PERSISTED_UNDO = new HashMap<>();
     private static final Map<BlockPos, Deque<CompoundTag>> PERSISTED_REDO = new HashMap<>();
 
+    public static void clearPersistedHistory() {
+        PERSISTED_UNDO.clear();
+        PERSISTED_REDO.clear();
+    }
+
     private final ControlTerminalScreen s;
     private final List<GraphNode> clipboardNodes = new ArrayList<>();
     private final List<GraphWire> clipboardWires = new ArrayList<>();

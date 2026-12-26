@@ -15,7 +15,10 @@ import com.minecart.create_electronic_revolution.network.ModMessages;
 import com.simibubi.create.foundation.data.CreateRegistrate;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.common.MinecraftForge;
+import com.minecart.create_electronic_revolution.computer.graph.SimpleChannelBus;
+import com.minecart.create_electronic_revolution.wireless.WirelessNetworkManager;
 import net.minecraftforge.event.server.ServerStartingEvent;
+import net.minecraftforge.event.server.ServerStoppedEvent;
 import net.minecraftforge.eventbus.api.IEventBus;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.DistExecutor;
@@ -76,5 +79,12 @@ public class CreateElectronicRevolution {
     @SubscribeEvent
     public void onServerStarting(ServerStartingEvent event) {
         LOGGER.info("[{}] 服务器环境已就绪 (Server Starting).", MOD_ID);
+    }
+
+    @SubscribeEvent
+    public void onServerStopped(ServerStoppedEvent event) {
+        SimpleChannelBus.clearAll();
+        WirelessNetworkManager.clearAll();
+        LOGGER.info("[{}] 已清理通道总线与无线网络静态缓存 (Server Stopped).", MOD_ID);
     }
 }

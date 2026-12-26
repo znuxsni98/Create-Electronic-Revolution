@@ -61,7 +61,7 @@ public class UpdateNetworkConnectorPacket {
             }
             BlockEntity be = player.level().getBlockEntity(pos);
             if (be instanceof NetworkConnectorBlockEntity connector) {
-                connector.applyGuiConfig(mode, frequency, customLabel, targetLine, refreshInterval);
+                connector.applyGuiConfig(mode, frequency, customLabel, targetLine, refreshInterval, player);
             }
         });
         ctx.setPacketHandled(true);

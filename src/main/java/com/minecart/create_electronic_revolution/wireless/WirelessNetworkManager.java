@@ -610,6 +610,35 @@ public final class WirelessNetworkManager {
         }
     }
 
+    /**
+     * 查找同维度内是否已有其他位置的设备占用了相同唯一 ID（用于保存时提醒重复 ID 冲突）。
+     */
+    public static @Nullable NetworkDeviceInfo findConflictingDevice(Level level, BlockPos selfPos, String candidateFreq) {
+        if (level == null || selfPos == null || candidateFreq == null || candidateFreq.isBlank()) {
+            return null;
+        }
+        String target = candidateFreq.trim();
+        Map<BlockPos, NetworkDeviceInfo> loaded = LOADED_DEVICES.get(level.dimension());
+        if (loaded != null) {
+            for (NetworkDeviceInfo d : loaded.values()) {
+                if (d != null && !selfPos.equals(d.pos()) && target.equals(d.frequency())) {
+                    return d;
+                }
+            }
+        }
+        Map<BlockPos, Map<BlockPos, NetworkDeviceInfo>> byTerm = DEVICES_BY_TERMINAL.get(level.dimension());
+        if (byTerm != null) {
+            for (Map<BlockPos, NetworkDeviceInfo> tm : byTerm.values()) {
+                for (NetworkDeviceInfo d : tm.values()) {
+                    if (d != null && !selfPos.equals(d.pos()) && target.equals(d.frequency())) {
+                        return d;
+                    }
+                }
+            }
+        }
+        return null;
+    }
+
     public static void clearAll() {
         RELAYS_BY_TERMINAL.clear();
         HUBS_BY_TERMINAL.clear();
