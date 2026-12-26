@@ -369,42 +369,48 @@
           "type": "constant",
           "x": 40,
           "y": 160,
-          "paramA": 256.0
+          "paramA": 256.0,
+          "textParam": "目标转速"
         },
         {
           "id": 7,
           "type": "constant",
           "x": 40,
           "y": 260,
-          "paramA": 32.0
+          "paramA": 32.0,
+          "textParam": "最小转速"
         },
         {
           "id": 32,
           "type": "constant",
           "x": 40,
           "y": 360,
-          "paramA": 0.0
+          "paramA": 0.0,
+          "textParam": "优先级"
         },
         {
           "id": 33,
-          "type": "constant",
+          "type": "ui_switch",
           "x": 40,
           "y": 460,
-          "paramA": 1.0
+          "paramA": 1.0,
+          "textParam": "可关闭"
         },
         {
           "id": 9,
-          "type": "constant",
+          "type": "ui_switch",
           "x": 40,
           "y": 560,
-          "paramA": 1.0
+          "paramA": 1.0,
+          "textParam": "启用"
         },
         {
           "id": 30,
-          "type": "constant",
+          "type": "ui_switch",
           "x": 40,
           "y": 660,
-          "paramA": 0.0
+          "paramA": 0.0,
+          "textParam": "用控制台开关"
         },
         {
           "id": 1,
@@ -417,7 +423,8 @@
           "type": "constant",
           "x": 360,
           "y": 200,
-          "paramA": 256.0
+          "paramA": 256.0,
+          "textParam": "RPM上限"
         },
         {
           "id": 13,
@@ -673,42 +680,48 @@
           "type": "constant",
           "x": 40,
           "y": 160,
-          "paramA": 256.0
+          "paramA": 256.0,
+          "textParam": "目标转速"
         },
         {
           "id": 7,
           "type": "constant",
           "x": 40,
           "y": 260,
-          "paramA": 16.0
+          "paramA": 16.0,
+          "textParam": "最小转速"
         },
         {
           "id": 32,
           "type": "constant",
           "x": 40,
           "y": 360,
-          "paramA": 0.0
+          "paramA": 0.0,
+          "textParam": "优先级"
         },
         {
           "id": 33,
-          "type": "constant",
+          "type": "ui_switch",
           "x": 40,
           "y": 460,
-          "paramA": 1.0
+          "paramA": 1.0,
+          "textParam": "可关闭"
         },
         {
           "id": 9,
-          "type": "constant",
+          "type": "ui_switch",
           "x": 40,
           "y": 560,
-          "paramA": 1.0
+          "paramA": 1.0,
+          "textParam": "启用"
         },
         {
           "id": 30,
-          "type": "constant",
+          "type": "ui_switch",
           "x": 40,
           "y": 660,
-          "paramA": 0.0
+          "paramA": 0.0,
+          "textParam": "用控制台开关"
         },
         {
           "id": 1,
@@ -721,7 +734,8 @@
           "type": "constant",
           "x": 360,
           "y": 200,
-          "paramA": 256.0
+          "paramA": 256.0,
+          "textParam": "RPM上限"
         },
         {
           "id": 13,
@@ -977,42 +991,48 @@
           "type": "constant",
           "x": 40,
           "y": 160,
-          "paramA": 256.0
+          "paramA": 256.0,
+          "textParam": "目标转速"
         },
         {
           "id": 7,
           "type": "constant",
           "x": 40,
           "y": 260,
-          "paramA": 16.0
+          "paramA": 16.0,
+          "textParam": "最小转速"
         },
         {
           "id": 32,
           "type": "constant",
           "x": 40,
           "y": 360,
-          "paramA": 0.0
+          "paramA": 0.0,
+          "textParam": "优先级"
         },
         {
           "id": 33,
-          "type": "constant",
+          "type": "ui_switch",
           "x": 40,
           "y": 460,
-          "paramA": 1.0
+          "paramA": 1.0,
+          "textParam": "可关闭"
         },
         {
           "id": 9,
-          "type": "constant",
+          "type": "ui_switch",
           "x": 40,
           "y": 560,
-          "paramA": 1.0
+          "paramA": 1.0,
+          "textParam": "启用"
         },
         {
           "id": 30,
-          "type": "constant",
+          "type": "ui_switch",
           "x": 40,
           "y": 660,
-          "paramA": 0.0
+          "paramA": 0.0,
+          "textParam": "用控制台开关"
         },
         {
           "id": 1,
@@ -1025,7 +1045,8 @@
           "type": "constant",
           "x": 360,
           "y": 200,
-          "paramA": 256.0
+          "paramA": 256.0,
+          "textParam": "RPM上限"
         },
         {
           "id": 13,
@@ -1227,21 +1248,24 @@
           "type": "constant",
           "x": 40,
           "y": 360,
-          "paramA": 10.0
+          "paramA": 10.0,
+          "textParam": "冗余百分比"
         },
         {
           "id": 7,
-          "type": "constant",
+          "type": "ui_switch",
           "x": 40,
           "y": 460,
-          "paramA": 0.0
+          "paramA": 0.0,
+          "textParam": "用总开关"
         },
         {
           "id": 8,
           "type": "constant",
           "x": 40,
           "y": 560,
-          "paramA": 0.0
+          "paramA": 0.0,
+          "textParam": "测试总容量SU"
         },
         {
           "id": 4,
@@ -1269,7 +1293,8 @@
           "type": "constant",
           "x": 360,
           "y": 560,
-          "paramA": 0.5
+          "paramA": 0.5,
+          "textParam": "阈值0.5"
         },
         {
           "id": 17,
@@ -1288,7 +1313,8 @@
           "type": "constant",
           "x": 360,
           "y": 360,
-          "paramA": 0.5
+          "paramA": 0.5,
+          "textParam": "阈值0.5"
         },
         {
           "id": 11,
@@ -1314,7 +1340,8 @@
           "type": "constant",
           "x": 510,
           "y": 760,
-          "paramA": 1.0
+          "paramA": 1.0,
+          "textParam": "默认常开"
         },
         {
           "id": 15,

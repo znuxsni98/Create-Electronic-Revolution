@@ -109,6 +109,10 @@ final class TerminalNodeRenderer {
             titleStr = (node.textParam == null || node.textParam.isBlank()) ? "封装模块" : node.textParam;
         } else if (node.type == NodeType.CONSTANT && node.textParam != null && !node.textParam.isBlank()) {
             titleStr = "常数: " + node.textParam;
+        } else if (node.type == NodeType.UI_SWITCH && node.textParam != null && !node.textParam.isBlank()) {
+            titleStr = "开关: " + node.textParam;
+        } else if (node.type == NodeType.UI_BUTTON && node.textParam != null && !node.textParam.isBlank()) {
+            titleStr = "按钮: " + node.textParam;
         } else {
             titleStr = Component.translatable(node.type.getTranslationKey()).getString();
         }
@@ -291,6 +295,7 @@ final class TerminalNodeRenderer {
         return switch (node.type) {
             case CONSTANT -> String.format("-  %.1f  +", node.paramA);
             case UI_BUTTON -> node.paramA > 0.5 ? "[ ● 已按下 (1) ]" : "[ ○ 点击触发 (0) ]";
+            case UI_SWITCH -> node.paramA > 0.5 ? "[ ● 开 (1) ]" : "[ ○ 关 (0) ]";
             case TEXT_CONST -> {
                 String t = (node.textParam == null || node.textParam.isEmpty()) ? "(点设文本)" : node.textParam;
                 yield t.length() > 12 ? t.substring(0, 12) + ".." : t;

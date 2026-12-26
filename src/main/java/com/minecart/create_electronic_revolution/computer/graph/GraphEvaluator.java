@@ -802,7 +802,7 @@ public class GraphEvaluator {
     private double computeNode(Level level, GraphNode node, double[] in, int incomingRedstone) {
         return switch (node.type) {
             case CONSTANT -> node.paramA;
-            case UI_BUTTON -> node.paramA > 0.5 ? 1.0 : 0.0;
+            case UI_BUTTON, UI_SWITCH -> node.paramA > 0.5 ? 1.0 : 0.0;
             case TEXT_CONST -> {
                 String txt = (node.textParam == null) ? "" : node.textParam;
                 lastTextOutputs.put(node.id, txt);

@@ -159,15 +159,17 @@ final class StressNetworkAutoDispatcher {
             String prefix = "net" + idx;
             SubnetCtx ctx = new SubnetCtx(e, idx, prefix, sub, isActive);
 
-            // 读取子网参数（优先读取画布上玩家可直接点击修改的「常数 -> 写入变量」节点，再回退到声明变量）
+            // 读取子网参数（支持常数、开关、控制台设备节点、无线通道及任意前置逻辑连入「写入变量」）
             Map<String, Double> decl = sub.getDeclaredVariables();
-            double vEn = readSubParam(sub, decl, prefix, "启用", 1.0);
-            double vUseSw = readSubParam(sub, decl, prefix, "使用控制台开关", 0.0);
-            double vTgt = readSubParam(sub, decl, prefix, "目标转速", 256.0);
-            double vMin = readSubParam(sub, decl, prefix, "最小转速", 16.0);
-            double vPrio = readSubParam(sub, decl, prefix, "优先级", readSubParam(sub, decl, prefix, "默认顺序", 0.0));
-            double vShut = readSubParam(sub, decl, prefix, "可关闭", 1.0);
-            double vHasDir = readSubParam(sub, decl, prefix, "有单向表", e.name.contains("无单向") ? 0.0 : 1.0);
+            GraphEvaluator prevSubEval = eval.fileCallEvaluators.get("auto_sub_" + e.id);
+            double vEn = readSubParam(level, sub, prevSubEval, decl, prefix, "启用", 1.0);
+            double vUseSw = readSubParam(level, sub, prevSubEval, decl, prefix, "使用控制台开关", 0.0);
+            double vTgt = readSubParam(level, sub, prevSubEval, decl, prefix, "目标转速", 256.0);
+            double vMin = readSubParam(level, sub, prevSubEval, decl, prefix, "最小转速", 16.0);
+            double vPrio = readSubParam(level, sub, prevSubEval, decl, prefix, "优先级",
+                    readSubParam(level, sub, prevSubEval, decl, prefix, "默认顺序", 0.0));
+            double vShut = readSubParam(level, sub, prevSubEval, decl, prefix, "可关闭", 1.0);
+            double vHasDir = readSubParam(level, sub, prevSubEval, decl, prefix, "有单向表", e.name.contains("无单向") ? 0.0 : 1.0);
 
             String cnPre = "子网" + idx;
             double chEn = readChannelPair(level, cnPre + "_开关", prefix + ".enable");
@@ -179,7 +181,7 @@ final class StressNetworkAutoDispatcher {
             double chMainOv = SimpleChannelBus.read(level, "main." + prefix + "_order");
 
             double rawTgt = hasChTgt ? chTgt : vTgt;
-            boolean explicitZeroStop = hasChTgt && rawTgt < 0.5;
+            boolean explicitZeroStop = rawTgt < 0.5;
             ctx.enabled = !explicitZeroStop && ((vUseSw >= 0.5 ? chEn : vEn) >= 0.5);
             ctx.allowShutdown = vShut >= 0.5;
             ctx.hasDir = vHasDir >= 0.5;
@@ -380,16 +382,31 @@ final class StressNetworkAutoDispatcher {
         return 0.0;
     }
 
-    private static double readSubParam(NodeGraph sub, Map<String, Double> decl, String prefix, String suffix, double def) {
+    private static double readSubParam(Level level, NodeGraph sub, GraphEvaluator prevSubEval,
+                                       Map<String, Double> decl, String prefix, String suffix, double def) {
         if (sub != null) {
             for (GraphNode n : sub.getNodes()) {
                 if (n.type == NodeType.VAR_SET && n.textParam != null
                         && (n.textParam.equals(prefix + "_" + suffix) || n.textParam.endsWith(suffix))) {
                     for (GraphWire w : sub.getWires()) {
-                        if (w.toNodeId == n.id && w.toPin == 0) {
+                        if (!w.disconnected && w.toNodeId == n.id && w.toPin == 0) {
                             GraphNode srcNode = sub.getNode(w.fromNodeId);
-                            if (srcNode != null && srcNode.type == NodeType.CONSTANT) {
+                            if (srcNode == null) continue;
+                            if (srcNode.type == NodeType.CONSTANT) {
                                 return srcNode.paramA;
+                            }
+                            if (srcNode.type == NodeType.UI_SWITCH || srcNode.type == NodeType.UI_BUTTON) {
+                                return srcNode.paramA > 0.5 ? 1.0 : 0.0;
+                            }
+                            if ((srcNode.type == NodeType.NET_DEVICE_READ || srcNode.type == NodeType.CHANNEL_IN)
+                                    && srcNode.textParam != null && !srcNode.textParam.isBlank()) {
+                                return SimpleChannelBus.read(level, srcNode.textParam.trim());
+                            }
+                            if (prevSubEval != null && prevSubEval.lastOutputs.containsKey(n.id)) {
+                                return prevSubEval.lastOutputs.get(n.id);
+                            }
+                            if (prevSubEval != null && prevSubEval.variables.containsKey(n.textParam.trim())) {
+                                return prevSubEval.variables.get(n.textParam.trim());
                             }
                         }
                     }

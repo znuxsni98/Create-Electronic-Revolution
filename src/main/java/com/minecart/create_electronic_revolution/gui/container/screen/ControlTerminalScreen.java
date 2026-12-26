@@ -1367,6 +1367,12 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
                     showToast("输入常数名称（显示在标题栏）");
                 }));
             }
+            if (node.type == NodeType.UI_SWITCH || node.type == NodeType.UI_BUTTON) {
+                entries.add(new TerminalContextMenuOverlay.MenuItem("重命名开关/按钮", () -> {
+                    beginTextEdit(node);
+                    showToast("输入开关/按钮名称（显示在标题栏）");
+                }));
+            }
             if (node.type == NodeType.SUBGRAPH && editingModule == null) {
                 entries.add(new TerminalContextMenuOverlay.MenuItem("查看 / 编辑内部", () -> openSubgraphNodeForEdit(node)));
             }
@@ -2107,7 +2113,7 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
 
     boolean hasParamRow(NodeType type) {
         return switch (type) {
-            case CONSTANT, UI_BUTTON, TEXT_CONST, VAR_GET, VAR_SET, COMPARE, CLAMP, MAP, HYSTERESIS,
+            case CONSTANT, UI_BUTTON, UI_SWITCH, TEXT_CONST, VAR_GET, VAR_SET, COMPARE, CLAMP, MAP, HYSTERESIS,
                  DELAY, PULSE, CLOCK, SMOOTH, PID, CHANNEL_IN, CHANNEL_OUT, SPEAKER_BROADCAST, SPEAKER_VOLUME, SPEAKER_TRACK, AUDIO_PLAY_IMPORT, AUDIO_VOICE_CASSIE, BEACON_CONTROL,
                  DISPLAY_CONFIG, DISPLAY_WRITE, DISPLAY_BAR, DISPLAY_STATUS, DISPLAY_TEXT, DISPLAY_TITLE, DISPLAY_THEME, DISPLAY_CLEAR,
                  GFX_PIXEL, GFX_RECT, GFX_LINE, GFX_TEXT, GFX_IMAGE, CREATE_LINK_OUT, CREATE_LINK_IN,
@@ -3052,7 +3058,7 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
             case SPEAKER_BROADCAST -> { if (this.minecraft != null) this.minecraft.setScreen(new SpeakerNodeConfigScreen(this, node, this::syncGraphToServer)); }
             case AUDIO_VOICE_CASSIE -> { if (this.minecraft != null) this.minecraft.setScreen(new CassieNodeConfigScreen(this, node, this::syncGraphToServer)); }
             case DISPLAY_CONFIG -> { if (this.minecraft != null) this.minecraft.setScreen(DisplayMonitorScreen.forComputerNode(this, node, this::syncGraphToServer)); }
-            case UI_BUTTON -> {
+            case UI_BUTTON, UI_SWITCH -> {
                 node.paramA = (node.paramA > 0.5) ? 0.0 : 1.0;
                 if (editingModule == null) syncGraphToServer();
             }

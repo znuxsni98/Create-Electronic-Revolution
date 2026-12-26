@@ -8,6 +8,7 @@ public enum NodeType {
     // ===== 1. 输入 / 输出与变量 (I/O) =====
     CONSTANT("constant", Category.IO, false, new String[]{}, new String[]{"输出"}),
     UI_BUTTON("ui_button", Category.IO, false, new String[]{}, new String[]{"信号"}),
+    UI_SWITCH("ui_switch", Category.IO, false, new String[]{}, new String[]{"状态"}),
     VAR_GET("var_get", Category.IO, false, new String[]{}, new String[]{"值"}),
     VAR_SET("var_set", Category.IO, false, new String[]{"值"}, new String[]{"透传"}),
     REDSTONE_IN("redstone_in", Category.IO, false, new String[]{}, new String[]{"强度"}),
@@ -247,6 +248,7 @@ public enum NodeType {
         return switch (this) {
             case CONSTANT -> "输出固定的常数值（可点击数值手动输入）";
             case UI_BUTTON -> "画布内可点击的虚拟按钮节点（点击切换 0 / 1 输出信号，适合调试与手动触发）";
+            case UI_SWITCH -> "画布内可点击的拨动开关节点（点击切换 开 1 / 关 0，右键可自定义名称）";
             case TEXT_CONST -> "输出固定文本字符串（点击参数栏编辑，可连入语音合成播报或字符串节点）";
             case VAR_GET -> "读取持久化变量的值";
             case VAR_SET -> "将输入值写入持久化变量并透传";
