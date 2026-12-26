@@ -62,7 +62,12 @@ public class PlaySpeakerAudioPacket {
         ctx.enqueueWork(() -> DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> () -> {
             if (play) {
                 if (pos.equals(BlockPos.ZERO) && trackId.startsWith("cassie:")) {
-                    CustomAudioManager.playCassieBroadcast(null, trackId.substring(7), volume, range);
+                    String script = trackId.substring(7);
+                    CustomAudioManager.playCassieBroadcast(null, script, volume, range);
+                    String sub = com.minecart.create_electronic_revolution.client.audio.CassieVoiceEngine.extractSubtitle(script);
+                    if (!sub.isEmpty()) {
+                        SpeakerBroadcastHud.showTopBanner("[C.A.S.S.I.E.] " + sub, 5200L);
+                    }
                 } else {
                     CustomAudioManager.playSpeakerTrack(pos, trackId, volume, loop, range);
                 }
