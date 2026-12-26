@@ -495,6 +495,9 @@ public class NetworkConnectorBlockEntity extends BlockEntity
                 }
                 lastReqTrigger = reqActive;
             } else if (mode == MODE_ACTUATE_DISPLAY) {
+                    if (level.getBlockEntity(targetPos) instanceof com.minecart.create_electronic_revolution.init.blockentity.frontend.DisplayMonitorBlockEntity mon) {
+                        mon.markConnectorLinked(level.getGameTime(), this.frequency);
+                    }
                     if (SimpleChannelBus.hasValue(level, frequency)) {
                         if (level.getBlockEntity(targetPos) instanceof ControlConsoleBlockEntity attachedConsole) {
                             attachedConsole.writeWidgetChannel(frequency, nextVal);

@@ -295,6 +295,14 @@ public final class SimpleChannelBus {
         return out;
     }
 
+    public static void removeGfxCmd(Level level, String channelName, String slotKey) {
+        if (level == null || channelName == null || channelName.isBlank() || slotKey == null) return;
+        Map<String, Map<String, GfxDrawCmd>> dimMap = GFX_LAYERS.get(level.dimension());
+        if (dimMap == null) return;
+        Map<String, GfxDrawCmd> chMap = dimMap.get(channelName.trim());
+        if (chMap != null) chMap.remove(slotKey);
+    }
+
     public static void clearGfxChannel(Level level, String channelName) {
         if (level == null || channelName == null || channelName.isBlank()) return;
         Map<String, Map<String, GfxDrawCmd>> dimMap = GFX_LAYERS.get(level.dimension());

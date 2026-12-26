@@ -114,7 +114,7 @@ public enum NodeType {
     GFX_RECT("gfx_rect", Category.DISPLAY, false, new String[]{"X", "Y", "宽", "高", "颜色"}, new String[]{"输出"}),
     GFX_LINE("gfx_line", Category.DISPLAY, false, new String[]{"X1", "Y1", "X2", "Y2", "颜色"}, new String[]{"输出"}),
     GFX_TEXT("gfx_text", Category.DISPLAY, false, new String[]{"X", "Y", "颜色"}, new String[]{"输出"}),
-    GFX_IMAGE("gfx_image", Category.DISPLAY, false, new String[]{"X", "Y", "宽", "高"}, new String[]{"输出"}),
+    GFX_IMAGE("gfx_image", Category.DISPLAY, false, new String[]{"X", "Y", "宽", "高", "显示"}, new String[]{"输出"}),
 
     // ===== 5. 调试 (Debug) =====
     PROBE("probe", Category.DEBUG, false, new String[]{"监测"}, new String[]{"透传"}),

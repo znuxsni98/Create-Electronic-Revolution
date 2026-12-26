@@ -589,12 +589,15 @@ public class DisplayMonitorBlockEntity extends BlockEntity implements IHaveGoggl
             int remaining = energyStorage.getEnergyStored() - cost;
             energyStorage.deserializeNBT(net.minecraft.nbt.IntTag.valueOf(Math.max(0, remaining)));
         }
-        // 必须通过网络连接器接入才可点亮并接收数据（支持连接器直供信号或外接 FE）
-        boolean nowPowered = linked;
+        // 支持外接 FE 供电、网络连接器接入或线缆直连任意一种方式点亮并接收数据
+        boolean nowPowered = hasFe || linked || isWiredLinked();
         boolean powerChanged = (nowPowered != this.powered);
         this.powered = nowPowered;
 
         tickCounter++;
+        if (tickCounter % 20 == 0) {
+            syncMonitorNetworkNow(level, pos);
+        }
         if (powerChanged) {
             if (!nowPowered) {
                 this.gfxCmds.clear();

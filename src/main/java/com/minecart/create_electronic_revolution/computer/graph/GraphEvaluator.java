@@ -712,13 +712,17 @@ public class GraphEvaluator {
                                         (float) in[0], (float) in[1], 0F, 0F, col, txt, gt));
                         emitted = true;
                     } else if (node.type == NodeType.GFX_IMAGE) {
+                        boolean hasShowPin = connectedInputPins.contains(node.id + ":4");
+                        boolean showEnabled = !hasShowPin || (in.length > 4 && in[4] >= 0.5);
                         float w = in.length > 2 && in[2] > 0.1 ? (float) in[2] : 100.0F;
                         float h = in.length > 3 && in[3] > 0.1 ? (float) in[3] : 100.0F;
-                        if (!payload.isEmpty()) {
+                        if (showEnabled && !payload.isEmpty()) {
                             SimpleChannelBus.writeGfxCmd(level, ch, slot,
                                     new SimpleChannelBus.GfxDrawCmd(SimpleChannelBus.GfxDrawCmd.KIND_IMAGE,
                                             (float) in[0], (float) in[1], w, h, 0xFFFFFFFF, payload, gt));
                             emitted = true;
+                        } else {
+                            SimpleChannelBus.removeGfxCmd(level, ch, slot);
                         }
                     }
                 }

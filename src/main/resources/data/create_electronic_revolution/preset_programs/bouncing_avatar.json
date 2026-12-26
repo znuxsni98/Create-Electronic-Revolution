@@ -1,6 +1,6 @@
 {
   "title": "显示屏弹跳头像 (DVD屏保)",
-  "description": "在工业显示屏 (@main) 上绘制头像图片并使其在屏幕四边自动反弹；可直接修改速度、尺寸与频道参数。",
+  "description": "在工业显示屏 (@main) 上绘制头像图片并使其在屏幕四边自动反弹；支持接入「显示条件」（非0时显示、为0时隐藏）。",
   "variables": {
     "img_x": 15.0,
     "img_y": 20.0,
@@ -198,6 +198,14 @@
       "x": 1000,
       "y": 210,
       "textParam": "main|avatar.png"
+    },
+    {
+      "id": 6,
+      "type": "ui_switch",
+      "x": 780,
+      "y": 290,
+      "paramA": 1.0,
+      "textParam": "显示条件"
     }
   ],
   "wires": [
@@ -404,6 +412,12 @@
       "fromPin": 0,
       "to": 50,
       "toPin": 3
+    },
+    {
+      "from": 6,
+      "fromPin": 0,
+      "to": 50,
+      "toPin": 4
     }
   ],
   "comments": [
@@ -413,7 +427,7 @@
       "w": 520,
       "h": 110,
       "title": "使用说明",
-      "body": "1. 工业显示屏接上网络连接器（频道默认 main）即可直接显示弹跳头像。\n2. 已内置 avatar.png，也可在 config/create_electronic_revolution/images/ 放同名 PNG 替换。\n3. 在「变量与分组」中调整 img_vx / img_vy 可改弹跳速度。",
+      "body": "1. 工业显示屏供电或接网络连接器（频道默认 main）即可显示弹跳头像。\n2. 节点「显示条件」(默认开) 连到绘制导入图片的「显示」引脚：非 0 显示、为 0 立即隐藏，可替换/接入任意传感器、比较器或控制台开关。\n3. 在「变量与分组」中调整 img_vx / img_vy 可改弹跳速度；可在 config/create_electronic_revolution/images/ 放同名 avatar.png 替换图片。",
       "color": 4282280776,
       "isBox": false
     }
