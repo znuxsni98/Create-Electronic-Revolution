@@ -100,7 +100,9 @@ public class NetworkConnectorBlockEntity extends BlockEntity
     public static final int MODE_ACTUATE_BATTERY_DISCHARGE = 25;
     public static final int MODE_READ_STRESS_USED = 26;
     public static final int MODE_ACTUATE_SPEAKER = 27;
-    private static final int MODE_COUNT = 28;
+    public static final int MODE_READ_DIR_CAP_PCT = 28;
+    public static final int MODE_READ_DIR_TOTAL_STRESS = 29;
+    private static final int MODE_COUNT = 30;
 
     private static final String[] PRESET_FREQS = {
             "link_1", "link_2", "link_3", "link_4",
@@ -259,6 +261,7 @@ public class NetworkConnectorBlockEntity extends BlockEntity
             case MODE_READ_FLUID_PCT, MODE_READ_FLUID_AMOUNT -> readFluidAmount(targetBe, querySide).isPresent();
             case MODE_READ_BOILER_LEVEL -> readBoilerLevel(targetBe).isPresent();
             case MODE_READ_ENERGY_PCT -> readEnergyFillPercent(targetBe, querySide).isPresent();
+            case MODE_READ_DIR_CAP_PCT, MODE_READ_DIR_TOTAL_STRESS -> targetBe instanceof DirectionalStressometerBlockEntity;
             case MODE_READ_STRESS_PCT, MODE_READ_OVERSTRESSED, MODE_READ_STRESS_CAPACITY, MODE_READ_STRESS_REMAINING, MODE_READ_STRESS_USED -> targetBe instanceof StressGaugeBlockEntity || targetBe instanceof DirectionalStressometerBlockEntity
                     || (!(targetBe instanceof SpeedGaugeBlockEntity) && targetBe instanceof KineticBlockEntity);
             case MODE_READ_SPEED_RPM -> targetBe instanceof SpeedGaugeBlockEntity
@@ -299,6 +302,13 @@ public class NetworkConnectorBlockEntity extends BlockEntity
         Direction facing = getBlockState().getValue(NetworkConnectorBlock.FACING);
         BlockPos targetPos = worldPosition.relative(facing.getOpposite());
         return level.getBlockState(targetPos).getBlock().getName().getString();
+    }
+
+    public boolean isAttachedDirectionalStressometer() {
+        if (level == null) return false;
+        Direction facing = getBlockState().getValue(NetworkConnectorBlock.FACING);
+        BlockPos targetPos = worldPosition.relative(facing.getOpposite());
+        return level.getBlockEntity(targetPos) instanceof DirectionalStressometerBlockEntity;
     }
 
     public void applyGuiConfig(int nextMode, String nextFreq, String nextLabel, int nextLine, int nextRefresh) {
@@ -538,6 +548,8 @@ public class NetworkConnectorBlockEntity extends BlockEntity
             case MODE_READ_STRESS_CAPACITY -> readKineticStressCapacity(targetBe).orElse(0.0);
             case MODE_READ_STRESS_REMAINING -> readKineticStressRemaining(targetBe).orElse(0.0);
             case MODE_READ_STRESS_USED -> readKineticStressUsed(targetBe).orElse(0.0);
+            case MODE_READ_DIR_CAP_PCT -> readDirectionalCapacityPercent(targetBe).orElse(0.0);
+            case MODE_READ_DIR_TOTAL_STRESS -> readDirectionalTotalStress(targetBe).orElse(0.0);
             case MODE_ACTUATE_DISPLAY -> {
                 if (targetBe instanceof DisplayMonitorBlockEntity mon && level != null) {
                     mon.markConnectorLinked(level.getGameTime(), this.frequency);
@@ -791,6 +803,25 @@ public class NetworkConnectorBlockEntity extends BlockEntity
         return Optional.empty();
     }
 
+    private Optional<Double> readDirectionalCapacityPercent(@Nullable BlockEntity be) {
+        if (be instanceof DirectionalStressometerBlockEntity dirGauge) {
+            float cap = dirGauge.getNetworkCapacity();
+            float dir = dirGauge.getDirectionalStress();
+            if (cap <= 1e-4F) {
+                return Optional.of(dir > 1e-4F ? 100.0 : 0.0);
+            }
+            return Optional.of(Math.round((dir * 1000.0) / cap) / 10.0);
+        }
+        return Optional.empty();
+    }
+
+    private Optional<Double> readDirectionalTotalStress(@Nullable BlockEntity be) {
+        if (be instanceof DirectionalStressometerBlockEntity dirGauge) {
+            return Optional.of(Math.round(dirGauge.getTotalStress() * 10.0) / 10.0);
+        }
+        return Optional.empty();
+    }
+
     private Optional<Double> readKineticStressUsed(@Nullable BlockEntity be) {
         if (be instanceof DirectionalStressometerBlockEntity dirGauge) {
             return Optional.of(Math.round(dirGauge.getDirectionalStress() * 10.0) / 10.0);
@@ -950,8 +981,18 @@ public class NetworkConnectorBlockEntity extends BlockEntity
             case MODE_READ_BOILER_LEVEL -> "gui.create_electronic_revolution.connector.mode_boiler_level";
             case MODE_ACTUATE_DISPLAY -> "gui.create_electronic_revolution.connector.mode_actuate_display";
             case MODE_ACTUATE_SPEAKER -> "gui.create_electronic_revolution.connector.mode_actuate_speaker";
+            case MODE_READ_DIR_CAP_PCT -> "gui.create_electronic_revolution.connector.mode_dir_cap_pct";
+            case MODE_READ_DIR_TOTAL_STRESS -> "gui.create_electronic_revolution.connector.mode_dir_total_stress";
             default -> "gui.create_electronic_revolution.connector.mode_auto_read";
         };
+    }
+
+    public static String modeTranslationKey(int m, boolean isDirectionalStressometer) {
+        if (isDirectionalStressometer) {
+            if (m == MODE_READ_STRESS_USED) return "gui.create_electronic_revolution.connector.mode_dir_stress_used";
+            if (m == MODE_READ_STRESS_PCT) return "gui.create_electronic_revolution.connector.mode_dir_stress_pct";
+        }
+        return modeTranslationKey(m);
     }
 
     @Override
@@ -968,7 +1009,7 @@ public class NetworkConnectorBlockEntity extends BlockEntity
                             .withStyle(ChatFormatting.GRAY)));
         }
         tooltip.add(Component.literal("    ").append(
-                Component.translatable(modeTranslationKey(mode))
+                Component.translatable(modeTranslationKey(mode, isAttachedDirectionalStressometer()))
                         .withStyle(isActuatorMode() ? ChatFormatting.YELLOW : ChatFormatting.AQUA)));
         tooltip.add(Component.literal("    ").append(
                 Component.translatable("gui.create_electronic_revolution.wireless.freq_label", frequency)

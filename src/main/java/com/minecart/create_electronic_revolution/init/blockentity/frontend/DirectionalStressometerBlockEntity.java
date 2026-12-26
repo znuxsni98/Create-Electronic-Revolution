@@ -81,7 +81,7 @@ public class DirectionalStressometerBlockEntity extends KineticBlockEntity imple
     @Override
     public void updateFromNetwork(float maxStress, float currentStress, int networkSize) {
         super.updateFromNetwork(maxStress, currentStress, networkSize);
-        if (level != null && !level.isClientSide) {
+        if (!isRemoved() && level != null && !level.isClientSide && hasNetwork() && this.network != null) {
             recomputeDirectionalStress();
         }
     }
@@ -105,8 +105,9 @@ public class DirectionalStressometerBlockEntity extends KineticBlockEntity imple
                         : Direction.NORTH;
                 // 构建全网传播树无向邻接表（覆盖转速控制器↔大齿轮、传送带、链条传动等一切远距/非对称连接），并阻断经过自身方块位置
                 Map<BlockPos, List<KineticBlockEntity>> treeAdj = new HashMap<>();
-                Set<KineticBlockEntity> allNetNodes = new HashSet<>(net.members.keySet());
-                allNetNodes.addAll(net.sources.keySet());
+                Set<KineticBlockEntity> allNetNodes = new HashSet<>();
+                if (net.members != null) allNetNodes.addAll(net.members.keySet());
+                if (net.sources != null) allNetNodes.addAll(net.sources.keySet());
                 for (KineticBlockEntity kbe : allNetNodes) {
                     if (kbe == null || kbe.source == null) continue;
                     BlockPos childPos = kbe.getBlockPos();
@@ -136,9 +137,14 @@ public class DirectionalStressometerBlockEntity extends KineticBlockEntity imple
 
                     while (!queue.isEmpty() && visited.size() < MAX_SCAN_NODES) {
                         KineticBlockEntity cur = queue.poll();
-                        float actualStress = net.getActualStressOf(cur);
-                        if (actualStress > 0.0F) {
-                            nextDir += actualStress;
+                        if (cur == null || cur.isRemoved()) continue;
+                        // 仅统计仍在 net.members 中的耗能节点，避免动力源（仅在 net.sources）或网络移除瞬间的空拆箱 NPE
+                        Float baseStress = net.members != null ? net.members.get(cur) : null;
+                        if (baseStress != null) {
+                            float actualStress = baseStress * Math.abs(cur.getSpeed());
+                            if (actualStress > 0.0F) {
+                                nextDir += actualStress;
+                            }
                         }
 
                         BlockPos curPos = cur.getBlockPos();

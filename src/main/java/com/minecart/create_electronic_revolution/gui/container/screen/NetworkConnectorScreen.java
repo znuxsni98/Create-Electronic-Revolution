@@ -105,10 +105,21 @@ public class NetworkConnectorScreen extends Screen {
             ), true));
         }
 
+        boolean isDirStress = be.isAttachedDirectionalStressometer();
         boolean canStress = be.isModeRecommendedForAttached(NetworkConnectorBlockEntity.MODE_READ_STRESS_PCT);
         boolean canSpeed = be.isModeRecommendedForAttached(NetworkConnectorBlockEntity.MODE_READ_SPEED_RPM)
                 && !be.isModeRecommendedForAttached(NetworkConnectorBlockEntity.MODE_ACTUATE_SPEED_RPM);
-        if (canStress && !canSpeed) {
+        if (isDirStress) {
+            groups.add(new SourceGroup("单向应力表", List.of(
+                    new MetricOption(NetworkConnectorBlockEntity.MODE_READ_STRESS_USED, "箭头方向应力消耗 (su)"),
+                    new MetricOption(NetworkConnectorBlockEntity.MODE_READ_STRESS_PCT, "方向消耗占比 (方向/总消耗 %)"),
+                    new MetricOption(NetworkConnectorBlockEntity.MODE_READ_DIR_CAP_PCT, "方向占容量比 (方向/总容量 %)"),
+                    new MetricOption(NetworkConnectorBlockEntity.MODE_READ_DIR_TOTAL_STRESS, "全网总应力消耗 (su)"),
+                    new MetricOption(NetworkConnectorBlockEntity.MODE_READ_STRESS_CAPACITY, "全网总应力容量 (su)"),
+                    new MetricOption(NetworkConnectorBlockEntity.MODE_READ_STRESS_REMAINING, "全网剩余应力 (su)"),
+                    new MetricOption(NetworkConnectorBlockEntity.MODE_READ_OVERSTRESSED, "全网过载状态 (0/1)")
+            ), true));
+        } else if (canStress && !canSpeed) {
             groups.add(new SourceGroup("网络应力", List.of(
                     new MetricOption(NetworkConnectorBlockEntity.MODE_READ_STRESS_PCT, "应力占比 (%)"),
                     new MetricOption(NetworkConnectorBlockEntity.MODE_READ_STRESS_CAPACITY, "总应力容量 (su)"),

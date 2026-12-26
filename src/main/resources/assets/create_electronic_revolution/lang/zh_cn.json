@@ -396,5 +396,9 @@
   "gui.create_electronic_revolution.node.audio_voice_cassie": "设施语音合成 (C.A.S.S.I.E.)",
   "gui.create_electronic_revolution.node.ui_button": "节点按钮",
   "gui.create_electronic_revolution.node.text_const": "文本常量",
-  "gui.create_electronic_revolution.connector.mode_actuate_speaker": "驱动音响广播"
+  "gui.create_electronic_revolution.connector.mode_actuate_speaker": "驱动音响广播",
+  "gui.create_electronic_revolution.connector.mode_dir_stress_used": "模式：[单向] 箭头方向应力消耗 (su)",
+  "gui.create_electronic_revolution.connector.mode_dir_stress_pct": "模式：[单向] 方向消耗占比 (方向/总消耗 %)",
+  "gui.create_electronic_revolution.connector.mode_dir_cap_pct": "模式：[单向] 方向占容量比 (方向/总容量 %)",
+  "gui.create_electronic_revolution.connector.mode_dir_total_stress": "模式：[单向] 全网总应力消耗 (su)"
 }

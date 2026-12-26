@@ -381,5 +381,9 @@
   "gui.create_electronic_revolution.node.audio_voice_cassie": "Facility Voice Synth (C.A.S.S.I.E.)",
   "gui.create_electronic_revolution.node.ui_button": "Canvas Button",
   "gui.create_electronic_revolution.node.text_const": "Text Constant",
-  "gui.create_electronic_revolution.connector.mode_actuate_speaker": "Drive Speaker Broadcast"
+  "gui.create_electronic_revolution.connector.mode_actuate_speaker": "Drive Speaker Broadcast",
+  "gui.create_electronic_revolution.connector.mode_dir_stress_used": "Mode: [Dir] Directional Stress Used (su)",
+  "gui.create_electronic_revolution.connector.mode_dir_stress_pct": "Mode: [Dir] Directional Share of Total Used (%)",
+  "gui.create_electronic_revolution.connector.mode_dir_cap_pct": "Mode: [Dir] Directional Share of Capacity (%)",
+  "gui.create_electronic_revolution.connector.mode_dir_total_stress": "Mode: [Dir] Network Total Stress Used (su)"
 }
