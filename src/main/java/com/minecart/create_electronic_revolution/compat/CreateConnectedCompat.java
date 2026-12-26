@@ -5,8 +5,11 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
+import com.simibubi.create.content.kinetics.base.KineticBlockEntity;
 import net.minecraft.world.level.block.state.properties.BooleanProperty;
+import net.minecraft.world.level.block.state.properties.EnumProperty;
 import net.minecraft.world.level.block.state.properties.Property;
+import java.util.Locale;
 import org.jetbrains.annotations.Nullable;
 
 import java.lang.reflect.Field;
@@ -38,12 +41,20 @@ public final class CreateConnectedCompat {
      */
     public static double readClutchTripped(@Nullable Level level, @Nullable BlockPos pos, @Nullable BlockEntity be) {
         if (be == null) return 0.0;
-        // 1. 优先检查 BlockState 中的 uncoupled / tripped 布尔属性
+        // 1. 优先检查 BlockState 中的枚举属性（Create: Connected 的 ClutchState: COUPLED / UNCOUPLED）与布尔属性
         if (level != null && pos != null) {
             BlockState st = level.getBlockState(pos);
             for (Property<?> prop : st.getProperties()) {
-                if (prop instanceof BooleanProperty bp) {
-                    String pn = bp.getName().toLowerCase();
+                if (prop instanceof EnumProperty<?> ep) {
+                    String valName = st.getValue(ep).toString().toLowerCase(Locale.ROOT);
+                    if (valName.contains("uncoupled") || valName.contains("tripped") || valName.contains("disconnected")) {
+                        return 1.0;
+                    }
+                    if (valName.equals("coupled") || valName.equals("powered")) {
+                        return 0.0;
+                    }
+                } else if (prop instanceof BooleanProperty bp) {
+                    String pn = bp.getName().toLowerCase(Locale.ROOT);
                     if (pn.contains("uncoupled") || pn.contains("tripped") || pn.contains("overstressed")) {
                         return st.getValue(bp) ? 1.0 : 0.0;
                     }
@@ -69,20 +80,33 @@ public final class CreateConnectedCompat {
             return false;
         }
         boolean acted = false;
-        // 1. 尝试调用无参复位方法（reset / couple / engage）
+        // 1. 尝试调用无参复位方法（含非 public 声明方法：reset / couple / engage / resetClutch）
         for (String mName : new String[]{"reset", "couple", "engage", "resetClutch"}) {
-            try {
-                Method m = be.getClass().getMethod(mName);
-                m.invoke(be);
-                acted = true;
-                break;
-            } catch (Exception ignored) {}
+            Method m = findNoArgMethod(be.getClass(), mName);
+            if (m != null) {
+                try {
+                    m.setAccessible(true);
+                    m.invoke(be);
+                    acted = true;
+                    break;
+                } catch (Exception ignored) {}
+            }
         }
-        // 2. 复位 BlockState 中的 uncoupled 属性
+        // 2. 复位 BlockState 中的 ClutchState 枚举属性（UNCOUPLED -> COUPLED）或 uncoupled 布尔属性
         BlockState st = level.getBlockState(pos);
         for (Property<?> prop : st.getProperties()) {
-            if (prop instanceof BooleanProperty bp) {
-                String pn = bp.getName().toLowerCase();
+            if (prop instanceof EnumProperty<?> ep) {
+                String curName = st.getValue(ep).toString().toLowerCase(Locale.ROOT);
+                if (curName.contains("uncoupled") || curName.contains("tripped") || curName.contains("disconnected")) {
+                    BlockState updated = setEnumPropertyCoupled(st, ep);
+                    if (updated != null && updated != st) {
+                        level.setBlock(pos, updated, Block.UPDATE_ALL);
+                        acted = true;
+                        break;
+                    }
+                }
+            } else if (prop instanceof BooleanProperty bp) {
+                String pn = bp.getName().toLowerCase(Locale.ROOT);
                 if ((pn.contains("uncoupled") || pn.contains("tripped")) && st.getValue(bp)) {
                     level.setBlock(pos, st.setValue(bp, false), Block.UPDATE_ALL);
                     acted = true;
@@ -90,20 +114,68 @@ public final class CreateConnectedCompat {
                 }
             }
         }
-        // 3. 尝试将 uncoupled / state 字段重置并触发动力学网络更新
-        try {
-            Field f = findField(be.getClass(), "uncoupled");
-            if (f != null && f.getType() == boolean.class) {
-                f.setAccessible(true);
-                f.setBoolean(be, false);
-                acted = true;
-            }
-        } catch (Exception ignored) {}
+        // 3. 尝试将 uncoupled / 倒计时等字段重置
+        for (String bField : new String[]{"uncoupled", "tripped"}) {
+            try {
+                Field f = findField(be.getClass(), bField);
+                if (f != null && f.getType() == boolean.class) {
+                    f.setAccessible(true);
+                    if (f.getBoolean(be)) {
+                        f.setBoolean(be, false);
+                        acted = true;
+                    }
+                }
+            } catch (Exception ignored) {}
+        }
+        for (String iField : new String[]{"ticksUntilUncouple", "overstressedTicks", "uncoupleTimer", "delayTimer"}) {
+            try {
+                Field f = findField(be.getClass(), iField);
+                if (f != null && f.getType() == int.class) {
+                    f.setAccessible(true);
+                    f.setInt(be, 0);
+                }
+            } catch (Exception ignored) {}
+        }
+        // 4. 重新接入 Create 动力学网络，确保旋转立即向子网传播
         if (acted) {
-            be.setChanged();
-            invokeVoidMethod(be, "sendData", "notifyUpdate", "attachKinetics");
+            BlockEntity currentBe = level.getBlockEntity(pos);
+            if (currentBe == null) currentBe = be;
+            if (currentBe instanceof KineticBlockEntity kbe) {
+                kbe.detachKinetics();
+                kbe.attachKinetics();
+                kbe.updateSpeed = true;
+                kbe.sendData();
+            } else {
+                invokeVoidMethod(currentBe, "sendData", "notifyUpdate", "attachKinetics");
+            }
+            currentBe.setChanged();
         }
         return acted;
+    }
+
+    @Nullable
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    private static BlockState setEnumPropertyCoupled(BlockState st, EnumProperty ep) {
+        for (Object val : ep.getPossibleValues()) {
+            String n = val.toString().toLowerCase(Locale.ROOT);
+            if (n.equals("coupled") || n.equals("normal") || n.equals("engaged") || n.equals("closed")) {
+                return st.setValue(ep, (Comparable) val);
+            }
+        }
+        return null;
+    }
+
+    @Nullable
+    private static Method findNoArgMethod(Class<?> cls, String name) {
+        Class<?> cur = cls;
+        while (cur != null && cur != Object.class) {
+            try {
+                return cur.getDeclaredMethod(name);
+            } catch (NoSuchMethodException ignored) {
+                cur = cur.getSuperclass();
+            }
+        }
+        return null;
     }
 
     /**

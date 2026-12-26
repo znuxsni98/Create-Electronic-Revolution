@@ -130,6 +130,8 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
 
     // Z 功能按键状态（节点互换 / Z+左键重连线头 / Z+右键断开为灰色悬空线）
     private int zSwapFirstNodeId = -1;
+    // X 功能按键状态（快速替换节点并删除被替换节点）
+    private int xReplaceFirstNodeId = -1;
     private GraphWire zDraggingWire = null;
     private int zOrigToNodeId = -1;
     private int zOrigToPin = -1;
@@ -146,6 +148,11 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
     private boolean isZKeyDown() {
         if (this.minecraft == null || this.minecraft.getWindow() == null) return false;
         return InputConstants.isKeyDown(this.minecraft.getWindow().getWindow(), GLFW.GLFW_KEY_Z);
+    }
+
+    private boolean isXKeyDown() {
+        if (this.minecraft == null || this.minecraft.getWindow() == null) return false;
+        return InputConstants.isKeyDown(this.minecraft.getWindow().getWindow(), GLFW.GLFW_KEY_X);
     }
     private boolean projectTreeMode = false;
     private boolean sidebarHidden = false;
@@ -2512,6 +2519,54 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
                     lastWireCacheSig = Long.MIN_VALUE;
                     if (editingModule == null) syncGraphToServer();
                     showToast("已断开为未连接灰线（按住 Z+左键可拖回其他输入端）");
+                    return true;
+                }
+            }
+        }
+
+        // 0.85 X 功能按键：与 Z 替换一致，但替换完成后会删除被替换的目标节点
+        if (isXKeyDown() && insideCanvas(mouseX, mouseY) && !isAnyModalOpen() && button == 0) {
+            double wx = screenToWorldX(mouseX);
+            double wy = screenToWorldY(mouseY);
+            NodeGraph target = activeGraph();
+            GraphNode hitNode = findNodeAtWorld(target, wx, wy);
+            if (hitNode != null) {
+                if (xReplaceFirstNodeId < 0 || target.getNode(xReplaceFirstNodeId) == null) {
+                    xReplaceFirstNodeId = hitNode.id;
+                    selectedNodeIds.clear();
+                    selectedNodeIds.add(hitNode.id);
+                    showToast("已选中替换源节点 #" + hitNode.id + "，继续按住 X 点击同输入/输出节点完成替换并删除目标");
+                    return true;
+                } else if (xReplaceFirstNodeId == hitNode.id) {
+                    xReplaceFirstNodeId = -1;
+                    showToast("已取消节点替换选择");
+                    return true;
+                } else {
+                    GraphNode first = target.getNode(xReplaceFirstNodeId);
+                    if (first != null && first.getInputCount() == hitNode.getInputCount()
+                            && first.getOutputCount() == hitNode.getOutputCount()) {
+                        pushUndoSnapshot();
+                        first.x = hitNode.x;
+                        first.y = hitNode.y;
+                        int idA = first.id, idB = hitNode.id;
+                        for (GraphWire w : target.getWires()) {
+                            if (w.fromNodeId == idA) w.fromNodeId = idB;
+                            else if (w.fromNodeId == idB) w.fromNodeId = idA;
+                            if (!w.disconnected) {
+                                if (w.toNodeId == idA) w.toNodeId = idB;
+                                else if (w.toNodeId == idB) w.toNodeId = idA;
+                            }
+                        }
+                        target.removeNode(idB);
+                        selectedNodeIds.clear();
+                        selectedNodeIds.add(idA);
+                        lastWireCacheSig = Long.MIN_VALUE;
+                        if (editingModule == null) syncGraphToServer();
+                        showToast("已用节点 #" + idA + " 替换并删除节点 #" + idB);
+                    } else {
+                        showToast("两节点输入/输出端口数不同，无法快速替换");
+                    }
+                    xReplaceFirstNodeId = -1;
                     return true;
                 }
             }

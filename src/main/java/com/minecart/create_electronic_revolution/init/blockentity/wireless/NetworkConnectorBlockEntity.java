@@ -125,6 +125,11 @@ public class NetworkConnectorBlockEntity extends BlockEntity
     private boolean lastActuateBool = false;
     private int tickCounter = 0;
     private int blinkTicks = 0;
+    private boolean pendingClutchResetPulse = false;
+    private long lastClutchResetTick = -1000L;
+    private long lastSpeedApplyTick = -1000L;
+    private static volatile java.lang.reflect.Field KINETIC_FLICKER_TALLY_FIELD;
+    private static volatile boolean KINETIC_FLICKER_LOOKUP_DONE = false;
     private int pulseCooldown = 0;
     private boolean lastReqTrigger = false;
 
@@ -437,6 +442,10 @@ public class NetworkConnectorBlockEntity extends BlockEntity
                 }
             }
         }
+        // 锁存单 tick 上升沿脉冲（如过载恢复模块的 1-tick 离合复位脉冲），避免被刷新间隔漏检
+        if (signalOnline && mode == MODE_ACTUATE_CLUTCH_RESET && Math.abs(SimpleChannelBus.read(level, frequency)) > 1e-4) {
+            pendingClutchResetPulse = true;
+        }
         tickCounter++;
         int interval = Math.max(5, refreshInterval);
         if (tickCounter % interval != 0) {
@@ -498,9 +507,18 @@ public class NetworkConnectorBlockEntity extends BlockEntity
                         spk.setChannelFromConnector(frequency);
                     }
                 } else if (mode == MODE_ACTUATE_CLUTCH_RESET) {
-                    if (active && !lastActuateBool) {
-                        CreateConnectedCompat.resetOverstressClutch(level, targetPos, level.getBlockEntity(targetPos));
+                    long nowTick = level.getGameTime();
+                    BlockEntity clutchBe = level.getBlockEntity(targetPos);
+                    boolean triggerPulse = pendingClutchResetPulse || (active && !lastActuateBool);
+                    boolean retryWhileTripped = active
+                            && (nowTick - lastClutchResetTick >= 20L || nowTick < lastClutchResetTick)
+                            && CreateConnectedCompat.readClutchTripped(level, targetPos, clutchBe) > 0.5;
+                    if (triggerPulse || retryWhileTripped) {
+                        if (CreateConnectedCompat.resetOverstressClutch(level, targetPos, clutchBe)) {
+                            lastClutchResetTick = nowTick;
+                        }
                     }
+                    pendingClutchResetPulse = false;
                     lastActuateBool = active;
                 } else if (mode == MODE_ACTUATE_BATTERY_DISCHARGE) {
                     if (active != lastActuateBool) {
@@ -921,11 +939,53 @@ public class NetworkConnectorBlockEntity extends BlockEntity
     private void applySpeedControllerRpm(Level level, BlockPos targetPos, int targetRpm) {
         BlockEntity targetBe = level.getBlockEntity(targetPos);
         if (targetBe instanceof SpeedControllerBlockEntity controller && controller.targetSpeed != null) {
-            if (controller.targetSpeed.getValue() != targetRpm) {
-                controller.targetSpeed.setValue(targetRpm);
-                controller.setChanged();
+            int currentRpm = controller.targetSpeed.getValue();
+            if (currentRpm == targetRpm) {
+                return;
+            }
+            long nowTick = level.getGameTime();
+            long elapsed = nowTick - lastSpeedApplyTick;
+            boolean isStopOrStart = (targetRpm == 0 || currentRpm == 0);
+            // 1. 限频保护：普通调速至少间隔 14 tick（0.7s），启停切换至少间隔 6 tick，
+            //    确保下游整个动力学网络的 flickerTally（每次 +5、每 tick -1）净增量为负，绝不触发自毁
+            long minInterval = isStopOrStart ? 6L : 14L;
+            if (elapsed >= 0L && elapsed < minInterval) {
+                return;
+            }
+            // 2. 防微抖死区：运行中 ±1 RPM 波动等待 40 tick 稳定后再微调
+            if (!isStopOrStart && Math.abs(targetRpm - currentRpm) <= 1 && elapsed >= 0L && elapsed < 40L) {
+                return;
+            }
+            // 3. 机械动力防闪烁计数护栏：若控制器或上方大齿轮 flickerScore 偏高则暂缓修改
+            BlockEntity aboveBe = level.getBlockEntity(targetPos.above());
+            if (controller.getFlickerScore() >= 50
+                    || (aboveBe instanceof KineticBlockEntity topKbe && topKbe.getFlickerScore() >= 50)) {
+                return;
+            }
+            controller.targetSpeed.setValue(targetRpm);
+            controller.setChanged();
+            lastSpeedApplyTick = nowTick;
+            // 4. 清零本次网络调速引起的控制器与上方齿轮 flickerTally，防止机械动力误判为红石高频闪烁自毁
+            clearKineticFlickerTally(controller);
+            if (aboveBe instanceof KineticBlockEntity topKbe) {
+                clearKineticFlickerTally(topKbe);
             }
         }
+    }
+
+    private static void clearKineticFlickerTally(KineticBlockEntity kbe) {
+        try {
+            if (!KINETIC_FLICKER_LOOKUP_DONE) {
+                KINETIC_FLICKER_LOOKUP_DONE = true;
+                java.lang.reflect.Field f = KineticBlockEntity.class.getDeclaredField("flickerTally");
+                f.setAccessible(true);
+                KINETIC_FLICKER_TALLY_FIELD = f;
+            }
+            java.lang.reflect.Field f = KINETIC_FLICKER_TALLY_FIELD;
+            if (f != null) {
+                f.setInt(kbe, 0);
+            }
+        } catch (Exception ignored) {}
     }
 
     private double readRedstoneOrComparator(Level level, BlockPos targetPos, BlockState targetState, Direction side) {

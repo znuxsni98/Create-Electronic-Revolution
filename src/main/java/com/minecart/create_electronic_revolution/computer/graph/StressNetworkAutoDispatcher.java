@@ -424,6 +424,12 @@ final class StressNetworkAutoDispatcher {
         // 5. 计算每路精确配额并真正调用执行每个子网文件
         for (SubnetCtx c : items) {
             double flooredRpm = c.activeAfterShed ? Math.floor(Math.max(0.0, Math.min(256.0, c.assignedRpm))) : 0.0;
+            if (c.activeAfterShed && c.prevRpm >= 1.0 && flooredRpm >= 1.0
+                    && Math.abs(flooredRpm - c.prevRpm) <= 1.0
+                    && Math.abs(flooredRpm - c.targetRpm) > 0.5
+                    && Math.abs(flooredRpm - c.minRpm) > 0.5) {
+                flooredRpm = c.prevRpm;
+            }
             c.assignedBudget = flooredRpm * c.k;
             eval.variables.put("_sub_rpm_" + c.index, flooredRpm);
 
@@ -478,6 +484,15 @@ final class StressNetworkAutoDispatcher {
             SimpleChannelBus.write(level, "main.disp_rpm" + c.index, actualRpm);
             SimpleChannelBus.write(level, c.prefix + ".est_k", c.k);
             SimpleChannelBus.write(level, c.prefix + ".eff_prio", c.effPrio);
+            // 若主网已不再过载、本子网允许运行但过应力离合器仍处于断开状态，每隔 30 tick 自动补发一次复位脉冲
+            if (!mainOver && c.activeAfterShed && c.clutchTripped) {
+                long lastRetry = eval.variables.getOrDefault("_sub_clutch_retry_" + c.index, -1000.0).longValue();
+                if (nowTick - lastRetry >= 30L || nowTick < lastRetry) {
+                    eval.variables.put("_sub_clutch_retry_" + c.index, (double) nowTick);
+                    SimpleChannelBus.write(level, "子网" + c.index + "_离合复位", 1.0);
+                    SimpleChannelBus.write(level, c.prefix + ".clutch_reset", 1.0);
+                }
+            }
             eval.variables.put("_sub_active_" + c.index, c.activeAfterShed ? 1.0 : 0.0);
         }
 
