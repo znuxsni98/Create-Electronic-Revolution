@@ -187,7 +187,8 @@ public class DisplayMonitorRenderer implements BlockEntityRenderer<DisplayMonito
         List<DisplayMonitorBlockEntity.MonitorRow> rows = be.getRows();
         List<SimpleChannelBus.GfxDrawCmd> gfxCmds = be.getGfxCmds();
         String title = be.getTitle();
-        boolean hasRowUi = (title != null && !title.isBlank()) || !rows.isEmpty();
+        boolean defaultTitleOnly = rows.isEmpty() && !gfxCmds.isEmpty() && "系统监控".equals(title);
+        boolean hasRowUi = !rows.isEmpty() || (title != null && !title.isBlank() && !defaultTitleOnly);
 
         // 默认无标题、无行且无图形指令时保持纯空白屏幕
         if (!hasRowUi && gfxCmds.isEmpty()) {

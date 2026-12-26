@@ -602,7 +602,8 @@ public class DisplayMonitorBlockEntity extends BlockEntity implements IHaveGoggl
             setChanged();
             syncToTrackingClients();
         }
-        if (tickCounter % 5 != 0) {
+        int refreshDiv = !this.gfxCmds.isEmpty() ? 2 : 5;
+        if (tickCounter % refreshDiv != 0) {
             return;
         }
         if (nowPowered && refreshLiveValues(level)) {

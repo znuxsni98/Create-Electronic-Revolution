@@ -82,6 +82,12 @@ public final class MediaAssetManager {
 
         Path file = getImagesDir().resolve(safe);
         if (!Files.isRegularFile(file)) {
+            // 若玩家未在 config 目录放同名文件，则回退检查模组内置预设图片 textures/preset/<safe>
+            ResourceLocation builtin = ResourceLocation.tryBuild(CreateElectronicRevolution.MOD_ID, "textures/preset/" + safe.toLowerCase(java.util.Locale.ROOT));
+            if (builtin != null && Minecraft.getInstance().getResourceManager().getResource(builtin).isPresent()) {
+                LOADED_IMAGES.put(safe, builtin);
+                return builtin;
+            }
             return null;
         }
         try (InputStream in = new FileInputStream(file.toFile())) {
