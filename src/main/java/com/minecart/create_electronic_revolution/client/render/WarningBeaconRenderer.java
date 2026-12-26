@@ -47,7 +47,33 @@ public class WarningBeaconRenderer implements BlockEntityRenderer<WarningBeaconB
         boolean active = be.isActive();
         boolean flashOn = active;
         if (active && be.isStrobe() && be.getLevel() != null) {
-            flashOn = ((be.getLevel().getGameTime() / 4) % 2) == 0;
+            long gt = be.getLevel().getGameTime();
+            int preset = be.getPresetIndex();
+            flashOn = switch (preset) {
+                // 0: NFPA T3 三连闪烁 + 停顿（4 秒周期 = 80t）
+                case 0 -> {
+                    long m = gt % 80L;
+                    yield m < 10L || (m >= 20L && m < 30L) || (m >= 40L && m < 50L);
+                }
+                // 5: 收容失效重型长脉冲（64t 周期两段长亮）
+                case 5 -> {
+                    long m = gt % 64L;
+                    yield m < 19L || (m >= 25L && m < 45L);
+                }
+                // 6: 反应堆核心熔毁急促高频爆闪
+                case 6 -> ((gt / 2L) % 2L) == 0L;
+                // 7: 舰桥红色警戒双连闪 + 间隔（36t 周期）
+                case 7 -> {
+                    long m = gt % 36L;
+                    yield m < 10L || (m >= 14L && m < 24L);
+                }
+                // 8: 安保雷达双连短闪（20t 周期）
+                case 8 -> {
+                    long m = gt % 20L;
+                    yield m < 4L || (m >= 6L && m < 10L);
+                }
+                default -> ((gt / 4L) % 2L) == 0L;
+            };
         }
         float spinAngle = be.getSpinAngle(partialTick);
 

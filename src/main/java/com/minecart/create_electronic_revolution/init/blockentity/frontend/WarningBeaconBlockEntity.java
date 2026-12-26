@@ -31,10 +31,16 @@ import java.util.List;
 public class WarningBeaconBlockEntity extends BlockEntity implements IHaveGoggleInformation {
 
     public static final String[] PRESET_NAMES = {
-            "紧急火警 / 撤离",
-            "机械过载 / 应力警告",
-            "反应堆 / 辐射警戒",
-            "系统巡检 / 安全运行"
+            "紧急火警 (NFPA T3)",
+            "机械过载 (工业双频)",
+            "潜艇/舰船总动员",
+            "危化/毒气泄漏",
+            "高压电弧/电力故障",
+            "收容失效 / 设施封锁",
+            "反应堆核心熔毁",
+            "舰桥红色警戒",
+            "安保入侵 / 雷达锁定",
+            "系统巡检 / 安全待机"
     };
 
     public static final int[] COLOR_PALETTE = {
