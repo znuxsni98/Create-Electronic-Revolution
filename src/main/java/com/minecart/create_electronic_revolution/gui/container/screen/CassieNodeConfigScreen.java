@@ -39,12 +39,12 @@ public class CassieNodeConfigScreen extends Screen {
     private int top;
 
     public CassieNodeConfigScreen(Screen parent, GraphNode node, Runnable onSave) {
-        super(Component.literal("C.A.S.S.I.E. 语音广播设置"));
+        super(Component.literal("语音合成播报（未完成）"));
         this.parent = parent;
         this.node = node;
         this.onSave = onSave;
         this.scriptText = (node.textParam == null || node.textParam.isBlank())
-                ? "bell_start warning . stress overload detected bell_end"
+                ? "警告 应力过载 当前数值 {val}"
                 : node.textParam;
     }
 
@@ -72,7 +72,7 @@ public class CassieNodeConfigScreen extends Screen {
                 .bounds(x, btnY, 108, 20).build();
         this.addRenderableWidget(pregenBtn);
 
-        previewBtn = Button.builder(Component.literal("试听广播"), btn -> startPregenerate(true))
+        previewBtn = Button.builder(Component.literal("试听播报"), btn -> { if (scriptBox != null) scriptText = scriptBox.getValue(); CustomAudioManager.playCassiePreview(scriptText); })
                 .bounds(x + 116, btnY, 108, 20).build();
         this.addRenderableWidget(previewBtn);
 
@@ -107,10 +107,10 @@ public class CassieNodeConfigScreen extends Screen {
         }
         if (CassieVoiceEngine.isCached(s)) {
             double sec = CassieVoiceEngine.getCachedDurationSeconds(s);
-            statusMsg = String.format(Locale.ROOT, "● 已预生成持久化缓存 (%.1fs) · 触发即播不卡顿", sec);
+            statusMsg = "当前模式: 使用 Minecraft 自带讲述人朗读（自定义缓存已保留）";
             statusColor = 0xFF6EE7B7;
         } else {
-            statusMsg = "○ 未预生成 · 可点「手动预生成」，长广播触发前也会自动预生成";
+            statusMsg = "当前模式: 使用 Minecraft 自带讲述人朗读（内置合成器待完善，代码已保留）";
             statusColor = 0xFFF5C97B;
         }
     }
@@ -160,15 +160,15 @@ public class CassieNodeConfigScreen extends Screen {
     public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
         this.renderBackground(g);
         CreateLogisticsGuiHelper.drawLogisticsWindow(g, this.font, left, top, PANEL_W, PANEL_H,
-                "C.A.S.S.I.E. 设施语音合成器 · 预生成与试听", null, true);
+                "语音合成播报（未完成）· 讲述人设置", null, true);
         CreateLogisticsGuiHelper.drawRecessedTray(g, left + 10, top + 26, PANEL_W - 20, PANEL_H - 60);
 
         g.drawString(this.font, "播报台词（支持中/英文、{val} 数值占位符与广播标签）:", left + 14, top + 31, 0xFFC5D0DC, false);
         g.drawString(this.font, statusMsg, left + 14, top + 73, statusColor, false);
 
-        g.drawString(this.font, "常用标签: bell_start / bell_end / pitch_0.82 / jam_35 / stutter_2", left + 14, top + 128, 0xFF94A3B8, false);
-        g.drawString(this.font, "空间混响: reverb_0.45 / echo_0.25 / . .. ... (停顿) / sub_0 (关字幕)", left + 14, top + 142, 0xFF94A3B8, false);
-        g.drawString(this.font, "提示: 预生成后保存在本地 cassie_cache，重启游戏也无需重新生成", left + 14, top + 158, 0xFF7D93A8, false);
+        g.drawString(this.font, "提示: 可直接输入中/英文台词，{val} 会自动替换为「数值」引脚值", left + 14, top + 128, 0xFF94A3B8, false);
+        g.drawString(this.font, "当前版本直接调用 Minecraft 自带讲述人发声，无需等待合成", left + 14, top + 142, 0xFF94A3B8, false);
+        g.drawString(this.font, "（后续完善设施广播引擎后将直接复用已保留的预生成与缓存代码）", left + 14, top + 158, 0xFF7D93A8, false);
 
         super.render(g, mouseX, mouseY, partialTick);
     }

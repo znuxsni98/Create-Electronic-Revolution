@@ -66,7 +66,7 @@ public class PlaySpeakerAudioPacket {
                     CustomAudioManager.playCassieBroadcast(null, script, volume, range);
                     String sub = com.minecart.create_electronic_revolution.client.audio.CassieVoiceEngine.extractSubtitle(script);
                     if (!sub.isEmpty()) {
-                        SpeakerBroadcastHud.showTopBanner("[C.A.S.S.I.E.] " + sub, 5200L);
+                        SpeakerBroadcastHud.showTopBanner("[语音广播] " + sub, 5200L);
                     }
                 } else {
                     CustomAudioManager.playSpeakerTrack(pos, trackId, volume, loop, range);

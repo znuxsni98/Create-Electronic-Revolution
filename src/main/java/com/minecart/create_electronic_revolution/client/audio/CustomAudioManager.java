@@ -236,10 +236,9 @@ public final class CustomAudioManager {
         }
     }
 
-    /** 供编辑器内 C.A.S.S.I.E. 节点设置窗口「试听广播」使用 */
+    /** 供编辑器内语音播报节点设置窗口「试听播报」使用（当前使用 Minecraft 自带讲述人） */
     public static void playCassiePreview(String script) {
-        if (script == null || script.isBlank()) return;
-        playSpeakerTrack(BlockPos.ZERO, "cassie:" + script.trim(), 0.95F, false, 128.0F);
+        playCassieBroadcast(null, script, 1.0F, 128.0F);
     }
 
     public static synchronized void updateSiren(BlockPos pos, boolean active, int sirenMode, float volume, float speedRpm) {
@@ -341,21 +340,18 @@ public final class CustomAudioManager {
         }
     }
 
-    /** 播放 C.A.S.S.I.E. 设施语音合成广播（支持按坐标 3D 衰减或无坐标全局播报，自动响应单人暂停与全局音符盒音量）。 */
+    /** 语音合成播报（未完成）：当前暂用 Minecraft 自带讲述人朗读，保留 CassieVoiceEngine 代码供后续完善。 */
     public static synchronized void playCassieBroadcast(BlockPos pos, String script, float volume, float maxRange) {
         if (script == null || script.isBlank()) return;
-        float clampedVol = Math.max(0.05F, Math.min(1.5F, volume));
-        if (pos != null) {
-            playSpeakerTrack(pos, "cassie:" + script, clampedVol, false, maxRange);
-            return;
-        }
-        stopPreview();
-        Clip clip = openClipForTrack("cassie:" + script);
-        if (clip == null) return;
-        setClipGain(clip, clampedVol);
-        previewClip = clip;
-        if (!gamePaused) {
-            clip.start();
+        String clean = CassieVoiceEngine.extractSubtitle(script);
+        String toSpeak = (clean == null || clean.isBlank()) ? script.trim() : clean.trim();
+        if (toSpeak.isEmpty()) return;
+        try {
+            com.mojang.text2speech.Narrator narrator = com.mojang.text2speech.Narrator.getNarrator();
+            if (narrator != null && narrator.active()) {
+                narrator.say(toSpeak, true);
+            }
+        } catch (Throwable ignored) {
         }
     }
 

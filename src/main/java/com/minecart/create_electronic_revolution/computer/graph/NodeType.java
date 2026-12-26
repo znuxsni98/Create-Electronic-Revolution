@@ -247,7 +247,7 @@ public enum NodeType {
         return switch (this) {
             case CONSTANT -> "输出固定的常数值（可点击数值手动输入）";
             case UI_BUTTON -> "画布内可点击的虚拟按钮节点（点击切换 0 / 1 输出信号，适合调试与手动触发）";
-            case TEXT_CONST -> "输出固定文本字符串（点击参数栏编辑，可连入 C.A.S.S.I.E. 语音合成器或字符串节点）";
+            case TEXT_CONST -> "输出固定文本字符串（点击参数栏编辑，可连入语音合成播报或字符串节点）";
             case VAR_GET -> "读取持久化变量的值";
             case VAR_SET -> "将输入值写入持久化变量并透传";
             case REDSTONE_IN -> "读取主控台周围最大红石强度 (0~15)";
@@ -275,7 +275,7 @@ public enum NodeType {
             case GFX_TEXT -> "在显示屏任意坐标 (X,Y) 绘制自由定位文本（参数填 频道|文本）";
             case GFX_IMAGE -> "在显示屏绘制导入的 PNG 图片（放入 config/create_electronic_revolution/images/，参数填 频道|文件名）";
             case AUDIO_PLAY_IMPORT -> "播放导入的 WAV 音频（放入 config/create_electronic_revolution/audio/，参数填 文件名）";
-            case AUDIO_VOICE_CASSIE -> "C.A.S.S.I.E. 设施语音拼接播报（上升沿触发，支持 {val} 数值拆读与 pitch_/jam_/reverb_/bell_start 标签）";
+            case AUDIO_VOICE_CASSIE -> "语音合成播报（未完成）：上升沿触发，当前使用 Minecraft 自带讲述人朗读，支持 {val} 数值插入";
             case DISPLAY_CLEAR -> "当息屏信号 >= 0.5 时熄灭或清空指定频道工业显示器";
             case CREATE_LINK_OUT -> "向机械动力无线红石网络发射信号";
             case CREATE_LINK_IN -> "监听机械动力无线红石网络信号";
