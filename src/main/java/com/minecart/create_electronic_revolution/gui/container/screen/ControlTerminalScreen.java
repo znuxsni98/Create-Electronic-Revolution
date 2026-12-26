@@ -40,6 +40,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -132,10 +133,18 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
     private int zSwapFirstNodeId = -1;
     // X 功能按键状态（快速替换节点并删除被替换节点）
     private int xReplaceFirstNodeId = -1;
+    // 接口不足时的二次确认状态
+    private int pendingReplaceSourceId = -1;
+    private int pendingReplaceTargetId = -1;
+    private boolean pendingReplaceDelete = false;
+    private long pendingReplaceExpireMs = 0L;
     private GraphWire zDraggingWire = null;
+    private int zOrigFromNodeId = -1;
+    private int zOrigFromPin = -1;
     private int zOrigToNodeId = -1;
     private int zOrigToPin = -1;
     private boolean zOrigDisconnected = false;
+    private boolean zOrigDisconnectedFrom = false;
     private int zOrigFreeX = 0;
     private int zOrigFreeY = 0;
 
@@ -2511,52 +2520,39 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
                 GraphWire grabbed = findInputTipOrDanglingWire(target, wx, wy);
                 if (grabbed != null) {
                     zDraggingWire = grabbed;
+                    zOrigFromNodeId = grabbed.fromNodeId;
+                    zOrigFromPin = grabbed.fromPin;
                     zOrigToNodeId = grabbed.toNodeId;
                     zOrigToPin = grabbed.toPin;
                     zOrigDisconnected = grabbed.disconnected;
+                    zOrigDisconnectedFrom = grabbed.disconnectedFrom;
                     zOrigFreeX = grabbed.freeX;
                     zOrigFreeY = grabbed.freeY;
                     return true;
                 }
-                // 否则检测是否点击了节点 -> 相同输入输出端口数的两节点快速替换
+                // 否则检测是否点击了节点 -> 高兼容快速替换（支持跨类型自动按连接匹配接口）
                 GraphNode hitNode = findNodeAtWorld(target, wx, wy);
                 if (hitNode != null) {
                     if (zSwapFirstNodeId < 0 || target.getNode(zSwapFirstNodeId) == null) {
                         zSwapFirstNodeId = hitNode.id;
+                        clearPendingReplaceConfirm();
                         selectedNodeIds.clear();
                         selectedNodeIds.add(hitNode.id);
-                        showToast("已选中替换源节点 #" + hitNode.id + "，继续按住 Z 点击同输入/输出节点完成替换");
+                        showToast("已选中替换节点 #" + hitNode.id + "，继续按住 Z 点击要替换的目标节点");
                         return true;
                     } else if (zSwapFirstNodeId == hitNode.id) {
                         zSwapFirstNodeId = -1;
+                        clearPendingReplaceConfirm();
                         showToast("已取消节点替换选择");
                         return true;
                     } else {
                         GraphNode first = target.getNode(zSwapFirstNodeId);
-                        if (first != null && first.getInputCount() == hitNode.getInputCount()
-                                && first.getOutputCount() == hitNode.getOutputCount()) {
-                            pushUndoSnapshot();
-                            int tx = first.x, ty = first.y;
-                            first.x = hitNode.x;
-                            first.y = hitNode.y;
-                            hitNode.x = tx;
-                            hitNode.y = ty;
-                            int idA = first.id, idB = hitNode.id;
-                            for (GraphWire w : target.getWires()) {
-                                if (w.fromNodeId == idA) w.fromNodeId = idB;
-                                else if (w.fromNodeId == idB) w.fromNodeId = idA;
-                                if (!w.disconnected) {
-                                    if (w.toNodeId == idA) w.toNodeId = idB;
-                                    else if (w.toNodeId == idB) w.toNodeId = idA;
-                                }
-                            }
-                            lastWireCacheSig = Long.MIN_VALUE;
-                            if (editingModule == null) syncGraphToServer();
-                            showToast("已快速互换节点 #" + idA + " 与 #" + idB);
+                        if (first != null) {
+                            handleNodeReplace(target, first, hitNode, false);
                         } else {
-                            showToast("两节点输入/输出端口数不同，无法快速替换");
+                            zSwapFirstNodeId = -1;
+                            clearPendingReplaceConfirm();
                         }
-                        zSwapFirstNodeId = -1;
                         return true;
                     }
                 }
@@ -2566,6 +2562,7 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
                 if (hitWire != null) {
                     pushUndoSnapshot();
                     hitWire.disconnected = true;
+                    hitWire.disconnectedFrom = false;
                     hitWire.freeX = (int) Math.round(wx) - 10;
                     hitWire.freeY = (int) Math.round(wy);
                     lastWireCacheSig = Long.MIN_VALUE;
@@ -2585,40 +2582,24 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
             if (hitNode != null) {
                 if (xReplaceFirstNodeId < 0 || target.getNode(xReplaceFirstNodeId) == null) {
                     xReplaceFirstNodeId = hitNode.id;
+                    clearPendingReplaceConfirm();
                     selectedNodeIds.clear();
                     selectedNodeIds.add(hitNode.id);
-                    showToast("已选中替换源节点 #" + hitNode.id + "，继续按住 X 点击同输入/输出节点完成替换并删除目标");
+                    showToast("已选中替换节点 #" + hitNode.id + "，继续按住 X 点击要替换的目标节点（将删除目标）");
                     return true;
                 } else if (xReplaceFirstNodeId == hitNode.id) {
                     xReplaceFirstNodeId = -1;
+                    clearPendingReplaceConfirm();
                     showToast("已取消节点替换选择");
                     return true;
                 } else {
                     GraphNode first = target.getNode(xReplaceFirstNodeId);
-                    if (first != null && first.getInputCount() == hitNode.getInputCount()
-                            && first.getOutputCount() == hitNode.getOutputCount()) {
-                        pushUndoSnapshot();
-                        first.x = hitNode.x;
-                        first.y = hitNode.y;
-                        int idA = first.id, idB = hitNode.id;
-                        for (GraphWire w : target.getWires()) {
-                            if (w.fromNodeId == idA) w.fromNodeId = idB;
-                            else if (w.fromNodeId == idB) w.fromNodeId = idA;
-                            if (!w.disconnected) {
-                                if (w.toNodeId == idA) w.toNodeId = idB;
-                                else if (w.toNodeId == idB) w.toNodeId = idA;
-                            }
-                        }
-                        target.removeNode(idB);
-                        selectedNodeIds.clear();
-                        selectedNodeIds.add(idA);
-                        lastWireCacheSig = Long.MIN_VALUE;
-                        if (editingModule == null) syncGraphToServer();
-                        showToast("已用节点 #" + idA + " 替换并删除节点 #" + idB);
+                    if (first != null) {
+                        handleNodeReplace(target, first, hitNode, true);
                     } else {
-                        showToast("两节点输入/输出端口数不同，无法快速替换");
+                        xReplaceFirstNodeId = -1;
+                        clearPendingReplaceConfirm();
                     }
-                    xReplaceFirstNodeId = -1;
                     return true;
                 }
             }
@@ -3374,46 +3355,84 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
             double wx = screenToWorldX(mouseX);
             double wy = screenToWorldY(mouseY);
             boolean transferred = false;
-            for (GraphNode node : target.getNodes()) {
-                if (node.id == zDraggingWire.fromNodeId) continue;
-                int inCount = node.getInputCount();
-                int px = inputPinWorldX(node);
-                for (int pin = 0; pin < inCount; pin++) {
-                    int py = inputPinWorldY(node, pin);
-                    if (Math.hypot(wx - px, wy - py) <= (PIN_HIT_RADIUS + 4) / zoom) {
-                        pushUndoSnapshot();
-                        // 移除该输入口原有的其他连线
-                        final int tId = node.id, tPin = pin;
-                        final GraphWire curW = zDraggingWire;
-                        target.getWires().removeIf(w -> w != curW && !w.disconnected && w.toNodeId == tId && w.toPin == tPin);
-                        zDraggingWire.toNodeId = tId;
-                        zDraggingWire.toPin = tPin;
-                        zDraggingWire.disconnected = false;
-                        if (target.compileTopologicalOrder() == null) {
-                            // 成环则还原
-                            zDraggingWire.toNodeId = zOrigToNodeId;
-                            zDraggingWire.toPin = zOrigToPin;
-                            zDraggingWire.disconnected = zOrigDisconnected;
-                            zDraggingWire.freeX = zOrigFreeX;
-                            zDraggingWire.freeY = zOrigFreeY;
-                            showToast("目标连线会形成闭环，已保持原连接");
-                        } else {
-                            transferred = true;
-                            if (editingModule == null) syncGraphToServer();
-                            showToast("已重新连接到新输入端");
+            if (zOrigDisconnectedFrom) {
+                for (GraphNode node : target.getNodes()) {
+                    if (node.id == zDraggingWire.toNodeId) continue;
+                    int outCount = node.getOutputCount();
+                    int px = outputPinWorldX(node);
+                    for (int pin = 0; pin < outCount; pin++) {
+                        int py = outputPinWorldY(node, pin);
+                        if (Math.hypot(wx - px, wy - py) <= (PIN_HIT_RADIUS + 4) / zoom) {
+                            pushUndoSnapshot();
+                            zDraggingWire.fromNodeId = node.id;
+                            zDraggingWire.fromPin = pin;
+                            zDraggingWire.disconnected = false;
+                            zDraggingWire.disconnectedFrom = false;
+                            if (target.compileTopologicalOrder() == null) {
+                                zDraggingWire.fromNodeId = zOrigFromNodeId;
+                                zDraggingWire.fromPin = zOrigFromPin;
+                                zDraggingWire.disconnected = zOrigDisconnected;
+                                zDraggingWire.disconnectedFrom = zOrigDisconnectedFrom;
+                                zDraggingWire.freeX = zOrigFreeX;
+                                zDraggingWire.freeY = zOrigFreeY;
+                                showToast("目标连线会形成闭环，已保持原连接");
+                            } else {
+                                transferred = true;
+                                if (editingModule == null) syncGraphToServer();
+                                showToast("已重新连接到新输出端");
+                            }
+                            break;
                         }
-                        break;
                     }
+                    if (transferred) break;
                 }
-                if (transferred) break;
+            } else {
+                for (GraphNode node : target.getNodes()) {
+                    if (node.id == zDraggingWire.fromNodeId) continue;
+                    int inCount = node.getInputCount();
+                    int px = inputPinWorldX(node);
+                    for (int pin = 0; pin < inCount; pin++) {
+                        int py = inputPinWorldY(node, pin);
+                        if (Math.hypot(wx - px, wy - py) <= (PIN_HIT_RADIUS + 4) / zoom) {
+                            pushUndoSnapshot();
+                            // 移除该输入口原有的其他连线
+                            final int tId = node.id, tPin = pin;
+                            final GraphWire curW = zDraggingWire;
+                            target.getWires().removeIf(w -> w != curW && !w.disconnected && w.toNodeId == tId && w.toPin == tPin);
+                            zDraggingWire.toNodeId = tId;
+                            zDraggingWire.toPin = tPin;
+                            zDraggingWire.disconnected = false;
+                            zDraggingWire.disconnectedFrom = false;
+                            if (target.compileTopologicalOrder() == null) {
+                                // 成环则还原
+                                zDraggingWire.toNodeId = zOrigToNodeId;
+                                zDraggingWire.toPin = zOrigToPin;
+                                zDraggingWire.disconnected = zOrigDisconnected;
+                                zDraggingWire.disconnectedFrom = zOrigDisconnectedFrom;
+                                zDraggingWire.freeX = zOrigFreeX;
+                                zDraggingWire.freeY = zOrigFreeY;
+                                showToast("目标连线会形成闭环，已保持原连接");
+                            } else {
+                                transferred = true;
+                                if (editingModule == null) syncGraphToServer();
+                                showToast("已重新连接到新输入端");
+                            }
+                            break;
+                        }
+                    }
+                    if (transferred) break;
+                }
             }
             if (!transferred) {
+                zDraggingWire.fromNodeId = zOrigFromNodeId;
+                zDraggingWire.fromPin = zOrigFromPin;
                 zDraggingWire.toNodeId = zOrigToNodeId;
                 zDraggingWire.toPin = zOrigToPin;
                 zDraggingWire.disconnected = zOrigDisconnected;
+                zDraggingWire.disconnectedFrom = zOrigDisconnectedFrom;
                 zDraggingWire.freeX = zOrigFreeX;
                 zDraggingWire.freeY = zOrigFreeY;
-                showToast("未连接到其他输入端，保持原连接不变");
+                showToast(zOrigDisconnectedFrom ? "未连接到其他输出端，保持原连接不变" : "未连接到其他输入端，保持原连接不变");
             }
             zDraggingWire = null;
             lastWireCacheSig = Long.MIN_VALUE;
@@ -3926,12 +3945,22 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
             }
         }
         if (zDraggingWire != null) {
-            GraphNode from = target.getNode(zDraggingWire.fromNodeId);
-            if (from != null) {
-                drawSteppedWire(gui,
-                        outputPinWorldX(from), outputPinWorldY(from, zDraggingWire.fromPin),
-                        (int) Math.round(wxMouse), (int) Math.round(wyMouse),
-                        0xFF66E0FF);
+            if (zOrigDisconnectedFrom) {
+                GraphNode to = target.getNode(zDraggingWire.toNodeId);
+                if (to != null) {
+                    drawSteppedWire(gui,
+                            (int) Math.round(wxMouse), (int) Math.round(wyMouse),
+                            inputPinWorldX(to), inputPinWorldY(to, zDraggingWire.toPin),
+                            0xFF66E0FF);
+                }
+            } else {
+                GraphNode from = target.getNode(zDraggingWire.fromNodeId);
+                if (from != null) {
+                    drawSteppedWire(gui,
+                            outputPinWorldX(from), outputPinWorldY(from, zDraggingWire.fromPin),
+                            (int) Math.round(wxMouse), (int) Math.round(wyMouse),
+                            0xFF66E0FF);
+                }
             }
         }
 
@@ -4021,6 +4050,7 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
             sig = sig * 31L + w.toNodeId;
             sig = sig * 31L + w.toPin;
             sig = sig * 31L + (w.disconnected ? 1 : 0);
+            sig = sig * 31L + (w.disconnectedFrom ? 1 : 0);
             sig = sig * 31L + w.freeX;
             sig = sig * 31L + w.freeY;
             for (int[] wp : w.waypoints) {
@@ -4594,6 +4624,244 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
             }
         }
         return null;
+    }
+
+    private void clearPendingReplaceConfirm() {
+        pendingReplaceSourceId = -1;
+        pendingReplaceTargetId = -1;
+        pendingReplaceDelete = false;
+        pendingReplaceExpireMs = 0L;
+    }
+
+    /**
+     * 高兼容节点替换（支持不同类型、不同接口数）：
+     * - 连线按被替换节点的已连接引脚顺序自动匹配到替换节点，多余空引脚留空；
+     * - 当替换节点输入/输出口少于被替换节点已连接的输入/输出数时，根据设置中的 3 种模式处理：
+     *   0 = 二次确认（再次点击目标节点确认，多余线变为未连接灰线）
+     *   1 = 强制替换并提醒（多余线变为未连接灰线）
+     *   2 = 只提醒（不执行替换）
+     */
+    private void handleNodeReplace(NodeGraph target, GraphNode source, GraphNode replaced, boolean deleteReplaced) {
+        int idA = source.id;
+        int idB = replaced.id;
+
+        List<GraphWire> bInWires = new ArrayList<>();
+        List<GraphWire> bOutWires = new ArrayList<>();
+        List<GraphWire> aInWires = new ArrayList<>();
+        List<GraphWire> aOutWires = new ArrayList<>();
+        List<GraphWire> directWires = new ArrayList<>();
+
+        for (GraphWire w : target.getWires()) {
+            if (w.disconnected) continue;
+            boolean ab = (w.fromNodeId == idA && w.toNodeId == idB);
+            boolean ba = (w.fromNodeId == idB && w.toNodeId == idA);
+            if (ab || ba) {
+                directWires.add(w);
+                continue;
+            }
+            if (w.toNodeId == idB) bInWires.add(w);
+            if (w.fromNodeId == idB) bOutWires.add(w);
+            if (w.toNodeId == idA) aInWires.add(w);
+            if (w.fromNodeId == idA) aOutWires.add(w);
+        }
+
+        bInWires.sort(Comparator.comparingInt(w -> w.toPin));
+        bOutWires.sort(Comparator.comparingInt(w -> w.fromPin));
+        aInWires.sort(Comparator.comparingInt(w -> w.toPin));
+        aOutWires.sort(Comparator.comparingInt(w -> w.fromPin));
+
+        List<Integer> bOutPins = collectDistinctPins(bOutWires);
+        List<Integer> aOutPins = collectDistinctPins(aOutWires);
+
+        int bInConnected = bInWires.size();
+        int bOutConnected = bOutPins.size();
+        int aInCap = source.getInputCount();
+        int aOutCap = source.getOutputCount();
+        int bInCap = replaced.getInputCount();
+        int bOutCap = replaced.getOutputCount();
+
+        boolean bInShort = bInConnected > aInCap;
+        boolean bOutShort = bOutConnected > aOutCap;
+        boolean aInShort = !deleteReplaced && aInWires.size() > bInCap;
+        boolean aOutShort = !deleteReplaced && aOutPins.size() > bOutCap;
+        boolean hasShortage = bInShort || bOutShort || aInShort || aOutShort;
+
+        String detail = buildReplaceShortageDetail(
+                bInShort, bInConnected, aInCap,
+                bOutShort, bOutConnected, aOutCap,
+                aInShort || aOutShort);
+
+        if (hasShortage) {
+            int mode = Config.SPEC.isLoaded() ? Config.EDITOR_REPLACE_MISMATCH_MODE.get() : 0;
+            if (mode == 2) {
+                clearPendingReplaceConfirm();
+                if (deleteReplaced) xReplaceFirstNodeId = -1;
+                else zSwapFirstNodeId = -1;
+                showToast("替换提醒：" + detail + "（当前为仅提醒模式，未替换）");
+                return;
+            }
+            if (mode == 0) {
+                long now = System.currentTimeMillis();
+                boolean confirmed = (pendingReplaceSourceId == idA
+                        && pendingReplaceTargetId == idB
+                        && pendingReplaceDelete == deleteReplaced
+                        && now <= pendingReplaceExpireMs);
+                if (!confirmed) {
+                    pendingReplaceSourceId = idA;
+                    pendingReplaceTargetId = idB;
+                    pendingReplaceDelete = deleteReplaced;
+                    pendingReplaceExpireMs = now + 6000L;
+                    // 保留已选替换源，方便玩家直接再次点击目标节点完成二次确认
+                    showToast("替换提醒：" + detail + "，再次点击目标节点 #" + idB + " 确认替换（多余线将变为未连接线）");
+                    return;
+                }
+            }
+        }
+
+        clearPendingReplaceConfirm();
+        if (deleteReplaced) xReplaceFirstNodeId = -1;
+        else zSwapFirstNodeId = -1;
+
+        pushUndoSnapshot();
+        if (deleteReplaced) {
+            source.x = replaced.x;
+            source.y = replaced.y;
+            // 删除源节点原有连接与两节点之间的直连，将被替换节点的连线迁移过来
+            target.getWires().removeIf(w -> !w.disconnected && (w.fromNodeId == idA || w.toNodeId == idA));
+            target.getWires().removeAll(directWires);
+        } else {
+            int tx = source.x, ty = source.y;
+            source.x = replaced.x;
+            source.y = replaced.y;
+            replaced.x = tx;
+            replaced.y = ty;
+        }
+
+        int detachedCount = 0;
+        detachedCount += remapInputWiresToNode(bInWires, source);
+        detachedCount += remapOutputWiresToNode(bOutWires, bOutPins, source);
+
+        if (!deleteReplaced) {
+            detachedCount += remapInputWiresToNode(aInWires, replaced);
+            detachedCount += remapOutputWiresToNode(aOutWires, aOutPins, replaced);
+            for (GraphWire w : directWires) {
+                w.disconnected = true;
+                w.disconnectedFrom = false;
+                w.toNodeId = -1;
+                w.toPin = 0;
+                GraphNode anchor = target.getNode(w.fromNodeId);
+                w.freeX = anchor != null ? outputPinWorldX(anchor) + 18 : source.x - 16;
+                w.freeY = anchor != null ? outputPinWorldY(anchor, 0) : source.y;
+                detachedCount++;
+            }
+        } else {
+            target.removeNode(idB);
+        }
+
+        // 若替换后意外成环，自动将替换节点新增连线中导致闭环的输入线转为未连接线
+        if (target.compileTopologicalOrder() == null) {
+            for (GraphWire w : bInWires) {
+                if (!w.disconnected && w.toNodeId == idA) {
+                    w.disconnected = true;
+                    w.disconnectedFrom = false;
+                    w.toNodeId = -1;
+                    w.toPin = 0;
+                    w.freeX = inputPinWorldX(source) - 16;
+                    w.freeY = inputPinWorldY(source, 0) + (detachedCount + 1) * 14;
+                    detachedCount++;
+                    if (target.compileTopologicalOrder() != null) break;
+                }
+            }
+        }
+
+        selectedNodeIds.clear();
+        selectedNodeIds.add(idA);
+        lastWireCacheSig = Long.MIN_VALUE;
+        if (editingModule == null) syncGraphToServer();
+
+        if (detachedCount > 0) {
+            String action = deleteReplaced ? ("替换并删除 #" + idB) : ("替换节点 #" + idB);
+            String reason = detail.isEmpty() ? "" : (detail + "，");
+            showToast("已用 #" + idA + " " + action + "（" + reason + detachedCount + " 条多余连线已变为未连接线）");
+        } else if (deleteReplaced) {
+            showToast("已用节点 #" + idA + " 替换并删除节点 #" + idB);
+        } else {
+            showToast("已用节点 #" + idA + " 替换节点 #" + idB);
+        }
+    }
+
+    private List<Integer> collectDistinctPins(List<GraphWire> outWires) {
+        List<Integer> pins = new ArrayList<>();
+        for (GraphWire w : outWires) {
+            if (!pins.contains(w.fromPin)) {
+                pins.add(w.fromPin);
+            }
+        }
+        pins.sort(Integer::compareTo);
+        return pins;
+    }
+
+    private String buildReplaceShortageDetail(boolean bInShort, int bInConn, int aInCap,
+                                              boolean bOutShort, int bOutConn, int aOutCap,
+                                              boolean swapBackShort) {
+        List<String> parts = new ArrayList<>();
+        if (bInShort) parts.add("输入接口不足(" + bInConn + "->" + aInCap + ")");
+        if (bOutShort) parts.add("输出接口不足(" + bOutConn + "->" + aOutCap + ")");
+        if (swapBackShort) parts.add("互换回原节点接口不足");
+        return String.join("，", parts);
+    }
+
+    private int remapInputWiresToNode(List<GraphWire> inWires, GraphNode destNode) {
+        int cap = destNode.getInputCount();
+        boolean preserveExact = !inWires.isEmpty() && inWires.get(inWires.size() - 1).toPin < cap;
+        int detached = 0;
+        for (int i = 0; i < inWires.size(); i++) {
+            GraphWire w = inWires.get(i);
+            if (i < cap) {
+                w.toNodeId = destNode.id;
+                w.toPin = preserveExact ? w.toPin : i;
+                w.disconnected = false;
+                w.disconnectedFrom = false;
+            } else {
+                w.disconnected = true;
+                w.disconnectedFrom = false;
+                w.toNodeId = -1;
+                w.toPin = 0;
+                w.freeX = inputPinWorldX(destNode) - 16;
+                w.freeY = inputPinWorldY(destNode, Math.max(0, cap - 1)) + (detached + 1) * 14;
+                detached++;
+            }
+        }
+        return detached;
+    }
+
+    private int remapOutputWiresToNode(List<GraphWire> outWires, List<Integer> distinctPins, GraphNode destNode) {
+        int cap = destNode.getOutputCount();
+        boolean preserveExact = !distinctPins.isEmpty() && distinctPins.get(distinctPins.size() - 1) < cap;
+        Map<Integer, Integer> pinMap = new HashMap<>();
+        for (int i = 0; i < distinctPins.size() && i < cap; i++) {
+            int oldPin = distinctPins.get(i);
+            pinMap.put(oldPin, preserveExact ? oldPin : i);
+        }
+        int detached = 0;
+        for (GraphWire w : outWires) {
+            Integer mapped = pinMap.get(w.fromPin);
+            if (mapped != null) {
+                w.fromNodeId = destNode.id;
+                w.fromPin = mapped;
+                w.disconnected = false;
+                w.disconnectedFrom = false;
+            } else {
+                w.disconnected = true;
+                w.disconnectedFrom = true;
+                w.fromNodeId = -1;
+                w.fromPin = 0;
+                w.freeX = outputPinWorldX(destNode) + 16;
+                w.freeY = outputPinWorldY(destNode, Math.max(0, cap - 1)) + (detached + 1) * 14;
+                detached++;
+            }
+        }
+        return detached;
     }
 
     private GraphNode findNodeAtWorld(NodeGraph graph, double wx, double wy) {

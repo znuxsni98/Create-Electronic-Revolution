@@ -15,7 +15,7 @@ import java.util.List;
 final class TerminalSettingsOverlay {
 
     private static final int PANEL_W = 286;
-    private static final int PANEL_H = 250;
+    private static final int PANEL_H = 274;
 
     static final String[][] CONTEXT_MENU_OPTIONS = {
             {"label_box", "新建标签框"},
@@ -54,6 +54,7 @@ final class TerminalSettingsOverlay {
     private CreateStyleButton depthMinusBtn;
     private CreateStyleButton depthValueBtn;
     private CreateStyleButton depthPlusBtn;
+    private CreateStyleButton replaceMismatchBtn;
 
     // 右键菜单自定义按钮
     private CreateStyleButton collapseBoxBtn;
@@ -170,6 +171,16 @@ final class TerminalSettingsOverlay {
             this.onStateChanged.run();
         }, CreateStyleButton.Style.WOOD);
 
+        this.replaceMismatchBtn = new CreateStyleButton(sx + 136, gy + 168, 138, 18, Component.empty(), b -> {
+            if (Config.SPEC.isLoaded()) {
+                int next = (Config.EDITOR_REPLACE_MISMATCH_MODE.get() + 1) % 3;
+                Config.EDITOR_REPLACE_MISMATCH_MODE.set(next);
+                Config.SPEC.save();
+            }
+            refreshWidgets();
+            this.onStateChanged.run();
+        }, CreateStyleButton.Style.WOOD);
+
         // 右键菜单自定义页控件
         this.collapseBoxBtn = new CreateStyleButton(sx + 136, sy + 48, 138, 18, Component.empty(), b -> {
             if (Config.SPEC.isLoaded()) {
@@ -244,6 +255,7 @@ final class TerminalSettingsOverlay {
         boolean signalPulses = !Config.SPEC.isLoaded() || Config.EDITOR_SIGNAL_PULSES.get();
         boolean relHighlight = !Config.SPEC.isLoaded() || Config.EDITOR_RELATION_HIGHLIGHT.get();
         int relDepth = Config.SPEC.isLoaded() ? Config.EDITOR_RELATION_DEPTH.get() : 0;
+        int replaceMode = Config.SPEC.isLoaded() ? Config.EDITOR_REPLACE_MISMATCH_MODE.get() : 0;
 
         mouseBtn.setMessage(Component.literal(leftPan ? "左键移动 / 右键选择" : "左键选择 / 右键移动"));
         fuseBtn.setMessage(Component.literal(autoFuse ? "已开启" : "已关闭"));
@@ -263,6 +275,13 @@ final class TerminalSettingsOverlay {
         relationBtn.setSelected(relHighlight);
         depthValueBtn.setMessage(Component.literal(relDepth <= 0 ? "全部层数" : (relDepth + " 层")));
         depthValueBtn.setSelected(relDepth > 0);
+        String replaceLabel = switch (replaceMode) {
+            case 1 -> "强制替换并提醒";
+            case 2 -> "只提醒";
+            default -> "二次确认";
+        };
+        replaceMismatchBtn.setMessage(Component.literal(replaceLabel));
+        replaceMismatchBtn.setSelected(replaceMode == 0);
 
         boolean collapseBox = !Config.SPEC.isLoaded() || Config.EDITOR_COLLAPSE_BOX_MENU.get();
         collapseBoxBtn.setMessage(Component.literal(collapseBox ? "默认折叠为 1 项" : "全部展开显示"));
@@ -294,7 +313,8 @@ final class TerminalSettingsOverlay {
                     || relationBtn.mouseClicked(mouseX, mouseY, button)
                     || depthMinusBtn.mouseClicked(mouseX, mouseY, button)
                     || depthValueBtn.mouseClicked(mouseX, mouseY, button)
-                    || depthPlusBtn.mouseClicked(mouseX, mouseY, button)) {
+                    || depthPlusBtn.mouseClicked(mouseX, mouseY, button)
+                    || replaceMismatchBtn.mouseClicked(mouseX, mouseY, button)) {
                 return true;
             }
         } else {
@@ -352,6 +372,7 @@ final class TerminalSettingsOverlay {
             gui.drawString(font, "信号流动方块:", sx + 12, gy + 96, 0xFFF2E6D0, false);
             gui.drawString(font, "上下游关联高亮:", sx + 12, gy + 120, 0xFFF2E6D0, false);
             gui.drawString(font, "上下游关联层数:", sx + 12, gy + 144, 0xFFF2E6D0, false);
+            gui.drawString(font, "替换接口不足:", sx + 12, gy + 168, 0xFFF2E6D0, false);
 
             mouseBtn.render(gui, mouseX, mouseY, partialTick);
             fuseBtn.render(gui, mouseX, mouseY, partialTick);
@@ -362,6 +383,7 @@ final class TerminalSettingsOverlay {
             depthMinusBtn.render(gui, mouseX, mouseY, partialTick);
             depthValueBtn.render(gui, mouseX, mouseY, partialTick);
             depthPlusBtn.render(gui, mouseX, mouseY, partialTick);
+            replaceMismatchBtn.render(gui, mouseX, mouseY, partialTick);
         } else {
             gui.drawString(font, "标签框/便签菜单:", sx + 12, sy + 53, 0xFFF2E6D0, false);
             collapseBoxBtn.render(gui, mouseX, mouseY, partialTick);

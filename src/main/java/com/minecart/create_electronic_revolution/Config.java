@@ -26,6 +26,7 @@ public class Config {
     public static final ForgeConfigSpec.BooleanValue EDITOR_SIGNAL_PULSES;
     public static final ForgeConfigSpec.BooleanValue EDITOR_RELATION_HIGHLIGHT;
     public static final ForgeConfigSpec.IntValue EDITOR_RELATION_DEPTH;
+    public static final ForgeConfigSpec.IntValue EDITOR_REPLACE_MISMATCH_MODE;
     public static final ForgeConfigSpec.BooleanValue EDITOR_COLLAPSE_BOX_MENU;
     public static final ForgeConfigSpec.ConfigValue<String> EDITOR_CONTEXT_MENU_HIDDEN;
     public static final ForgeConfigSpec.ConfigValue<String> EDITOR_CATEGORY_ORDER;
@@ -95,6 +96,9 @@ public class Config {
         EDITOR_RELATION_DEPTH = BUILDER
                 .comment("上下游关联高亮最大层数：0=不限（全部），1~12=显示指定层数")
                 .defineInRange("relationHighlightDepth", 0, 0, 12);
+        EDITOR_REPLACE_MISMATCH_MODE = BUILDER
+                .comment("节点替换时接口不足的处理模式：0=二次确认（默认），1=强制替换并提醒（多余连线变为未连接线），2=只提醒不替换")
+                .defineInRange("replaceMismatchMode", 0, 0, 2);
         EDITOR_COLLAPSE_BOX_MENU = BUILDER
                 .comment("右键菜单中是否将标签框/便签的缩放改名等操作折叠为单个二级菜单项（默认开启）")
                 .define("collapseBoxContextMenu", true);
