@@ -181,12 +181,12 @@ final class StressNetworkAutoDispatcher {
             double chMainOv = SimpleChannelBus.read(level, "main." + prefix + "_order");
 
             double rawTgt = hasChTgt ? chTgt : vTgt;
-            boolean explicitZeroStop = rawTgt < 0.5;
-            ctx.enabled = !explicitZeroStop && ((vUseSw >= 0.5 ? chEn : vEn) >= 0.5);
+            double effMin = Math.max(0.0, Math.min(256.0, hasChMin ? chMin : vMin));
+            boolean belowMinStop = rawTgt < 0.5 || (effMin > 0.5 && rawTgt + 1e-4 < effMin);
+            ctx.enabled = !belowMinStop && ((vUseSw >= 0.5 ? chEn : vEn) >= 0.5);
             ctx.allowShutdown = vShut >= 0.5;
             ctx.hasDir = vHasDir >= 0.5;
-            double effMin = hasChMin ? chMin : vMin;
-            ctx.minRpm = ctx.enabled ? Math.max(0.0, Math.min(256.0, effMin)) : 0.0;
+            ctx.minRpm = ctx.enabled ? effMin : 0.0;
             ctx.targetRpm = ctx.enabled ? Math.max(ctx.minRpm, Math.max(0.0, Math.min(256.0, rawTgt))) : 0.0;
             double basePrio = chMainOv > 0.5 ? chMainOv : vPrio;
             ctx.effPrio = basePrio + chDynPrio;
