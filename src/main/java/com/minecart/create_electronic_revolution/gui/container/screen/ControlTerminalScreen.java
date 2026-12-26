@@ -4203,8 +4203,6 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
                 if (g != null && g.name != null && !g.name.isBlank()) grpStr = g.name;
             }
             gui.drawString(this.font, "所属分组: " + this.font.plainSubstrByWidth(grpStr, pw - 68), px + 10, y, 0xFFE6C88A, false); y += 14;
-            String idStr = (dev.frequency() != null && !dev.frequency().isBlank()) ? dev.frequency() : dev.deviceKey();
-            gui.drawString(this.font, "唯一 ID: " + this.font.plainSubstrByWidth(idStr, pw - 62), px + 10, y, 0xFFCFC4B0, false); y += 14;
             String coordStr = String.format("世界坐标: X=%d, Y=%d, Z=%d", dev.pos().getX(), dev.pos().getY(), dev.pos().getZ());
             gui.drawString(this.font, coordStr, px + 10, y, 0xFF7FD6FF, false); y += 14;
             String statusStr = dev.online() ? "在线" : "离线";

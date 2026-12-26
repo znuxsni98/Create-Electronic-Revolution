@@ -257,11 +257,8 @@ public class RadioHubScreen extends Screen {
                     gui.pose().popPose();
                 }
 
-                // 第一行：名称 + 独立 ID
+                // 第一行：设备名称（内部唯一 ID 对玩家隐藏）
                 String title = dev.displayName();
-                if (dev.frequency() != null && !dev.frequency().isBlank()) {
-                    title += "  §8ID:" + dev.frequency();
-                }
                 gui.drawString(this.font, this.font.plainSubstrByWidth(title, rowW - 56),
                         listX + 25, ry + 2, 0xFFF2EFE8, false);
 

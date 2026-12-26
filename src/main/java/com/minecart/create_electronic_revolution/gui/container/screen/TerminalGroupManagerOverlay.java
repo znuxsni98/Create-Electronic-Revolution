@@ -763,11 +763,9 @@ final class TerminalGroupManagerOverlay {
                                 gui.pose().popPose();
                             }
                             String devName = dev.displayName();
-                            String idSuffix = (dev.frequency() != null && !dev.frequency().isBlank() && !dev.frequency().equals(devName))
-                                    ? (" §8#" + dev.frequency()) : "";
                             String valSuffix = " §7=" + ControlTerminalScreen.formatValue(dev.liveValue());
                             int maxTextW = Math.max(40, (vx + 162) - (iconX + 14));
-                            String lbl = font.plainSubstrByWidth(devName + idSuffix + valSuffix, maxTextW);
+                            String lbl = font.plainSubstrByWidth(devName + valSuffix, maxTextW);
                             gui.drawString(font, lbl, iconX + 14, ry + 4, dev.online() ? 0xFF9BE8B4 : 0xFFE89B90, false);
 
                             drawMiniPill(gui, font, vx + 194, ry + 1, 26, 13, "定位", mouseX, mouseY, 0xFF2B5B6E);

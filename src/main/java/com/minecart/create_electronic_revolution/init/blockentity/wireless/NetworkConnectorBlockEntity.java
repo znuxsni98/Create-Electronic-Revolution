@@ -169,8 +169,16 @@ public class NetworkConnectorBlockEntity extends BlockEntity
         return boundTerminal;
     }
 
+    /** 生成并保证全局唯一的隐藏内部 ID（按方块坐标自动生成，玩家不可见、不可手动修改，彻底杜绝同名串号）。 */
+    public String ensureInternalId() {
+        if (this.frequency == null || this.frequency.isBlank() || "link_1".equals(this.frequency)) {
+            this.frequency = "conn:" + worldPosition.getX() + "," + worldPosition.getY() + "," + worldPosition.getZ();
+        }
+        return this.frequency;
+    }
+
     public String getFrequency() {
-        return frequency;
+        return ensureInternalId();
     }
 
     public String getCustomLabel() {
@@ -238,9 +246,7 @@ public class NetworkConnectorBlockEntity extends BlockEntity
         } else {
             this.mode = MODE_AUTO_READ;
         }
-        if (this.frequency == null || this.frequency.isBlank() || "link_1".equals(this.frequency)) {
-            this.frequency = WirelessNetworkManager.allocateUniqueFrequency(level, boundTerminal, getAttachedBlockName());
-        }
+        ensureInternalId();
         setChanged();
         syncToClient();
     }
@@ -317,11 +323,8 @@ public class NetworkConnectorBlockEntity extends BlockEntity
 
     public void applyGuiConfig(int nextMode, String nextFreq, String nextLabel, int nextLine, int nextRefresh,
                                @Nullable Player player) {
-        String oldFreq = this.frequency;
+        String stableId = ensureInternalId();
         this.mode = Math.max(0, Math.min(MODE_COUNT - 1, nextMode));
-        if (nextFreq != null && !nextFreq.isBlank()) {
-            this.frequency = nextFreq.trim();
-        }
         this.customLabel = nextLabel == null ? "" : nextLabel.trim();
         this.targetLine = Math.max(0, Math.min(15, nextLine));
         this.refreshInterval = Math.max(5, Math.min(80, nextRefresh));
@@ -333,25 +336,16 @@ public class NetworkConnectorBlockEntity extends BlockEntity
             }
         }
         if (level != null && !level.isClientSide) {
-            WirelessNetworkManager.NetworkDeviceInfo conflict =
-                    WirelessNetworkManager.findConflictingDevice(level, worldPosition, this.frequency);
-            if (conflict != null && (!isActuatorMode() || !conflict.actuator()) && player != null) {
-                player.displayClientMessage(Component.literal(String.format(
-                        "[警告] 设备 ID [%s] 已被 (%d, %d, %d) 处的「%s」占用，传感器同名会导致数据互相覆盖！",
-                        this.frequency, conflict.pos().getX(), conflict.pos().getY(), conflict.pos().getZ(),
-                        conflict.displayName()
-                )).withStyle(ChatFormatting.YELLOW), false);
-            }
             String effectiveLabel = (this.customLabel != null && !this.customLabel.isBlank())
                     ? this.customLabel : getAttachedBlockName();
             WirelessNetworkManager.NetworkDeviceInfo updatedInfo = new WirelessNetworkManager.NetworkDeviceInfo(
-                    worldPosition, "connector", effectiveLabel, this.frequency,
+                    worldPosition, "connector", effectiveLabel, stableId,
                     isActuatorMode(), signalOnline, lastHops, liveValue, boundTerminal != null);
             WirelessNetworkManager.registerLoadedDevice(level, updatedInfo);
             if (boundTerminal != null) {
                 WirelessNetworkManager.registerDevice(level, boundTerminal, updatedInfo);
             }
-            WirelessNetworkManager.notifyDeviceRenamed(level, boundTerminal, oldFreq, this.frequency, effectiveLabel);
+            WirelessNetworkManager.notifyDeviceRenamed(level, boundTerminal, stableId, stableId, effectiveLabel);
         }
         setChanged();
         syncToClient();
@@ -457,6 +451,7 @@ public class NetworkConnectorBlockEntity extends BlockEntity
                 ? WirelessNetworkManager.checkLink(level, boundTerminal, pos, range)
                 : WirelessNetworkManager.LinkStatus.UNBOUND;
 
+        ensureInternalId();
         boolean online = status.terminalOnline() && status.inRange();
         Direction facing = state.getValue(NetworkConnectorBlock.FACING);
         BlockPos targetPos = pos.relative(facing.getOpposite());
@@ -1101,6 +1096,12 @@ public class NetworkConnectorBlockEntity extends BlockEntity
             frequency = tag.getString("Frequency");
         }
         customLabel = tag.getString("CustomLabel");
+        if ((customLabel == null || customLabel.isBlank())
+                && frequency != null && !frequency.isBlank()
+                && !"link_1".equals(frequency) && !frequency.startsWith("conn:")) {
+            customLabel = frequency;
+        }
+        ensureInternalId();
         mode = Math.max(0, Math.min(MODE_COUNT - 1, tag.getInt("Mode")));
         targetLine = Math.max(0, Math.min(15, tag.getInt("TargetLine")));
         int ri = tag.getInt("RefreshInterval");
