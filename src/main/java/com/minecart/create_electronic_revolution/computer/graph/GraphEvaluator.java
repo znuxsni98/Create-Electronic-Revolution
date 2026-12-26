@@ -1432,7 +1432,7 @@ public class GraphEvaluator {
         boolean sendsMainBudget = false;
         for (GraphNode n : graph.getNodes()) {
             if (n.type == NodeType.FILE_INPUT) hasFileInput = true;
-            if (n.type == NodeType.FILE_BUS_SEND && "main.avail_budget".equals(n.textParam)) sendsMainBudget = true;
+            if (n.type == NodeType.FILE_BUS_SEND && ("main.avail_budget".equals(n.textParam) || "主网_安全预算".equals(n.textParam))) sendsMainBudget = true;
         }
         if (!hasFileInput || sendsMainBudget) return false;
 
@@ -1447,7 +1447,7 @@ public class GraphEvaluator {
             if (e.graphNbt == null || e.graphNbt.isEmpty()) continue;
             NodeGraph parsed = NodeGraph.fromNbt(e.graphNbt);
             for (GraphNode n : parsed.getNodes()) {
-                if (n.type == NodeType.FILE_BUS_SEND && "main.avail_budget".equals(n.textParam)) {
+                if (n.type == NodeType.FILE_BUS_SEND && ("main.avail_budget".equals(n.textParam) || "主网_安全预算".equals(n.textParam))) {
                     mainEntry = e;
                     mainGraph = parsed;
                     break;
@@ -1556,10 +1556,11 @@ public class GraphEvaluator {
             double vShut = readSubVar(decl, prefix, "可关闭", 1.0);
             double vHasDir = readSubVar(decl, prefix, "有单向表", e.name.contains("无单向") ? 0.0 : 1.0);
 
-            double chEn = SimpleChannelBus.read(level, prefix + ".enable");
-            double chTgt = SimpleChannelBus.read(level, prefix + ".target_rpm");
-            double chMin = SimpleChannelBus.read(level, prefix + ".min_rpm");
-            double chDynPrio = SimpleChannelBus.read(level, prefix + ".dyn_priority");
+            String cnPre = "子网" + idx;
+            double chEn = readChannelPair(level, cnPre + "_开关", prefix + ".enable");
+            double chTgt = readChannelPair(level, cnPre + "_目标转速", prefix + ".target_rpm");
+            double chMin = readChannelPair(level, cnPre + "_最小转速", prefix + ".min_rpm");
+            double chDynPrio = readChannelPair(level, cnPre + "_动态优先级", prefix + ".dyn_priority");
             double chMainOv = SimpleChannelBus.read(level, "main." + prefix + "_order");
 
             ctx.enabled = (vUseSw >= 0.5 ? chEn : vEn) >= 0.5;
@@ -1570,8 +1571,8 @@ public class GraphEvaluator {
             ctx.targetRpm = ctx.enabled ? Math.max(ctx.minRpm, Math.max(0.0, Math.min(256.0, rawTgt))) : 0.0;
             double basePrio = chMainOv > 0.5 ? chMainOv : vPrio;
             ctx.effPrio = basePrio + chDynPrio;
-            ctx.clutchTripped = SimpleChannelBus.read(level, prefix + ".clutch_tripped") >= 0.5;
-            ctx.meteredSu = ctx.hasDir ? Math.max(0.0, SimpleChannelBus.read(level, prefix + ".stress_used")) : 0.0;
+            ctx.clutchTripped = readChannelPair(level, cnPre + "_离合器", prefix + ".clutch_tripped") >= 0.5;
+            ctx.meteredSu = ctx.hasDir ? Math.max(0.0, readChannelPair(level, cnPre + "_单向表", prefix + ".stress_used")) : 0.0;
             ctx.prevRpm = this.variables.getOrDefault("_sub_rpm_" + idx, 0.0);
             ctx.k = Math.max(0.05, this.variables.getOrDefault("_sub_k_" + idx, 16.0));
             items.add(ctx);
@@ -1579,8 +1580,8 @@ public class GraphEvaluator {
         if (items.isEmpty()) return;
 
         // 1. 估算并记忆每路负载系数 k (SU/RPM)：有单向表直读，无单向表按全网差值反推
-        double totalUsed = this.internalBus.getOrDefault("main.total_used", SimpleChannelBus.read(level, "src_total.used"));
-        boolean mainOver = this.internalBus.getOrDefault("main.overstressed", SimpleChannelBus.read(level, "src_total.overstressed")) >= 0.5;
+        double totalUsed = readBusPair("主网_总已用", "main.total_used", readChannelPair(level, "主应力表_已用", "src_total.used"));
+        boolean mainOver = readBusPair("主网_过载", "main.overstressed", readChannelPair(level, "主应力表_过载", "src_total.overstressed")) >= 0.5;
         double baseSu = Math.max(0.0, this.variables.getOrDefault("主干固定负载SU", 0.0));
         double meteredSum = 0.0;
         int unmeteredCount = 0;
@@ -1622,8 +1623,8 @@ public class GraphEvaluator {
             items.get(i).finalOrder = i + 1;
         }
 
-        double safeBudget = Math.max(0.0, this.internalBus.getOrDefault("main.avail_budget", 0.0));
-        double masterEn = this.internalBus.getOrDefault("main.master_enable", 1.0);
+        double safeBudget = Math.max(0.0, readBusPair("主网_安全预算", "main.avail_budget", 0.0));
+        double masterEn = readBusPair("主网_总开关", "main.master_enable", 1.0);
         boolean masterOn = masterEn >= 0.5;
 
         // 3. 阶段 1：保底 min_rpm；若总保底超出安全预算，按优先级由低到高对「可关闭=1」子网停机
@@ -1728,11 +1729,26 @@ public class GraphEvaluator {
                 this.lastRedstoneOutput = subEval.lastRedstoneOutput;
             }
             double actualRpm = subEval.fileCallResults[0];
+            SimpleChannelBus.write(level, "显示_子网" + c.index + "顺位", c.finalOrder);
+            SimpleChannelBus.write(level, "显示_子网" + c.index + "转速", actualRpm);
+            SimpleChannelBus.write(level, "子网" + c.index + "_负载系数", c.k);
             SimpleChannelBus.write(level, "main.disp_order" + c.index, c.finalOrder);
             SimpleChannelBus.write(level, "main.disp_rpm" + c.index, actualRpm);
             SimpleChannelBus.write(level, c.prefix + ".est_k", c.k);
             SimpleChannelBus.write(level, c.prefix + ".eff_prio", c.effPrio);
         }
+    }
+
+    private double readBusPair(String cnKey, String enKey, double def) {
+        if (this.internalBus.containsKey(cnKey)) return this.internalBus.get(cnKey);
+        if (this.internalBus.containsKey(enKey)) return this.internalBus.get(enKey);
+        return def;
+    }
+
+    private static double readChannelPair(Level level, String cnKey, String enKey) {
+        double v = SimpleChannelBus.read(level, cnKey);
+        if (Math.abs(v) > 1e-6) return v;
+        return SimpleChannelBus.read(level, enKey);
     }
 
     private static double readSubVar(Map<String, Double> decl, String prefix, String suffix, double def) {

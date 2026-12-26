@@ -2,6 +2,8 @@ package com.minecart.create_electronic_revolution.client.audio;
 
 import net.minecraftforge.fml.loading.FMLPaths;
 
+import java.io.ByteArrayInputStream;
+import javax.sound.sampled.AudioFileFormat;
 import javax.sound.sampled.AudioFormat;
 import javax.sound.sampled.AudioInputStream;
 import javax.sound.sampled.AudioSystem;
@@ -167,8 +169,68 @@ public final class CassieVoiceEngine {
 
     private CassieVoiceEngine() {}
 
+    private static final Map<String, byte[]> RENDERED_CACHE = new ConcurrentHashMap<>();
+    private static final java.util.concurrent.ExecutorService CASSIE_POOL =
+            java.util.concurrent.Executors.newSingleThreadExecutor(r -> {
+                Thread t = new Thread(r, "CER-CASSIE-TTS");
+                t.setDaemon(true);
+                return t;
+            });
+
     public static Path getVoicePacksRoot() {
         return FMLPaths.CONFIGDIR.get().resolve("create_electronic_revolution").resolve("voice_packs");
+    }
+
+    public static Path getAudioCacheRoot() {
+        return FMLPaths.CONFIGDIR.get().resolve("create_electronic_revolution").resolve("cassie_cache");
+    }
+
+    private static String cacheHash(String script) {
+        try {
+            java.security.MessageDigest md = java.security.MessageDigest.getInstance("SHA-256");
+            byte[] d = md.digest(("v2_pa|" + (script == null ? "" : script.trim())).getBytes(StandardCharsets.UTF_8));
+            StringBuilder sb = new StringBuilder(16);
+            for (int i = 0; i < 8; i++) sb.append(String.format("%02x", d[i] & 0xFF));
+            return sb.toString();
+        } catch (Exception e) {
+            return Integer.toHexString((script == null ? "" : script.trim()).hashCode());
+        }
+    }
+
+    public static boolean isCached(String rawScript) {
+        if (rawScript == null || rawScript.isBlank()) return true;
+        String key = cacheHash(rawScript);
+        if (RENDERED_CACHE.containsKey(key)) return true;
+        Path disk = getAudioCacheRoot().resolve(key + ".wav");
+        return Files.exists(disk);
+    }
+
+    public static double getCachedDurationSeconds(String rawScript) {
+        if (rawScript == null || rawScript.isBlank()) return 0.0;
+        String key = cacheHash(rawScript);
+        byte[] pcm = RENDERED_CACHE.get(key);
+        if (pcm == null) {
+            Path disk = getAudioCacheRoot().resolve(key + ".wav");
+            if (Files.exists(disk)) {
+                try {
+                    long sz = Files.size(disk);
+                    return Math.max(0.0, (sz - 44.0) / (SAMPLE_RATE * 2.0));
+                } catch (IOException ignored) {}
+            }
+            return 0.0;
+        }
+        return pcm.length / (SAMPLE_RATE * 2.0);
+    }
+
+    public static void pregenerateAsync(String rawScript, java.util.function.Consumer<byte[]> onReady, Runnable onError) {
+        CASSIE_POOL.submit(() -> {
+            try {
+                byte[] pcm = synthesizeSentence(rawScript);
+                if (onReady != null) onReady.accept(pcm);
+            } catch (Exception e) {
+                if (onError != null) onError.run();
+            }
+        });
     }
 
     public static void ensureDirectories() {
@@ -176,6 +238,10 @@ public final class CassieVoiceEngine {
             Path defaultPack = getVoicePacksRoot().resolve("default");
             if (!Files.exists(defaultPack)) {
                 Files.createDirectories(defaultPack);
+            }
+            Path cacheDir = getAudioCacheRoot();
+            if (!Files.exists(cacheDir)) {
+                Files.createDirectories(cacheDir);
             }
             Path readme = getVoicePacksRoot().resolve("README.txt");
             String text = """
@@ -204,6 +270,17 @@ public final class CassieVoiceEngine {
     public static void clearCache() {
         WORD_CACHE.clear();
         OS_TTS_CACHE.clear();
+        RENDERED_CACHE.clear();
+        try {
+            Path dir = getAudioCacheRoot();
+            if (Files.exists(dir)) {
+                try (var stream = Files.list(dir)) {
+                    stream.filter(p -> p.getFileName().toString().endsWith(".wav")).forEach(p -> {
+                        try { Files.deleteIfExists(p); } catch (IOException ignored) {}
+                    });
+                }
+            }
+        } catch (IOException ignored) {}
     }
 
     /**
@@ -257,18 +334,33 @@ public final class CassieVoiceEngine {
         }
         ensureDirectories();
 
+        String cacheKey = cacheHash(rawScript);
+        byte[] memHit = RENDERED_CACHE.get(cacheKey);
+        if (memHit != null && memHit.length > 0) {
+            return memHit;
+        }
+        Path diskWav = getAudioCacheRoot().resolve(cacheKey + ".wav");
+        if (Files.exists(diskWav)) {
+            float[] diskSamples = readWavToFloat(diskWav);
+            if (diskSamples != null && diskSamples.length > 32) {
+                byte[] pcm = encodePcm(diskSamples);
+                RENDERED_CACHE.put(cacheKey, pcm);
+                return pcm;
+            }
+        }
+
         String packName = "default";
-        float pitch = 1.0F;
-        float speed = 1.0F;
-        float gapSec = 0.055F;
-        float overlapSec = 0.022F;
+        float pitch = 0.86F;
+        float speed = 0.96F;
+        float gapSec = 0.085F;
+        float overlapSec = 0.015F;
         float wordGain = 1.0F;
         int jamLevel = 0;
         int jamRepeat = 1;
         int nextStutter = 0;
-        float reverbMix = 0.20F;
-        float echoMix = 0.06F;
-        float distortAmt = 0.0F;
+        float reverbMix = 0.42F;
+        float echoMix = 0.24F;
+        float distortAmt = 0.08F;
         boolean radioFilter = true;
         boolean digitByDigit = false;
 
@@ -383,8 +475,8 @@ public final class CassieVoiceEngine {
             return encodePcm(genBell(true));
         }
 
-        // 计算拼接总长度（含混响与回声尾音余量）
-        float tailSec = (reverbMix > 0.01F || echoMix > 0.01F) ? 0.95F : 0.06F;
+        // 计算拼接总长度（含大型地下设施混凝土大厅混响尾音余量）
+        float tailSec = (reverbMix > 0.01F || echoMix > 0.01F) ? 1.85F : 0.08F;
         int tailSamples = (int) (SAMPLE_RATE * tailSec);
         int cursor = 0;
         int totalLen = 0;
@@ -424,7 +516,20 @@ public final class CassieVoiceEngine {
             applySchroederFacilityReverb(mix, reverbMix);
         }
         normalizeSoft(mix);
-        return encodePcm(mix);
+        byte[] finalPcm = encodePcm(mix);
+        RENDERED_CACHE.put(cacheKey, finalPcm);
+        writePcmToWav(diskWav, finalPcm);
+        return finalPcm;
+    }
+
+    private static void writePcmToWav(Path target, byte[] pcm) {
+        if (target == null || pcm == null || pcm.length == 0) return;
+        try {
+            AudioFormat fmt = new AudioFormat(AudioFormat.Encoding.PCM_SIGNED, SAMPLE_RATE, 16, 1, 2, SAMPLE_RATE, false);
+            try (AudioInputStream ais = new AudioInputStream(new ByteArrayInputStream(pcm), fmt, pcm.length / 2)) {
+                AudioSystem.write(ais, AudioFileFormat.Type.WAVE, target.toFile());
+            }
+        } catch (Exception ignored) {}
     }
 
     private static List<String> splitInitialTokens(String raw) {
@@ -670,7 +775,8 @@ public final class CassieVoiceEngine {
             if (os.contains("win")) {
                 String ps = "Add-Type -AssemblyName System.Speech; "
                         + "$s = New-Object System.Speech.Synthesis.SpeechSynthesizer; "
-                        + "$s.Rate = 1; "
+                        + "try { $s.SelectVoiceByHints([System.Speech.Synthesis.VoiceGender]::Male) } catch {} "
+                        + "$s.Rate = -2; "
                         + "$fmt = New-Object System.Speech.AudioFormat.SpeechAudioFormatInfo(22050, [System.Speech.AudioFormat.AudioBitsPerSample]::Sixteen, [System.Speech.AudioFormat.AudioChannel]::Mono); "
                         + "$s.SetOutputToWaveFile($env:CER_TTS_OUT, $fmt); "
                         + "$s.Speak($env:CER_TTS_TEXT); "
@@ -679,9 +785,9 @@ public final class CassieVoiceEngine {
                 pb.environment().put("CER_TTS_TEXT", key);
                 pb.environment().put("CER_TTS_OUT", tmpWav.toAbsolutePath().toString());
             } else if (os.contains("mac")) {
-                pb = new ProcessBuilder("say", "-o", tmpWav.toAbsolutePath().toString(), "--data-format=LEI16@22050", key);
+                pb = new ProcessBuilder("say", "-r", "145", "-o", tmpWav.toAbsolutePath().toString(), "--data-format=LEI16@22050", key);
             } else {
-                pb = new ProcessBuilder("espeak-ng", "-s", "165", "-w", tmpWav.toAbsolutePath().toString(), key);
+                pb = new ProcessBuilder("espeak-ng", "-v", "en+m3", "-p", "36", "-s", "135", "-w", tmpWav.toAbsolutePath().toString(), key);
             }
             pb.redirectErrorStream(true);
             Process proc = pb.start();
@@ -1009,25 +1115,33 @@ public final class CassieVoiceEngine {
     // 内置完整设施广播音效库
     // =========================================================================
 
+    /** SCP:SL 概念设施广播风格的沉重金属双音钟声（带 FM 泛音与低频广播底噪起音） */
     private static float[] genBell(boolean start) {
-        float dur = start ? 0.54F : 0.46F;
+        float dur = start ? 1.15F : 0.95F;
         int n = (int) (SAMPLE_RATE * dur);
         float[] buf = new float[n];
-        double f1 = start ? 659.25 : 783.99;
-        double f2 = start ? 880.00 : 523.25;
+        double f1 = start ? 659.25 : 493.88;
+        double f2 = start ? 493.88 : 392.00;
         for (int i = 0; i < n; i++) {
             double t = i / SAMPLE_RATE;
             double s = 0.0;
-            if (t < 0.30) {
-                double e1 = Math.min(1.0, t / 0.008) * Math.exp(-t * 7.0);
-                s += (Math.sin(2 * Math.PI * f1 * t) + 0.28 * Math.sin(2 * Math.PI * f1 * 2 * t)) * e1;
-            }
-            double t2 = t - 0.16;
+            double e1 = Math.min(1.0, t / 0.006) * Math.exp(-t * 3.6);
+            double mod1 = 0.35 * Math.sin(2 * Math.PI * f1 * 2.76 * t) * Math.exp(-t * 8.0);
+            s += (Math.sin(2 * Math.PI * f1 * t + mod1)
+                    + 0.32 * Math.sin(2 * Math.PI * f1 * 2.0 * t) * Math.exp(-t * 5.0)
+                    + 0.18 * Math.sin(2 * Math.PI * f1 * 0.5 * t)) * e1;
+
+            double t2 = t - 0.32;
             if (t2 > 0) {
-                double e2 = Math.min(1.0, t2 / 0.008) * Math.exp(-t2 * 6.5);
-                s += (Math.sin(2 * Math.PI * f2 * t2) + 0.25 * Math.sin(2 * Math.PI * f2 * 2 * t2)) * e2;
+                double e2 = Math.min(1.0, t2 / 0.008) * Math.exp(-t2 * 2.8);
+                double mod2 = 0.30 * Math.sin(2 * Math.PI * f2 * 2.76 * t2) * Math.exp(-t2 * 7.0);
+                s += (Math.sin(2 * Math.PI * f2 * t2 + mod2)
+                        + 0.28 * Math.sin(2 * Math.PI * f2 * 2.0 * t2) * Math.exp(-t2 * 4.5)
+                        + 0.22 * Math.sin(2 * Math.PI * f2 * 0.5 * t2)) * e2;
             }
-            buf[i] = (float) (s * 0.52);
+            double humEnv = Math.min(1.0, t / 0.04) * Math.min(1.0, (dur - t) / 0.15);
+            s += (0.045 * Math.sin(2 * Math.PI * 60.0 * t) + 0.025 * Math.sin(2 * Math.PI * 120.0 * t)) * humEnv;
+            buf[i] = (float) (s * 0.48);
         }
         return buf;
     }
@@ -1202,65 +1316,105 @@ public final class CassieVoiceEngine {
         }
     }
 
-    /** 二阶高通 + 二阶低通无线电广播带通滤波（300Hz–3400Hz） */
+    /** 地下大型设施 PA 广播音色链：保留厚重低频胸腔共振 + PA 号角中频临场感 + 轻微 AI 金属合成叠层 */
     private static void applyButterworthRadioBandpass(float[] buf, Random rng) {
-        // 两次一阶高通 + 两次一阶低通级联 = 陡峭 12dB/oct 无线电带通
-        float hpA = 0.935F;
-        float lpA = 0.74F;
-        float prev1 = 0, hp1 = 0, prev2 = 0, hp2 = 0;
-        float lp1 = 0, lp2 = 0;
+        float hpA = 0.973F;
+        float lpA = 0.72F;
+        double w0 = 2.0 * Math.PI * 1750.0 / SAMPLE_RATE;
+        double cosW = Math.cos(w0);
+        double sinW = Math.sin(w0);
+        double A = Math.pow(10.0, 4.2 / 40.0);
+        double alpha = sinW / (2.0 * 1.15);
+        double b0 = 1.0 + alpha * A, b1 = -2.0 * cosW, b2 = 1.0 - alpha * A;
+        double a0 = 1.0 + alpha / A, a1 = -2.0 * cosW, a2 = 1.0 - alpha / A;
+        b0 /= a0; b1 /= a0; b2 /= a0; a1 /= a0; a2 /= a0;
+
+        float prevHp = 0, hp = 0, lp = 0;
+        double x1 = 0, x2 = 0, y1 = 0, y2 = 0;
+        int dblDelay = (int) (SAMPLE_RATE * 0.011F);
+        float[] copy = buf.clone();
+
         for (int i = 0; i < buf.length; i++) {
-            float x = buf[i];
-            hp1 = hpA * (hp1 + x - prev1); prev1 = x;
-            hp2 = hpA * (hp2 + hp1 - prev2); prev2 = hp1;
-            lp1 = lp1 + lpA * (hp2 - lp1);
-            lp2 = lp2 + lpA * (lp1 - lp2);
-            float hiss = (rng.nextFloat() * 2.0F - 1.0F) * 0.0022F;
-            buf[i] = (float) Math.tanh((lp2 + hiss) * 1.18F);
+            float x = copy[i];
+            if (i >= dblDelay) {
+                float mod = 0.85F + 0.15F * (float) Math.sin(2.0 * Math.PI * 56.0 * i / SAMPLE_RATE);
+                x = x * 0.90F + copy[i - dblDelay] * 0.14F * mod;
+            }
+            hp = hpA * (hp + x - prevHp); prevHp = x;
+            double eq = b0 * hp + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2;
+            x2 = x1; x1 = hp; y2 = y1; y1 = eq;
+            lp = lp + lpA * ((float) eq - lp);
+            float hiss = (rng.nextFloat() * 2.0F - 1.0F) * 0.0018F;
+            buf[i] = (float) Math.tanh((lp + hiss) * 1.32F);
         }
     }
 
     private static void applyDistortion(float[] buf, float amount) {
-        float drive = 1.0F + amount * 7.5F;
+        float drive = 1.0F + amount * 6.0F;
         for (int i = 0; i < buf.length; i++) {
-            buf[i] = (float) Math.tanh(buf[i] * drive) * (0.95F - 0.15F * amount);
+            buf[i] = (float) Math.tanh(buf[i] * drive) * (0.96F - 0.12F * amount);
         }
     }
 
+    /** 地下混凝土走廊双拍回声（Slapback Echo） */
     private static void applyCorridorEcho(float[] buf, float mix) {
-        int delay = (int) (SAMPLE_RATE * 0.215F);
-        float fb = 0.44F * mix;
-        for (int i = delay; i < buf.length; i++) {
-            buf[i] += buf[i - delay] * fb;
+        int d1 = (int) (SAMPLE_RATE * 0.285F);
+        int d2 = (int) (SAMPLE_RATE * 0.560F);
+        float[] src = buf.clone();
+        float g1 = 0.30F * mix;
+        float g2 = 0.13F * mix;
+        for (int i = 0; i < buf.length; i++) {
+            float add = 0.0F;
+            if (i >= d1) add += src[i - d1] * g1;
+            if (i >= d2) add += src[i - d2] * g2;
+            buf[i] += add;
         }
     }
 
-    /** Schroeder 4 梳状 + 2 全通设施金属大厅立体混响 */
+    /** 大型地下混凝土设施大厅混响（早期反射 + 6 阻尼梳状滤波器 + 2 全通扩散器，长衰减尾音） */
     private static void applySchroederFacilityReverb(float[] buf, float mix) {
         int[] combDelays = {
-                (int) (SAMPLE_RATE * 0.0297F),
-                (int) (SAMPLE_RATE * 0.0371F),
-                (int) (SAMPLE_RATE * 0.0411F),
-                (int) (SAMPLE_RATE * 0.0437F)
+                (int) (SAMPLE_RATE * 0.0373F),
+                (int) (SAMPLE_RATE * 0.0487F),
+                (int) (SAMPLE_RATE * 0.0613F),
+                (int) (SAMPLE_RATE * 0.0739F),
+                (int) (SAMPLE_RATE * 0.0887F),
+                (int) (SAMPLE_RATE * 0.1069F)
         };
-        float[] combGains = {0.48F, 0.44F, 0.40F, 0.36F};
+        float[] combGains = {0.74F, 0.72F, 0.70F, 0.68F, 0.66F, 0.64F};
         float[] wet = new float[buf.length];
+
+        int[] erDelays = {
+                (int) (SAMPLE_RATE * 0.038F),
+                (int) (SAMPLE_RATE * 0.067F),
+                (int) (SAMPLE_RATE * 0.103F),
+                (int) (SAMPLE_RATE * 0.148F)
+        };
+        float[] erGains = {0.28F, 0.22F, 0.16F, 0.12F};
+        for (int i = 0; i < buf.length; i++) {
+            float er = 0.0F;
+            for (int k = 0; k < erDelays.length; k++) {
+                if (i >= erDelays[k]) er += buf[i - erDelays[k]] * erGains[k];
+            }
+            wet[i] = er * 0.45F;
+        }
 
         for (int c = 0; c < combDelays.length; c++) {
             int d = combDelays[c];
             float g = combGains[c];
             float[] tmp = new float[buf.length];
+            float damp = 0.0F;
             for (int i = 0; i < buf.length; i++) {
                 float delayed = (i >= d) ? tmp[i - d] : 0.0F;
-                tmp[i] = buf[i] + delayed * g;
-                wet[i] += tmp[i] * 0.25F;
+                damp = damp * 0.42F + delayed * 0.58F;
+                tmp[i] = buf[i] + damp * g;
+                wet[i] += tmp[i] * (1.0F / combDelays.length);
             }
         }
 
-        // 2 级全通扩散器（消除金属梳状染色，呈现真实大型设施大厅混响）
-        int[] apDelays = {(int) (SAMPLE_RATE * 0.0051F), (int) (SAMPLE_RATE * 0.0017F)};
+        int[] apDelays = {(int) (SAMPLE_RATE * 0.0053F), (int) (SAMPLE_RATE * 0.0117F)};
         for (int d : apDelays) {
-            float g = 0.5F;
+            float g = 0.52F;
             float[] ap = new float[wet.length];
             for (int i = 0; i < wet.length; i++) {
                 float x = wet[i];
@@ -1271,9 +1425,9 @@ public final class CassieVoiceEngine {
             wet = ap;
         }
 
-        float dry = 1.0F - mix * 0.22F;
+        float dry = 1.0F - mix * 0.25F;
         for (int i = 0; i < buf.length; i++) {
-            buf[i] = buf[i] * dry + wet[i] * mix * 0.42F;
+            buf[i] = buf[i] * dry + wet[i] * mix * 0.55F;
         }
     }
 

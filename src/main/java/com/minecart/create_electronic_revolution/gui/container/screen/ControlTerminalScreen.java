@@ -3006,12 +3006,13 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
                 closeContextMenu();
             }
             case SPEAKER_BROADCAST -> { if (this.minecraft != null) this.minecraft.setScreen(new SpeakerNodeConfigScreen(this, node, this::syncGraphToServer)); }
+            case AUDIO_VOICE_CASSIE -> { if (this.minecraft != null) this.minecraft.setScreen(new CassieNodeConfigScreen(this, node, this::syncGraphToServer)); }
             case DISPLAY_CONFIG -> { if (this.minecraft != null) this.minecraft.setScreen(DisplayMonitorScreen.forComputerNode(this, node, this::syncGraphToServer)); }
             case UI_BUTTON -> {
                 node.paramA = (node.paramA > 0.5) ? 0.0 : 1.0;
                 if (editingModule == null) syncGraphToServer();
             }
-            case TEXT_CONST, CHANNEL_IN, CHANNEL_OUT, SPEAKER_VOLUME, SPEAKER_TRACK, AUDIO_PLAY_IMPORT, AUDIO_VOICE_CASSIE, BEACON_CONTROL, DISPLAY_WRITE, DISPLAY_BAR, DISPLAY_STATUS, DISPLAY_TEXT, DISPLAY_TITLE, DISPLAY_THEME, DISPLAY_CLEAR, GFX_PIXEL, GFX_RECT, GFX_LINE, GFX_TEXT, GFX_IMAGE, NET_DEVICE_READ, NET_DEVICE_ACTUATE, TRAIN_STATUS, VAR_GET, VAR_SET, SUB_INPUT, SUB_OUTPUT, SUBGRAPH -> beginTextEdit(node);
+            case TEXT_CONST, CHANNEL_IN, CHANNEL_OUT, SPEAKER_VOLUME, SPEAKER_TRACK, AUDIO_PLAY_IMPORT, BEACON_CONTROL, DISPLAY_WRITE, DISPLAY_BAR, DISPLAY_STATUS, DISPLAY_TEXT, DISPLAY_TITLE, DISPLAY_THEME, DISPLAY_CLEAR, GFX_PIXEL, GFX_RECT, GFX_LINE, GFX_TEXT, GFX_IMAGE, NET_DEVICE_READ, NET_DEVICE_ACTUATE, TRAIN_STATUS, VAR_GET, VAR_SET, SUB_INPUT, SUB_OUTPUT, SUBGRAPH -> beginTextEdit(node);
             default -> {
             }
         }

@@ -181,17 +181,50 @@ public final class CustomAudioManager {
         }
 
         stopAt(key);
+        float clampedRange = Math.max(8.0F, Math.min(128.0F, maxRange));
+
+        // C.A.S.S.I.E. 语音广播：未命中磁盘/内存缓存时自动后台预生成并写入持久缓存，生成完毕后再流畅播放，避免长广播卡顿主线程
+        if (safeTrack.startsWith("cassie:")) {
+            String script = safeTrack.substring(7);
+            if (!CassieVoiceEngine.isCached(script)) {
+                CassieVoiceEngine.pregenerateAsync(script, pcm -> {
+                    if (pcm != null && pcm.length > 0) {
+                        Minecraft mc = Minecraft.getInstance();
+                        mc.execute(() -> playPcmAt(key, safeTrack, pcm, clampedVol, loop, clampedRange));
+                    }
+                }, null);
+                return;
+            }
+        }
+
         Clip clip = openClipForTrack(safeTrack);
         if (clip == null) return;
+        startClipAt(key, safeTrack, clip, clampedVol, loop, clampedRange);
+    }
 
-        float clampedRange = Math.max(8.0F, Math.min(128.0F, maxRange));
-        applyDistanceGain(clip, key, clampedVol, clampedRange);
+    private static synchronized void playPcmAt(BlockPos key, String trackKey, byte[] pcm,
+                                               float volume, boolean loop, float maxRange) {
+        try {
+            stopAt(key);
+            try (AudioInputStream ais = new AudioInputStream(
+                    new ByteArrayInputStream(pcm), PCM_FORMAT, pcm.length / 2)) {
+                Clip clip = AudioSystem.getClip();
+                clip.open(ais);
+                startClipAt(key, trackKey, clip, volume, loop, maxRange);
+            }
+        } catch (Exception ignored) {
+        }
+    }
+
+    private static void startClipAt(BlockPos key, String trackKey, Clip clip,
+                                    float volume, boolean loop, float maxRange) {
+        applyDistanceGain(clip, key, volume, maxRange);
         ActiveSource src = new ActiveSource();
         src.clip = clip;
-        src.trackKey = safeTrack;
+        src.trackKey = trackKey;
         src.loop = loop;
-        src.baseVolume = clampedVol;
-        src.maxRange = clampedRange;
+        src.baseVolume = volume;
+        src.maxRange = maxRange;
         ACTIVE_SOURCES.put(key, src);
 
         if (!gamePaused) {
@@ -201,6 +234,12 @@ public final class CustomAudioManager {
                 clip.start();
             }
         }
+    }
+
+    /** 供编辑器内 C.A.S.S.I.E. 节点设置窗口「试听广播」使用 */
+    public static void playCassiePreview(String script) {
+        if (script == null || script.isBlank()) return;
+        playSpeakerTrack(BlockPos.ZERO, "cassie:" + script.trim(), 0.95F, false, 128.0F);
     }
 
     public static synchronized void updateSiren(BlockPos pos, boolean active, int sirenMode, float volume, float speedRpm) {
