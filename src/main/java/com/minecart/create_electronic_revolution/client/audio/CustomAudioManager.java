@@ -340,12 +340,41 @@ public final class CustomAudioManager {
         }
     }
 
+    private static String lastNarratorText = "";
+    private static long lastNarratorTimeMs = 0L;
+    private static boolean narratorClearedOnTitle = false;
+
+    public static synchronized void stopNarrator() {
+        lastNarratorText = "";
+        try {
+            com.mojang.text2speech.Narrator narrator = com.mojang.text2speech.Narrator.getNarrator();
+            if (narrator != null && narrator.active()) {
+                narrator.clear();
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
     /** 语音合成播报（未完成）：当前暂用 Minecraft 自带讲述人朗读，保留 CassieVoiceEngine 代码供后续完善。 */
     public static synchronized void playCassieBroadcast(BlockPos pos, String script, float volume, float maxRange) {
         if (script == null || script.isBlank()) return;
+        Minecraft mc = Minecraft.getInstance();
+        if (mc == null || mc.level == null || mc.player == null || mc.isPaused()) {
+            return;
+        }
         String clean = CassieVoiceEngine.extractSubtitle(script);
         String toSpeak = (clean == null || clean.isBlank()) ? script.trim() : clean.trim();
         if (toSpeak.isEmpty()) return;
+        long nowMs = System.currentTimeMillis();
+        if (toSpeak.equals(lastNarratorText) && nowMs - lastNarratorTimeMs < 8000L) {
+            return;
+        }
+        if (nowMs - lastNarratorTimeMs < 2500L) {
+            return;
+        }
+        lastNarratorText = toSpeak;
+        lastNarratorTimeMs = nowMs;
+        narratorClearedOnTitle = false;
         try {
             com.mojang.text2speech.Narrator narrator = com.mojang.text2speech.Narrator.getNarrator();
             if (narrator != null && narrator.active()) {
@@ -878,15 +907,21 @@ public final class CustomAudioManager {
                 for (BlockPos k : new java.util.ArrayList<>(ACTIVE_SOURCES.keySet())) { stopAt(k); }
                 if (previewClip != null) { try { previewClip.stop(); previewClip.close(); } catch (Exception ignored) {} previewClip = null; }
             }
+            if (!narratorClearedOnTitle) {
+                stopNarrator();
+                narratorClearedOnTitle = true;
+            }
             gamePaused = false;
             return;
         }
+        narratorClearedOnTitle = false;
         boolean nowPaused = mc.isPaused();
         if (nowPaused == gamePaused) {
             return;
         }
         gamePaused = nowPaused;
         if (nowPaused) {
+            stopNarrator();
             for (ActiveSource src : ACTIVE_SOURCES.values()) {
                 if (src != null && src.clip != null && src.clip.isRunning()) {
                     src.clip.stop();

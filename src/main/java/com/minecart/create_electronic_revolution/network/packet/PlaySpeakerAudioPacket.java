@@ -60,7 +60,11 @@ public class PlaySpeakerAudioPacket {
     public void handle(Supplier<NetworkEvent.Context> ctxSupplier) {
         NetworkEvent.Context ctx = ctxSupplier.get();
         ctx.enqueueWork(() -> DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> () -> {
+            Minecraft mc = Minecraft.getInstance();
             if (play) {
+                if (mc == null || mc.level == null || mc.player == null || mc.isPaused()) {
+                    return;
+                }
                 if (pos.equals(BlockPos.ZERO) && trackId.startsWith("cassie:")) {
                     String script = trackId.substring(7);
                     CustomAudioManager.playCassieBroadcast(null, script, volume, range);
@@ -71,7 +75,6 @@ public class PlaySpeakerAudioPacket {
                 } else {
                     CustomAudioManager.playSpeakerTrack(pos, trackId, volume, loop, range);
                 }
-                Minecraft mc = Minecraft.getInstance();
                 if (!topBannerText.isEmpty() && mc.player != null) {
                     double distSq = mc.player.distanceToSqr(pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5);
                     if (distSq <= (double) range * range) {
@@ -81,8 +84,7 @@ public class PlaySpeakerAudioPacket {
             } else {
                 CustomAudioManager.stopAt(pos);
             }
-            Minecraft mc = Minecraft.getInstance();
-            if (mc.level != null) {
+            if (mc != null && mc.level != null) {
                 BlockEntity be = mc.level.getBlockEntity(pos);
                 if (be instanceof SpeakerBlockEntity speaker) {
                     speaker.triggerClientVisualPulse(play);

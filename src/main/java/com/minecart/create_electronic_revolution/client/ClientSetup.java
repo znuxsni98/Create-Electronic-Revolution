@@ -60,6 +60,7 @@ public class ClientSetup {
         MinecraftForge.EVENT_BUS.addListener((ClientPlayerNetworkEvent.LoggingOut e) -> {
             ControlTerminalScreen.clearClientCaches();
             com.minecart.create_electronic_revolution.client.audio.CassieVoiceEngine.clearRuntimeCaches();
+            com.minecart.create_electronic_revolution.client.audio.CustomAudioManager.stopNarrator();
         });
         com.minecart.create_electronic_revolution.client.media.MediaAssetManager.ensureDirectories();
         com.minecart.create_electronic_revolution.client.audio.CassieVoiceEngine.ensureDirectories();

@@ -76,6 +76,7 @@ public class GraphEvaluator {
     private final Map<Integer, Integer> clockTimers = new HashMap<>();
     private final Map<Integer, Double> smoothStates = new HashMap<>();
     private final Map<Integer, Boolean> edgePrevInputs = new HashMap<>();
+    private final Map<Integer, Long> lastVoiceBroadcastTick = new HashMap<>();
     private final Map<Integer, Double> pidIntegrals = new HashMap<>();
     private final Map<Integer, Double> pidPrevErrors = new HashMap<>();
     private final Map<Integer, Double> memHoldState = new HashMap<>();
@@ -648,7 +649,10 @@ public class GraphEvaluator {
                 boolean prevTrig = edgePrevInputs.getOrDefault(node.id, false);
                 edgePrevInputs.put(node.id, high);
                 lastOutputs.put(node.id, high ? 1.0 : 0.0);
-                if (high && !prevTrig) {
+                long voiceNowTick = level != null ? level.getGameTime() : 0L;
+                long prevVoiceTick = lastVoiceBroadcastTick.getOrDefault(node.id, -10000L);
+                if (high && !prevTrig && (voiceNowTick - prevVoiceTick >= 160L || voiceNowTick < prevVoiceTick)) {
+                    lastVoiceBroadcastTick.put(node.id, voiceNowTick);
                     String rawScript = isInputPinConnected(node.id, 1)
                             ? resolveTextForPin(node, 1, in.length > 1 ? in[1] : 0.0)
                             : (node.textParam == null ? "" : node.textParam.trim());

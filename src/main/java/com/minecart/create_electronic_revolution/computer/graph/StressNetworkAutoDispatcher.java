@@ -1,6 +1,8 @@
 package com.minecart.create_electronic_revolution.computer.graph;
 
+import com.mojang.logging.LogUtils;
 import net.minecraft.world.level.Level;
+import org.slf4j.Logger;
 
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -13,6 +15,11 @@ import java.util.Set;
  * 负责后台主网预算刷新、多子网优先级/动态优先级/防振荡分配、单向表 k 系数闭环估算及切负荷调度。
  */
 final class StressNetworkAutoDispatcher {
+
+    private static final Logger LOGGER = LogUtils.getLogger();
+    private static final long ADJUST_INTERVAL_TICKS = 10L;
+    private static final long SHED_HOLD_TICKS = 60L;
+    private static final long HEARTBEAT_LOG_TICKS = 100L;
 
     private StressNetworkAutoDispatcher() {}
 
@@ -261,43 +268,82 @@ final class StressNetworkAutoDispatcher {
         double masterEn = readBusPair(eval, "主网_总开关", "main.master_enable", 1.0);
         boolean masterOn = masterEn >= 0.5;
 
-        // 2.5 主网实际已用应力闭环纠偏：
-        // 当主干存在未纳管的固定负载、或存在未接真实设备的默认启用子网分走估算值导致「主应力 > 安全预算」时，
-        // 自动平滑收紧可分配预算，确保可控子网及时降速到安全预算以内；负载撤除后缓慢恢复，避免振荡。
+        // 2.5 主网实际已用应力闭环纠偏（每 10 tick 调整一次，等待机械动力应力网络生效，杜绝积分过冲与来回关停）
+        long nowTick = level != null ? level.getGameTime() : 0L;
+        long lastAdjTick = eval.variables.getOrDefault("_main_adj_tick", -1000.0).longValue();
         double plannedManagedSu = 0.0;
+        double runningMinNeed = 0.0;
+        boolean anyRunningAboveMin = false;
         for (SubnetCtx c : items) {
-            if (c.enabled && c.prevRpm >= 1.0) {
-                plannedManagedSu += c.prevRpm * c.k;
+            if (masterOn && c.enabled) {
+                runningMinNeed += c.minRpm * c.k;
+                if (c.prevRpm >= 1.0) {
+                    plannedManagedSu += c.prevRpm * c.k;
+                    if (c.prevRpm > c.minRpm + 1.0) {
+                        anyRunningAboveMin = true;
+                    }
+                }
             }
         }
         double extSu = Math.max(baseSu, eval.variables.getOrDefault("_main_ext_su", baseSu));
         double rawExt = Math.max(baseSu, totalUsed - plannedManagedSu);
-        if (mainOver) {
-            extSu = Math.min(safeBudget, Math.max(extSu, rawExt) + Math.max(32.0, safeBudget * 0.05));
-        } else if (totalUsed > safeBudget + 1.0) {
-            double over = totalUsed - safeBudget;
-            if (rawExt > extSu + 1.0) {
-                extSu = extSu * 0.5 + rawExt * 0.5;
-            } else {
-                extSu = Math.min(safeBudget, extSu + Math.max(over * 0.25, 8.0));
+        boolean prevAnyShed = eval.variables.getOrDefault("_main_prev_shed", 0.0) >= 0.5;
+        if (nowTick - lastAdjTick >= ADJUST_INTERVAL_TICKS || nowTick < lastAdjTick) {
+            eval.variables.put("_main_adj_tick", (double) nowTick);
+            if (mainOver) {
+                extSu = Math.min(safeBudget, Math.max(extSu, rawExt) + Math.max(32.0, safeBudget * 0.05));
+            } else if (totalUsed > safeBudget + 1.0) {
+                double over = totalUsed - safeBudget;
+                double nextExt;
+                if (rawExt > extSu + 1.0) {
+                    nextExt = extSu * 0.5 + rawExt * 0.5;
+                } else {
+                    nextExt = extSu + Math.max(over * 0.45, 16.0);
+                }
+                // 关键防过冲保护：只要还有子网高于最小转速，先通过降速消纳超额应力，绝不让 extSu 过冲导致误切负荷停机
+                if (anyRunningAboveMin) {
+                    double maxExtWithoutShed = Math.max(baseSu, safeBudget - runningMinNeed);
+                    nextExt = Math.min(nextExt, maxExtWithoutShed);
+                }
+                extSu = Math.min(safeBudget, nextExt);
+            } else if (totalUsed < safeBudget - 32.0 && !prevAnyShed) {
+                // 仅在未处于切负荷保护且留有足够余量时缓慢释放预算扣减，避免振荡
+                double targetExt = Math.min(extSu, rawExt);
+                double headroom = safeBudget - totalUsed;
+                double step = Math.min(extSu - targetExt, Math.min(headroom * 0.15, Math.max(64.0, safeBudget * 0.05)));
+                extSu = Math.max(baseSu, extSu - step);
+            } else if (totalUsed < safeBudget - 64.0 && prevAnyShed) {
+                // 切负荷后若主网确实有较大余量，缓慢试探释放
+                double headroom = safeBudget - totalUsed;
+                double step = Math.min(extSu - baseSu, Math.min(headroom * 0.08, Math.max(32.0, safeBudget * 0.03)));
+                extSu = Math.max(baseSu, extSu - step);
             }
-        } else if (totalUsed < safeBudget - 16.0) {
-            double targetExt = Math.min(extSu, rawExt);
-            double headroom = safeBudget - totalUsed;
-            double step = Math.min(extSu - targetExt, Math.max(headroom * 0.15, 4.0));
-            extSu = Math.max(baseSu, extSu - step);
+            extSu = Math.max(baseSu, Math.min(safeBudget, extSu));
+            eval.variables.put("_main_ext_su", extSu);
         }
-        extSu = Math.max(baseSu, Math.min(safeBudget, extSu));
-        eval.variables.put("_main_ext_su", extSu);
         double effectiveBudget = Math.max(0.0, safeBudget - extSu);
 
-        // 3. 阶段 1：保底 min_rpm；若总保底超出有效安全预算，按优先级由低到高对「可关闭=1」子网停机
+        // 3. 阶段 1：保底 min_rpm + 切负荷滞回保护（停机后至少保持 60 tick，且需额外 15% 裕量才重新拉起，杜绝来回关停）
         double totalMinNeed = 0.0;
         for (SubnetCtx c : items) {
-            c.activeAfterShed = masterOn && c.enabled;
+            boolean wasActive = eval.variables.getOrDefault("_sub_active_" + c.index, 1.0) >= 0.5;
+            long shedUntil = eval.variables.getOrDefault("_sub_shed_until_" + c.index, -1000.0).longValue();
+            boolean wantRun = masterOn && c.enabled;
+            if (wantRun && !wasActive && c.allowShutdown && nowTick < shedUntil) {
+                // 仍在切负荷冷静期内，暂不恢复
+                c.activeAfterShed = false;
+            } else {
+                c.activeAfterShed = wantRun;
+            }
             if (c.activeAfterShed) totalMinNeed += c.minRpm * c.k;
         }
         boolean anyShed = false;
+        // 若某子网因冷静期仍保持停机，记为切负荷状态
+        for (SubnetCtx c : items) {
+            if (masterOn && c.enabled && !c.activeAfterShed) {
+                anyShed = true;
+            }
+        }
         if (totalMinNeed > effectiveBudget + 1e-4) {
             for (int i = items.size() - 1; i >= 0 && totalMinNeed > effectiveBudget + 1e-4; i--) {
                 SubnetCtx c = items.get(i);
@@ -305,9 +351,24 @@ final class StressNetworkAutoDispatcher {
                     c.activeAfterShed = false;
                     anyShed = true;
                     totalMinNeed -= c.minRpm * c.k;
+                    eval.variables.put("_sub_shed_until_" + c.index, (double) (nowTick + SHED_HOLD_TICKS));
+                }
+            }
+        } else {
+            // 对刚过冷静期准备恢复的子网检查 15% 滞回裕量，防止一恢复立刻再次超预算
+            for (SubnetCtx c : items) {
+                boolean wasActive = eval.variables.getOrDefault("_sub_active_" + c.index, 1.0) >= 0.5;
+                if (!wasActive && c.activeAfterShed && c.allowShutdown) {
+                    double resumeNeed = totalMinNeed + c.minRpm * c.k * 0.15;
+                    if (resumeNeed > effectiveBudget + 1e-4) {
+                        c.activeAfterShed = false;
+                        anyShed = true;
+                        totalMinNeed -= c.minRpm * c.k;
+                    }
                 }
             }
         }
+        eval.variables.put("_main_prev_shed", anyShed ? 1.0 : 0.0);
         SimpleChannelBus.write(level, "主网_切负荷警报", anyShed ? 1.0 : 0.0);
 
         double surplus = Math.max(0.0, effectiveBudget - totalMinNeed);
@@ -404,6 +465,45 @@ final class StressNetworkAutoDispatcher {
             SimpleChannelBus.write(level, "main.disp_rpm" + c.index, actualRpm);
             SimpleChannelBus.write(level, c.prefix + ".est_k", c.k);
             SimpleChannelBus.write(level, c.prefix + ".eff_prio", c.effPrio);
+            eval.variables.put("_sub_active_" + c.index, c.activeAfterShed ? 1.0 : 0.0);
+        }
+
+        // 6. 诊断日志：状态切换（启停/过载/切负荷/转速大幅变化）立即输出，正常运行每 100 tick 输出一次心跳
+        boolean stateChanged = (anyShed != prevAnyShed)
+                || ((eval.variables.getOrDefault("_main_prev_over", 0.0) >= 0.5) != mainOver);
+        eval.variables.put("_main_prev_over", mainOver ? 1.0 : 0.0);
+        for (SubnetCtx c : items) {
+            double newRpm = eval.variables.getOrDefault("_sub_rpm_" + c.index, 0.0);
+            if (Math.abs(newRpm - c.prevRpm) >= 4.0 || (c.prevRpm >= 1.0) != (newRpm >= 1.0)) {
+                stateChanged = true;
+                break;
+            }
+        }
+        long lastLogTick = eval.variables.getOrDefault("_main_last_log_tick", -1000.0).longValue();
+        if (stateChanged || (nowTick - lastLogTick >= HEARTBEAT_LOG_TICKS && (totalUsed > 0.5 || anyShed || mainOver))) {
+            eval.variables.put("_main_last_log_tick", (double) nowTick);
+            StringBuilder sb = new StringBuilder(256);
+            sb.append("[CER-StressDispatch] tick=").append(nowTick)
+              .append(" used=").append(String.format(java.util.Locale.ROOT, "%.1f", totalUsed))
+              .append(" safe=").append(String.format(java.util.Locale.ROOT, "%.1f", safeBudget))
+              .append(" ext=").append(String.format(java.util.Locale.ROOT, "%.1f", extSu))
+              .append(" eff=").append(String.format(java.util.Locale.ROOT, "%.1f", effectiveBudget))
+              .append(" over=").append(mainOver ? 1 : 0)
+              .append(" shed=").append(anyShed ? 1 : 0);
+            for (SubnetCtx c : items) {
+                double newRpm = eval.variables.getOrDefault("_sub_rpm_" + c.index, 0.0);
+                sb.append(" | sub").append(c.index)
+                  .append("[en=").append(c.enabled ? 1 : 0)
+                  .append(",act=").append(c.activeAfterShed ? 1 : 0)
+                  .append(",dir=").append(meteredIdx.contains(c.index) ? 1 : 0)
+                  .append(",su=").append(String.format(java.util.Locale.ROOT, "%.0f", c.meteredSu))
+                  .append(",k=").append(String.format(java.util.Locale.ROOT, "%.2f", c.k))
+                  .append(",rpm=").append(String.format(java.util.Locale.ROOT, "%.0f->%.0f", c.prevRpm, newRpm))
+                  .append(",min=").append(String.format(java.util.Locale.ROOT, "%.0f", c.minRpm))
+                  .append(",tgt=").append(String.format(java.util.Locale.ROOT, "%.0f", c.targetRpm))
+                  .append("]");
+            }
+            LOGGER.info(sb.toString());
         }
     }
 
