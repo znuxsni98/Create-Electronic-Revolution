@@ -20,6 +20,9 @@ import java.util.ArrayDeque;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Queue;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.Set;
 
 /**
@@ -100,10 +103,29 @@ public class DirectionalStressometerBlockEntity extends KineticBlockEntity imple
                 Direction facing = getBlockState().hasProperty(DirectionalStressometerBlock.FACING)
                         ? getBlockState().getValue(DirectionalStressometerBlock.FACING)
                         : Direction.NORTH;
+                // 构建全网传播树无向邻接表（覆盖转速控制器↔大齿轮、传送带、链条传动等一切远距/非对称连接），并阻断经过自身方块位置
+                Map<BlockPos, List<KineticBlockEntity>> treeAdj = new HashMap<>();
+                Set<KineticBlockEntity> allNetNodes = new HashSet<>(net.members.keySet());
+                allNetNodes.addAll(net.sources.keySet());
+                for (KineticBlockEntity kbe : allNetNodes) {
+                    if (kbe == null || kbe.source == null) continue;
+                    BlockPos childPos = kbe.getBlockPos();
+                    BlockPos parentPos = kbe.source;
+                    if (childPos.equals(worldPosition) || parentPos.equals(worldPosition)) continue;
+                    if (level.isLoaded(parentPos) && level.getBlockEntity(parentPos) instanceof KineticBlockEntity parentKbe
+                            && this.network.equals(parentKbe.network)) {
+                        treeAdj.computeIfAbsent(parentPos, k -> new ArrayList<>()).add(kbe);
+                        treeAdj.computeIfAbsent(childPos, k -> new ArrayList<>()).add(parentKbe);
+                    }
+                }
+
                 BlockPos entryPos = worldPosition.relative(facing);
                 if (level.isLoaded(entryPos) && level.getBlockEntity(entryPos) instanceof KineticBlockEntity startKbe
                         && this.network.equals(startKbe.network)
-                        && RotationPropagator.isConnected(this, startKbe)) {
+                        && (RotationPropagator.isConnected(this, startKbe)
+                            || RotationPropagator.isConnected(startKbe, this)
+                            || worldPosition.equals(startKbe.source)
+                            || entryPos.equals(this.source))) {
 
                     Set<BlockPos> visited = new HashSet<>();
                     Queue<KineticBlockEntity> queue = new ArrayDeque<>();
@@ -120,7 +142,19 @@ public class DirectionalStressometerBlockEntity extends KineticBlockEntity imple
                         }
 
                         BlockPos curPos = cur.getBlockPos();
-                        // 检查 6 面 + 12 棱（18 邻域，完整覆盖传动轴、齿轮、大齿轮斜接、变速箱、传送带等所有连接）
+                        // 1) 沿 Create 官方网络传播树展开（完整穿透转速控制器、传送带、链条传动箱等）
+                        List<KineticBlockEntity> treeNbs = treeAdj.get(curPos);
+                        if (treeNbs != null) {
+                            for (KineticBlockEntity nbKbe : treeNbs) {
+                                BlockPos nbPos = nbKbe.getBlockPos();
+                                if (!visited.contains(nbPos)) {
+                                    visited.add(nbPos);
+                                    queue.add(nbKbe);
+                                }
+                            }
+                        }
+
+                        // 2) 补充检查 18 邻域双向连接（涵盖环路与非树边，双向判定兼容转速控制器↔大齿轮）
                         for (int dx = -1; dx <= 1; dx++) {
                             for (int dy = -1; dy <= 1; dy++) {
                                 for (int dz = -1; dz <= 1; dz++) {
@@ -131,7 +165,8 @@ public class DirectionalStressometerBlockEntity extends KineticBlockEntity imple
                                     BlockEntity nbBe = level.getBlockEntity(nbPos);
                                     if (nbBe instanceof KineticBlockEntity nbKbe
                                             && this.network.equals(nbKbe.network)
-                                            && RotationPropagator.isConnected(cur, nbKbe)) {
+                                            && (RotationPropagator.isConnected(cur, nbKbe)
+                                                || RotationPropagator.isConnected(nbKbe, cur))) {
                                         visited.add(nbPos);
                                         queue.add(nbKbe);
                                     }
