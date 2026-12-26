@@ -44,6 +44,8 @@ public class ControlConsoleScreen extends Screen {
     private float savedPlayerYaw;
     private float savedPlayerPitch;
     private boolean cameraTilted = false;
+    private boolean cancelled = false;
+    private boolean committedOnClose = false;
 
     // 32×32 俯视网格绘制区域
     private int gridX, gridY, gridPixelW, gridPixelH;
@@ -118,6 +120,11 @@ public class ControlConsoleScreen extends Screen {
 
     @Override
     public void onClose() {
+        if (!cancelled && !committedOnClose) {
+            saveInspectorFields();
+            ModMessages.sendToServer(new UpdateControlConsolePacket(console.getBlockPos(), draftTitle, draftWidgets, draftAutoGroup));
+            committedOnClose = true;
+        }
         Player player = Minecraft.getInstance().player;
         if (player != null && cameraTilted) {
             player.setYRot(savedPlayerYaw);
@@ -405,11 +412,15 @@ public class ControlConsoleScreen extends Screen {
         }
 
         this.addRenderableWidget(new CreateStyleButton(rx + 6, this.height - 28, 72, 18,
-                Component.literal("取消"), b -> this.onClose(), CreateStyleButton.Style.WOOD));
+                Component.literal("取消"), b -> {
+            this.cancelled = true;
+            this.onClose();
+        }, CreateStyleButton.Style.WOOD));
         this.addRenderableWidget(new CreateStyleButton(rx + 84, this.height - 28, 76, 18,
                 Component.literal("保存布局"), b -> {
             saveInspectorFields();
             ModMessages.sendToServer(new UpdateControlConsolePacket(console.getBlockPos(), draftTitle, draftWidgets, draftAutoGroup));
+            this.committedOnClose = true;
             this.onClose();
         }, CreateStyleButton.Style.BRASS));
     }

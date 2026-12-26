@@ -350,9 +350,75 @@ public class GraphEvaluator {
 
     public void evaluate(Level level, NodeGraph graph, int incomingRedstone, boolean timingUnlocked) {
         if (callDepth == 0 && StressNetworkAutoDispatcher.tryEvaluateAsActiveSubnet(this, level, graph, incomingRedstone, timingUnlocked)) {
+            evaluateStandaloneProjectFiles(level, graph, incomingRedstone, timingUnlocked);
             return;
         }
         evaluateWithInjectedInputs(level, graph, incomingRedstone, timingUnlocked, Collections.emptyMap());
+        if (callDepth == 0) {
+            evaluateStandaloneProjectFiles(level, graph, incomingRedstone, timingUnlocked);
+        }
+    }
+
+    /**
+     * 后台同步执行工程树中所有其他独立主程序文件（不含 FILE_INPUT 的 .cer 文件，跳过当前已激活文件与子网/函数模块目录），
+     * 避免切换到某个标签页后其他文件中的逻辑停摆，必须切回去才生效。
+     */
+    private void evaluateStandaloneProjectFiles(Level level, NodeGraph graph, int incomingRedstone, boolean timingUnlocked) {
+        if (graph == null) return;
+        ProjectFileTree tree = this.rootProjectTree != null ? this.rootProjectTree : graph.getProjectTree();
+        if (tree == null) return;
+        String activeId = tree.getActiveFileId();
+        Set<String> managedFolderIds = new HashSet<>();
+        for (ProjectFileTree.Entry e : tree.getEntries()) {
+            if (e != null && e.folder && e.name != null) {
+                String low = e.name.toLowerCase(java.util.Locale.ROOT);
+                if ("subnets".equals(low) || "modules".equals(low) || e.name.contains("子网") || e.name.contains("模块")) {
+                    managedFolderIds.add(e.id);
+                }
+            }
+        }
+        for (ProjectFileTree.Entry e : tree.getEntries()) {
+            if (e == null || e.folder || e.id.equals(activeId)) continue;
+            if (e.graphNbt == null || e.graphNbt.isEmpty()) continue;
+            if (e.parentId != null && managedFolderIds.contains(e.parentId)) continue;
+            NodeGraph other = NodeGraph.fromNbt(e.graphNbt);
+            if (other.isEmpty()) continue;
+            boolean isCallableSub = false;
+            for (GraphNode n : other.getNodes()) {
+                if (n.type == NodeType.FILE_INPUT) {
+                    isCallableSub = true;
+                    break;
+                }
+            }
+            if (isCallableSub) continue;
+
+            String bgKey = "bg_file_" + e.id;
+            GraphEvaluator bgEval = fileCallEvaluators.computeIfAbsent(bgKey, k -> new GraphEvaluator());
+            bgEval.callDepth = 1;
+            bgEval.rootProjectTree = tree;
+            int nbtHash = e.graphNbt.hashCode();
+            Integer prevHash = fileCallNbtHash.get(bgKey);
+            if (prevHash == null || prevHash != nbtHash || !bgEval.initialized) {
+                bgEval.recompile(other);
+                fileCallNbtHash.put(bgKey, nbtHash);
+            }
+            for (Map.Entry<String, Double> ve : other.getDeclaredVariables().entrySet()) {
+                bgEval.variables.putIfAbsent(ve.getKey(), ve.getValue());
+            }
+            for (Map.Entry<String, Double> ve : this.variables.entrySet()) {
+                if (!ve.getKey().startsWith("_sub_") && !ve.getKey().startsWith("_main_")) {
+                    bgEval.variables.put(ve.getKey(), ve.getValue());
+                }
+            }
+            bgEval.internalBus.putAll(this.internalBus);
+            bgEval.evaluate(level, other, incomingRedstone, timingUnlocked);
+            for (Map.Entry<String, Double> ve : bgEval.variables.entrySet()) {
+                if (!ve.getKey().startsWith("_sub_") && !ve.getKey().startsWith("_main_")) {
+                    this.variables.put(ve.getKey(), ve.getValue());
+                }
+            }
+            this.internalBus.putAll(bgEval.internalBus);
+        }
     }
 
     private void evaluateWithInjectedInputs(Level level, NodeGraph graph, int incomingRedstone,
@@ -599,10 +665,24 @@ public class GraphEvaluator {
                 }
             } else if (node.type == NodeType.GFX_PIXEL || node.type == NodeType.GFX_RECT
                     || node.type == NodeType.GFX_LINE || node.type == NodeType.GFX_TEXT || node.type == NodeType.GFX_IMAGE) {
-                String raw = (node.textParam == null || node.textParam.isBlank()) ? "main" : node.textParam.trim();
+                String raw = (node.textParam == null) ? "" : node.textParam.trim();
+                String downstreamCh = findDownstreamDisplayChannel(node);
                 int sep = raw.indexOf('|');
-                String ch = sep >= 0 ? raw.substring(0, sep).trim() : raw;
-                String payload = sep >= 0 ? raw.substring(sep + 1).trim() : "";
+                String ch;
+                String payload;
+                if (sep >= 0) {
+                    ch = raw.substring(0, sep).trim();
+                    payload = raw.substring(sep + 1).trim();
+                    if (ch.isEmpty()) ch = !downstreamCh.isEmpty() ? downstreamCh : "main";
+                } else if (node.type == NodeType.GFX_IMAGE || node.type == NodeType.GFX_TEXT) {
+                    // 未写「频道|内容」时：优先继承下游显示屏节点频道（或默认 main），并将参数视为文件名/文本
+                    ch = !downstreamCh.isEmpty() ? downstreamCh : "main";
+                    payload = raw;
+                } else {
+                    ch = !raw.isEmpty() ? raw : (!downstreamCh.isEmpty() ? downstreamCh : "main");
+                    payload = "";
+                }
+                boolean emitted = false;
                 if (!ch.isEmpty() && level != null) {
                     long gt = level.getGameTime();
                     String slot = "n_" + node.id;
@@ -611,30 +691,41 @@ public class GraphEvaluator {
                         SimpleChannelBus.writeGfxCmd(level, ch, slot,
                                 new SimpleChannelBus.GfxDrawCmd(SimpleChannelBus.GfxDrawCmd.KIND_PIXEL,
                                         (float) in[0], (float) in[1], 1.5F, 1.5F, col, "", gt));
+                        emitted = true;
                     } else if (node.type == NodeType.GFX_RECT) {
                         int col = resolveGfxColor(in.length > 4 ? in[4] : 0x55FF99);
                         SimpleChannelBus.writeGfxCmd(level, ch, slot,
                                 new SimpleChannelBus.GfxDrawCmd(SimpleChannelBus.GfxDrawCmd.KIND_RECT,
                                         (float) in[0], (float) in[1], (float) in[2], (float) in[3], col, "", gt));
+                        emitted = true;
                     } else if (node.type == NodeType.GFX_LINE) {
                         int col = resolveGfxColor(in.length > 4 ? in[4] : 0x55FF99);
                         SimpleChannelBus.writeGfxCmd(level, ch, slot,
                                 new SimpleChannelBus.GfxDrawCmd(SimpleChannelBus.GfxDrawCmd.KIND_LINE,
                                         (float) in[0], (float) in[1], (float) in[2], (float) in[3], col, "", gt));
+                        emitted = true;
                     } else if (node.type == NodeType.GFX_TEXT) {
                         int col = resolveGfxColor(in.length > 2 ? in[2] : 0xFFFFFF);
                         String txt = payload.isEmpty() ? "TEXT" : payload;
                         SimpleChannelBus.writeGfxCmd(level, ch, slot,
                                 new SimpleChannelBus.GfxDrawCmd(SimpleChannelBus.GfxDrawCmd.KIND_TEXT,
                                         (float) in[0], (float) in[1], 0F, 0F, col, txt, gt));
+                        emitted = true;
                     } else if (node.type == NodeType.GFX_IMAGE) {
                         float w = in.length > 2 && in[2] > 0.1 ? (float) in[2] : 100.0F;
                         float h = in.length > 3 && in[3] > 0.1 ? (float) in[3] : 100.0F;
-                        SimpleChannelBus.writeGfxCmd(level, ch, slot,
-                                new SimpleChannelBus.GfxDrawCmd(SimpleChannelBus.GfxDrawCmd.KIND_IMAGE,
-                                        (float) in[0], (float) in[1], w, h, 0xFFFFFFFF, payload, gt));
+                        if (!payload.isEmpty()) {
+                            SimpleChannelBus.writeGfxCmd(level, ch, slot,
+                                    new SimpleChannelBus.GfxDrawCmd(SimpleChannelBus.GfxDrawCmd.KIND_IMAGE,
+                                            (float) in[0], (float) in[1], w, h, 0xFFFFFFFF, payload, gt));
+                            emitted = true;
+                        }
                     }
                 }
+                double gfxVal = emitted ? 1.0 : 0.0;
+                multiOut = new double[]{gfxVal};
+                lastMultiOutputs.put(node.id, multiOut);
+                lastOutputs.put(node.id, gfxVal);
             } else if (node.type == NodeType.AUDIO_PLAY_IMPORT) {
                 boolean hasIn = node.inlineConstA || connectedInputPins.contains(node.id + ":0");
                 if (hasIn && in.length > 0 && in[0] >= 0.5 && node.textParam != null && !node.textParam.isBlank()) {
@@ -1337,6 +1428,25 @@ public class GraphEvaluator {
             map.put(key, tag.getDouble(key));
         }
         return map;
+    }
+
+    private String findDownstreamDisplayChannel(GraphNode srcNode) {
+        if (currentEvalGraph == null || srcNode == null) return "";
+        for (GraphWire w : currentEvalGraph.getWires()) {
+            if (!w.disconnected && w.fromNodeId == srcNode.id) {
+                GraphNode dst = currentEvalGraph.getNode(w.toNodeId);
+                if (dst != null && dst.textParam != null && !dst.textParam.isBlank()
+                        && (dst.type == NodeType.DISPLAY_WRITE || dst.type == NodeType.DISPLAY_CONFIG
+                                || dst.type == NodeType.DISPLAY_STATUS || dst.type == NodeType.DISPLAY_TEXT
+                                || dst.type == NodeType.DISPLAY_TITLE || dst.type == NodeType.DISPLAY_THEME
+                                || dst.type == NodeType.DISPLAY_CLEAR)) {
+                    String ch = dst.textParam.trim();
+                    int sep = ch.indexOf('|');
+                    return sep >= 0 ? ch.substring(0, sep).trim() : ch;
+                }
+            }
+        }
+        return "";
     }
 
     private String resolveTextForPin(GraphNode targetNode, int pin, double fallbackNum) {

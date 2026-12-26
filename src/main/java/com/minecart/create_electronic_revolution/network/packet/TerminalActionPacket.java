@@ -24,28 +24,37 @@ public class TerminalActionPacket {
         RESCAN,
         BURN_TO_DISK,
         LOAD_FROM_DISK,
-        BIND_DEVICE
+        BIND_DEVICE,
+        RENAME_GROUP
     }
 
     private final BlockPos pos;
     private final Action action;
     @Nullable
     private final BlockPos targetPos;
+    @Nullable
+    private final String extraText;
 
     public TerminalActionPacket(BlockPos pos, Action action) {
-        this(pos, action, null);
+        this(pos, action, null, null);
     }
 
     public TerminalActionPacket(BlockPos pos, Action action, @Nullable BlockPos targetPos) {
+        this(pos, action, targetPos, null);
+    }
+
+    public TerminalActionPacket(BlockPos pos, Action action, @Nullable BlockPos targetPos, @Nullable String extraText) {
         this.pos = pos;
         this.action = action;
         this.targetPos = targetPos;
+        this.extraText = extraText;
     }
 
     public TerminalActionPacket(FriendlyByteBuf buf) {
         this.pos = buf.readBlockPos();
         this.action = buf.readEnum(Action.class);
         this.targetPos = buf.readBoolean() ? buf.readBlockPos() : null;
+        this.extraText = buf.readBoolean() ? buf.readUtf(256) : null;
     }
 
     public void toBytes(FriendlyByteBuf buf) {
@@ -54,6 +63,10 @@ public class TerminalActionPacket {
         buf.writeBoolean(targetPos != null);
         if (targetPos != null) {
             buf.writeBlockPos(targetPos);
+        }
+        buf.writeBoolean(extraText != null);
+        if (extraText != null) {
+            buf.writeUtf(extraText, 256);
         }
     }
 
@@ -100,6 +113,14 @@ public class TerminalActionPacket {
                             player.displayClientMessage(Component.translatable(ok
                                     ? "message.create_electronic_revolution.radio_hub.bind_ok"
                                     : "message.create_electronic_revolution.radio_hub.bind_fail"), true);
+                        }
+                    }
+                    case RENAME_GROUP -> {
+                        if (targetPos != null && extraText != null && !extraText.isBlank() && level.isLoaded(targetPos)) {
+                            if (level.getBlockEntity(targetPos) instanceof com.minecart.create_electronic_revolution.init.blockentity.frontend.ControlConsoleBlockEntity console) {
+                                console.setConsoleTitleFromNetwork(extraText);
+                                primary.forceRescanNow();
+                            }
                         }
                     }
                 }

@@ -425,6 +425,9 @@ final class TerminalGroupManagerOverlay {
                     if (mouseX >= vx + 220 && mouseX <= vx + 242) {
                         String newName = nameBox.getValue().trim();
                         if (!newName.isEmpty() && tree.renameGroup(grp.id, newName)) {
+                            if (activeTab == 2) {
+                                syncRenamedGroupToBlocks(grp, newName);
+                            }
                             host.syncGraphToServer();
                             host.rebuildPaletteButtons();
                             host.showToast("组已改名为：" + newName);
@@ -843,5 +846,42 @@ final class TerminalGroupManagerOverlay {
         gui.fill(x, y, x + w, y + h, hov ? ControlTerminalScreen.COL_BRASS_ACCENT : baseCol);
         int tw = font.width(text);
         gui.drawString(font, text, x + (w - tw) / 2, y + 3, hov ? 0xFF2B1C14 : 0xFFF2E6D0, false);
+    }
+
+    private void syncRenamedGroupToBlocks(GroupTreeData.GroupNode grp, String newName) {
+        if (grp == null || newName == null || newName.isBlank()) return;
+        java.util.Set<net.minecraft.core.BlockPos> consolePositions = new java.util.LinkedHashSet<>();
+        collectConsolePositions(grp, consolePositions);
+        for (net.minecraft.core.BlockPos cPos : consolePositions) {
+            com.minecart.create_electronic_revolution.network.ModMessages.sendToServer(
+                    new com.minecart.create_electronic_revolution.network.packet.TerminalActionPacket(
+                            host.getMenu().getBlockPos(),
+                            com.minecart.create_electronic_revolution.network.packet.TerminalActionPacket.Action.RENAME_GROUP,
+                            cPos,
+                            newName));
+        }
+    }
+
+    private void collectConsolePositions(GroupTreeData.GroupNode grp, java.util.Set<net.minecraft.core.BlockPos> out) {
+        for (String key : grp.itemKeys) {
+            if (key != null && key.startsWith("console:")) {
+                int secondColon = key.indexOf(':', "console:".length());
+                if (secondColon > "console:".length()) {
+                    String coords = key.substring("console:".length(), secondColon);
+                    String[] parts = coords.split(",");
+                    if (parts.length == 3) {
+                        try {
+                            out.add(new net.minecraft.core.BlockPos(
+                                    Integer.parseInt(parts[0].trim()),
+                                    Integer.parseInt(parts[1].trim()),
+                                    Integer.parseInt(parts[2].trim())));
+                        } catch (NumberFormatException ignored) {}
+                    }
+                }
+            }
+        }
+        for (GroupTreeData.GroupNode child : grp.children) {
+            collectConsolePositions(child, out);
+        }
     }
 }

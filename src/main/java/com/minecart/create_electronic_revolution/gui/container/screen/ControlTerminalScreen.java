@@ -932,7 +932,9 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
                                 ? NodeType.DISPLAY_WRITE
                                 : ("speaker".equals(dev.deviceType())
                                         ? NodeType.SPEAKER_BROADCAST
-                                        : (dev.actuator() ? NodeType.NET_DEVICE_ACTUATE : NodeType.NET_DEVICE_READ));
+                                        : ("microphone".equals(dev.deviceType())
+                                                ? NodeType.CHAT_READ
+                                                : (dev.actuator() ? NodeType.NET_DEVICE_ACTUATE : NodeType.NET_DEVICE_READ)));
                         CreateStyleButton readBtn = new CreateStyleButton(
                                 itemX, 0, curDevW, btnH,
                                 Component.literal(treePrefix + (dev.online() ? "●" : "○") + shortLabel),
@@ -1697,7 +1699,10 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
                 ? NodeType.DISPLAY_WRITE
                 : (("speaker".equals(dev.deviceType())
                         && (type == NodeType.NET_DEVICE_READ || type == NodeType.NET_DEVICE_ACTUATE))
-                        ? NodeType.SPEAKER_BROADCAST : type);
+                        ? NodeType.SPEAKER_BROADCAST
+                        : (("microphone".equals(dev.deviceType())
+                                && (type == NodeType.NET_DEVICE_READ || type == NodeType.NET_DEVICE_ACTUATE))
+                                ? NodeType.CHAT_READ : type));
         groupManagerOverlay.close();
         refreshSettingsWidgets();
         addNodeToCanvas(effectiveType);
@@ -2446,7 +2451,9 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
                             ? NodeType.DISPLAY_WRITE
                             : ("speaker".equals(dev.deviceType())
                                     ? NodeType.SPEAKER_BROADCAST
-                                    : (dev.actuator() ? NodeType.NET_DEVICE_ACTUATE : NodeType.NET_DEVICE_READ));
+                                    : ("microphone".equals(dev.deviceType())
+                                            ? NodeType.CHAT_READ
+                                            : (dev.actuator() ? NodeType.NET_DEVICE_ACTUATE : NodeType.NET_DEVICE_READ)));
                     inspectingDevice = null;
                     spawnNetworkDeviceNode(targetType, dev);
                     return true;

@@ -170,7 +170,9 @@ public class GroupTreeData {
     public boolean renameGroup(UUID groupId, String newName) {
         GroupNode g = findGroup(groupId);
         if (g == null || newName == null || newName.isBlank()) return false;
+        String oldName = g.name;
         g.name = newName.trim();
+        autoGroupNames.remove(oldName);
         return true;
     }
 
@@ -293,7 +295,16 @@ public class GroupTreeData {
             if (curGroup != null) {
                 curGroup.itemKeys.remove(key);
             }
-            GroupNode target = findGroupByName(rootGroups, desiredGroup);
+            GroupNode target = findGroupByConsolePrefix(rootGroups, key);
+            if (target == null) {
+                target = findGroupByName(rootGroups, desiredGroup);
+            }
+            if (target == null && desiredGroup.startsWith("控制台:")) {
+                String stripped = desiredGroup.substring(4).trim();
+                if (!stripped.isEmpty()) {
+                    target = findGroupByName(rootGroups, stripped);
+                }
+            }
             if (target == null) {
                 target = GroupNode.create(desiredGroup);
                 rootGroups.add(target);
@@ -309,6 +320,29 @@ public class GroupTreeData {
             changed = true;
         }
         return changed;
+    }
+
+    @Nullable
+    private GroupNode findGroupByConsolePrefix(List<GroupNode> list, String itemKey) {
+        if (itemKey == null || !itemKey.startsWith("console:")) return null;
+        int lastColon = itemKey.lastIndexOf(':');
+        if (lastColon <= "console:".length()) return null;
+        String prefix = itemKey.substring(0, lastColon + 1);
+        return findGroupContainingPrefix(list, prefix);
+    }
+
+    @Nullable
+    private GroupNode findGroupContainingPrefix(List<GroupNode> list, String prefix) {
+        for (GroupNode g : list) {
+            for (String k : g.itemKeys) {
+                if (k != null && k.startsWith(prefix)) {
+                    return g;
+                }
+            }
+            GroupNode sub = findGroupContainingPrefix(g.children, prefix);
+            if (sub != null) return sub;
+        }
+        return null;
     }
 
     @Nullable

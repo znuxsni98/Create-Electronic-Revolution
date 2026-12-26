@@ -478,6 +478,25 @@ public class ControlConsoleBlockEntity extends BlockEntity implements NetworkCon
         return consoleTitle;
     }
 
+    /** 由计算机网络设备分组改名时同步更新控制台方块标题 */
+    public void setConsoleTitleFromNetwork(String newTitle) {
+        if (newTitle == null || newTitle.isBlank()) return;
+        ControlConsoleBlockEntity ctrl = resolveController();
+        String cleaned = newTitle.trim();
+        if (cleaned.startsWith("控制台:")) {
+            cleaned = cleaned.substring(4).trim();
+        } else if (cleaned.startsWith("控制台：")) {
+            cleaned = cleaned.substring(4).trim();
+        }
+        if (cleaned.isEmpty()) return;
+        ctrl.consoleTitle = cleaned;
+        if (ctrl.level != null && !ctrl.level.isClientSide) {
+            ctrl.syncConsoleNetworkNow(ctrl.level, ctrl.worldPosition);
+        }
+        ctrl.setChanged();
+        ctrl.syncToTrackingClients();
+    }
+
     public List<ConsoleWidget> getWidgets() {
         return widgets;
     }

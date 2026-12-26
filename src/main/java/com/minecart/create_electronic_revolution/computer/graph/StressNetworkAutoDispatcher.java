@@ -202,7 +202,8 @@ final class StressNetworkAutoDispatcher {
             ctx.targetRpm = ctx.enabled ? Math.max(ctx.minRpm, Math.max(0.0, Math.min(256.0, rawTgt))) : 0.0;
             double basePrio = chMainOv > 0.5 ? chMainOv : vPrio;
             ctx.effPrio = basePrio + chDynPrio;
-            ctx.clutchTripped = readChannelPair(level, cnPre + "_离合器", prefix + ".clutch_tripped") >= 0.5;
+            ctx.clutchTripped = readChannelPair(level, cnPre + "_离合器", prefix + ".clutch_tripped") >= 0.5
+                    || isClutchTrippedFromGraph(level, sub);
             ctx.meteredSu = ctx.hasDir ? Math.max(0.0, readChannelPair(level, cnPre + "_单向表", prefix + ".stress_used")) : 0.0;
             ctx.prevRpm = eval.variables.getOrDefault("_sub_rpm_" + idx, 0.0);
             ctx.k = Math.max(0.05, eval.variables.getOrDefault("_sub_k_" + idx, 4.0));
@@ -485,13 +486,16 @@ final class StressNetworkAutoDispatcher {
             SimpleChannelBus.write(level, "main.disp_rpm" + c.index, actualRpm);
             SimpleChannelBus.write(level, c.prefix + ".est_k", c.k);
             SimpleChannelBus.write(level, c.prefix + ".eff_prio", c.effPrio);
-            // 若主网已不再过载、本子网允许运行但过应力离合器仍处于断开状态，每隔 30 tick 自动补发一次复位脉冲
+            // 若主网已不再过载、本子网允许运行但过应力离合器仍处于断开状态，每隔 30 tick 自动补发一次复位脉冲（直写实际绑定的离合复位设备频道）
             if (!mainOver && c.activeAfterShed && c.clutchTripped) {
                 long lastRetry = eval.variables.getOrDefault("_sub_clutch_retry_" + c.index, -1000.0).longValue();
                 if (nowTick - lastRetry >= 30L || nowTick < lastRetry) {
                     eval.variables.put("_sub_clutch_retry_" + c.index, (double) nowTick);
                     SimpleChannelBus.write(level, "子网" + c.index + "_离合复位", 1.0);
                     SimpleChannelBus.write(level, c.prefix + ".clutch_reset", 1.0);
+                    for (String realResetCh : findClutchResetChannels(c.parsed)) {
+                        SimpleChannelBus.write(level, realResetCh, 1.0);
+                    }
                 }
             }
             eval.variables.put("_sub_active_" + c.index, c.activeAfterShed ? 1.0 : 0.0);
@@ -539,6 +543,64 @@ final class StressNetworkAutoDispatcher {
 
     private static boolean isDispatcherInternalKey(String key) {
         return key != null && (key.startsWith("_sub_") || key.startsWith("_main_"));
+    }
+
+    private static boolean isOverloadRecoveryCall(GraphNode node) {
+        if (node == null || node.type != NodeType.FILE_CALL || node.textParam == null) return false;
+        String tp = node.textParam.trim().toLowerCase(java.util.Locale.ROOT);
+        return tp.contains("过载恢复") || tp.contains("overload") || tp.contains("clutch");
+    }
+
+    private static boolean isClutchTrippedFromGraph(Level level, NodeGraph sub) {
+        if (level == null || sub == null) return false;
+        for (GraphNode n : sub.getNodes()) {
+            if (!isOverloadRecoveryCall(n)) continue;
+            for (GraphWire w : sub.getWires()) {
+                if (!w.disconnected && w.toNodeId == n.id && w.toPin == 0) {
+                    GraphNode src = sub.getNode(w.fromNodeId);
+                    if (src != null && src.type == NodeType.NET_DEVICE_READ
+                            && src.textParam != null && !src.textParam.isBlank()) {
+                        if (SimpleChannelBus.read(level, src.textParam.trim()) >= 0.5) {
+                            return true;
+                        }
+                    }
+                }
+            }
+        }
+        return false;
+    }
+
+    private static List<String> findClutchResetChannels(NodeGraph sub) {
+        List<String> channels = new ArrayList<>();
+        if (sub == null) return channels;
+        Set<Integer> recoveryIds = new HashSet<>();
+        for (GraphNode n : sub.getNodes()) {
+            if (isOverloadRecoveryCall(n)) {
+                recoveryIds.add(n.id);
+            }
+        }
+        for (GraphWire w : sub.getWires()) {
+            if (!w.disconnected && recoveryIds.contains(w.fromNodeId)) {
+                GraphNode dst = sub.getNode(w.toNodeId);
+                if (dst != null && dst.type == NodeType.NET_DEVICE_ACTUATE
+                        && dst.textParam != null && !dst.textParam.isBlank()) {
+                    String ch = dst.textParam.trim();
+                    if (!channels.contains(ch)) {
+                        channels.add(ch);
+                    }
+                }
+            }
+        }
+        for (GraphNode n : sub.getNodes()) {
+            if (n.type == NodeType.NET_DEVICE_ACTUATE && n.textParam != null && !n.textParam.isBlank()) {
+                String ch = n.textParam.trim();
+                String low = ch.toLowerCase(java.util.Locale.ROOT);
+                if ((ch.contains("离合复位") || low.contains("clutch_reset")) && !channels.contains(ch)) {
+                    channels.add(ch);
+                }
+            }
+        }
+        return channels;
     }
 
     private static boolean hasBoundDirMeter(Level level, NodeGraph sub, String cnChannel, String enChannel) {

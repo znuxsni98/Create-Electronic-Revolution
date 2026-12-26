@@ -1,7 +1,10 @@
 package com.minecart.create_electronic_revolution.init.block.custom.frontend;
 
 import com.minecart.create_electronic_revolution.gui.container.screen.MicrophoneScreen;
+import com.minecart.create_electronic_revolution.init.ModBlockEntities;
 import com.minecart.create_electronic_revolution.init.blockentity.frontend.MicrophoneBlockEntity;
+import net.minecraft.world.level.block.entity.BlockEntityTicker;
+import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.InteractionHand;
@@ -56,6 +59,15 @@ public class MicrophoneBlock extends HorizontalDirectionalBlock implements Entit
     @Override
     public BlockEntity newBlockEntity(BlockPos pos, BlockState state) {
         return new MicrophoneBlockEntity(pos, state);
+    }
+
+    @Nullable
+    @Override
+    public <T extends BlockEntity> BlockEntityTicker<T> getTicker(Level level, BlockState state, BlockEntityType<T> type) {
+        if (level.isClientSide) return null;
+        return type == ModBlockEntities.MICROPHONE.get()
+                ? (lvl, pos, st, be) -> ((MicrophoneBlockEntity) be).serverTick(lvl, pos, st)
+                : null;
     }
 
     @Override

@@ -2,7 +2,12 @@ package com.minecart.create_electronic_revolution.init.blockentity.frontend;
 
 import com.minecart.create_electronic_revolution.CreateElectronicRevolution;
 import com.minecart.create_electronic_revolution.computer.graph.SimpleChannelBus;
+import com.minecart.create_electronic_revolution.Config;
 import com.minecart.create_electronic_revolution.init.ModBlockEntities;
+import com.minecart.create_electronic_revolution.init.item.custom.NetworkConnectorItem;
+import com.minecart.create_electronic_revolution.wireless.CableNetworkManager;
+import com.minecart.create_electronic_revolution.wireless.WirelessNetworkManager;
+import net.minecraft.world.level.Level;
 import com.simibubi.create.api.equipment.goggles.IHaveGoggleInformation;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
@@ -30,7 +35,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * 监听服务端玩家聊天事件，在拾音半径内将聊天文本、发送者名称及可选 UUID 推送到计算机频道总线。
  */
 @Mod.EventBusSubscriber(modid = CreateElectronicRevolution.MOD_ID, bus = Mod.EventBusSubscriber.Bus.FORGE)
-public class MicrophoneBlockEntity extends BlockEntity implements IHaveGoggleInformation {
+public class MicrophoneBlockEntity extends BlockEntity implements IHaveGoggleInformation, NetworkConnectorItem.IWirelessBindable {
 
     private static final Set<MicrophoneBlockEntity> ACTIVE_MICS = ConcurrentHashMap.newKeySet();
 
@@ -40,6 +45,12 @@ public class MicrophoneBlockEntity extends BlockEntity implements IHaveGoggleInf
     private boolean includeUuid = false;
     private String lastSender = "";
     private String lastMessage = "";
+    @Nullable
+    private BlockPos boundTerminal = null;
+    private long wiredRefreshTick = -1000L;
+    private boolean signalOnline = true;
+    private int lastHops = 0;
+    private int netTickCounter = 0;
 
     public MicrophoneBlockEntity(BlockPos pos, BlockState state) {
         super(ModBlockEntities.MICROPHONE.get(), pos, state);
@@ -50,6 +61,7 @@ public class MicrophoneBlockEntity extends BlockEntity implements IHaveGoggleInf
         super.onLoad();
         if (level != null && !level.isClientSide) {
             ACTIVE_MICS.add(this);
+            syncMicNetworkNow(level, worldPosition);
         }
     }
 
@@ -57,12 +69,92 @@ public class MicrophoneBlockEntity extends BlockEntity implements IHaveGoggleInf
     public void setRemoved() {
         super.setRemoved();
         ACTIVE_MICS.remove(this);
+        if (level != null && !level.isClientSide) {
+            WirelessNetworkManager.unregisterLoadedDevice(level, worldPosition);
+            if (boundTerminal != null) {
+                WirelessNetworkManager.unregisterDevice(level, boundTerminal, worldPosition);
+            }
+        }
     }
 
     @Override
     public void onChunkUnloaded() {
         super.onChunkUnloaded();
         ACTIVE_MICS.remove(this);
+        if (level != null && !level.isClientSide) {
+            WirelessNetworkManager.unregisterLoadedDevice(level, worldPosition);
+            if (boundTerminal != null) {
+                WirelessNetworkManager.unregisterDevice(level, boundTerminal, worldPosition);
+            }
+        }
+    }
+
+    @Override
+    public void bindToTerminal(BlockPos terminalPos) {
+        if (level != null && !level.isClientSide && this.boundTerminal != null && !this.boundTerminal.equals(terminalPos)) {
+            WirelessNetworkManager.unregisterDevice(level, this.boundTerminal, worldPosition);
+        }
+        this.boundTerminal = terminalPos != null ? terminalPos.immutable() : null;
+        setChanged();
+        if (level != null && !level.isClientSide) {
+            syncMicNetworkNow(level, worldPosition);
+            syncToTrackingClients();
+        }
+    }
+
+    @Nullable
+    public BlockPos getBoundTerminal() {
+        return boundTerminal;
+    }
+
+    public boolean isWiredLinked() {
+        return level != null && boundTerminal != null && (level.getGameTime() - wiredRefreshTick) <= 45L;
+    }
+
+    public void serverTick(Level level, BlockPos pos, BlockState state) {
+        if (level == null || level.isClientSide || isRemoved()) return;
+        netTickCounter++;
+        if (netTickCounter >= 20) {
+            netTickCounter = 0;
+            syncMicNetworkNow(level, pos);
+        }
+    }
+
+    public void syncMicNetworkNow(Level level, BlockPos pos) {
+        if (level == null || level.isClientSide) return;
+        if (boundTerminal == null || !isWiredLinked()) {
+            BlockPos found = CableNetworkManager.findTerminalViaCableOrNeighbor(level, pos);
+            if (found != null) {
+                if (this.boundTerminal != null && !this.boundTerminal.equals(found)) {
+                    WirelessNetworkManager.unregisterDevice(level, this.boundTerminal, pos);
+                }
+                this.boundTerminal = found.immutable();
+                this.wiredRefreshTick = level.getGameTime();
+                setChanged();
+            }
+        }
+        boolean wired = isWiredLinked();
+        boolean online = true;
+        int hops = 0;
+        if (boundTerminal != null && !wired) {
+            int r = Config.SPEC.isLoaded() ? Config.WIRELESS_TERMINAL_RANGE.get() : 64;
+            WirelessNetworkManager.LinkStatus st = WirelessNetworkManager.checkLink(level, boundTerminal, pos, r);
+            online = st.terminalOnline() && st.inRange();
+            hops = st.hops();
+        }
+        this.signalOnline = online || wired;
+        this.lastHops = wired ? 0 : hops;
+
+        String ch = (channelName == null || channelName.isBlank()) ? "chat_msg" : channelName.trim();
+        String lbl = "工业麦克风 [" + ch + "]";
+        String key = "mic:" + pos.getX() + "," + pos.getY() + "," + pos.getZ();
+        WirelessNetworkManager.NetworkDeviceInfo loadedInfo = new WirelessNetworkManager.NetworkDeviceInfo(
+                pos, "microphone", lbl, ch, false, this.signalOnline, this.lastHops,
+                lastMessage.isEmpty() ? 0.0 : 1.0, boundTerminal != null, "", key);
+        WirelessNetworkManager.registerLoadedDevice(level, loadedInfo);
+        if (boundTerminal != null) {
+            WirelessNetworkManager.registerDevice(level, boundTerminal, loadedInfo);
+        }
     }
 
     public String getChannelName() { return channelName; }
@@ -78,6 +170,9 @@ public class MicrophoneBlockEntity extends BlockEntity implements IHaveGoggleInf
         this.range = Math.max(4, Math.min(128, range));
         this.includeUuid = includeUuid;
         setChanged();
+        if (level != null && !level.isClientSide) {
+            syncMicNetworkNow(level, worldPosition);
+        }
         syncToTrackingClients();
     }
 
@@ -158,6 +253,9 @@ public class MicrophoneBlockEntity extends BlockEntity implements IHaveGoggleInf
         tag.putString("SenderChannel", senderChannel);
         tag.putInt("Range", range);
         tag.putBoolean("IncludeUuid", includeUuid);
+        if (boundTerminal != null) {
+            tag.putLong("BoundTerminal", boundTerminal.asLong());
+        }
         tag.putString("LastSender", lastSender);
         tag.putString("LastMessage", lastMessage);
     }
@@ -169,6 +267,7 @@ public class MicrophoneBlockEntity extends BlockEntity implements IHaveGoggleInf
         if (tag.contains("SenderChannel")) this.senderChannel = tag.getString("SenderChannel");
         if (tag.contains("Range")) this.range = Math.max(4, Math.min(128, tag.getInt("Range")));
         this.includeUuid = tag.getBoolean("IncludeUuid");
+        this.boundTerminal = tag.contains("BoundTerminal") ? BlockPos.of(tag.getLong("BoundTerminal")) : null;
         this.lastSender = tag.getString("LastSender");
         this.lastMessage = tag.getString("LastMessage");
     }
