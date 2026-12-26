@@ -10,6 +10,9 @@ import com.minecart.create_electronic_revolution.wireless.WirelessNetworkManager
 
 import com.minecart.create_electronic_revolution.Config;
 import com.minecart.create_electronic_revolution.compat.CreateConnectedCompat;
+import com.minecart.create_electronic_revolution.compat.FibTurretCompat;
+import com.minecart.create_electronic_revolution.compat.NetMusicCompat;
+import com.minecart.create_electronic_revolution.compat.RefinedStorageCompat;
 import com.minecart.create_electronic_revolution.computer.graph.SimpleChannelBus;
 import com.minecart.create_electronic_revolution.init.ModBlockEntities;
 import com.simibubi.create.api.equipment.goggles.IHaveGoggleInformation;
@@ -102,7 +105,29 @@ public class NetworkConnectorBlockEntity extends BlockEntity
     public static final int MODE_ACTUATE_SPEAKER = 27;
     public static final int MODE_READ_DIR_CAP_PCT = 28;
     public static final int MODE_READ_DIR_TOTAL_STRESS = 29;
-    private static final int MODE_COUNT = 30;
+    // FIB 炮塔防御联动
+    public static final int MODE_READ_FIB_TURRET_COUNT = 30;
+    public static final int MODE_READ_FIB_TURRET_ENGAGING = 31;
+    public static final int MODE_READ_FIB_TURRET_AMMO = 32;
+    public static final int MODE_READ_FIB_TURRET_HEAT = 33;
+    public static final int MODE_READ_FIB_TURRET_ENERGY = 34;
+    public static final int MODE_ACTUATE_FIB_TURRET_FIRE = 35;
+    public static final int MODE_ACTUATE_FIB_TURRET_ROCKET = 36;
+    // 精致存储 (Refined Storage) 联动
+    public static final int MODE_READ_RS_ITEMS_TOTAL = 37;
+    public static final int MODE_READ_RS_ITEMS_TYPES = 38;
+    public static final int MODE_READ_RS_FLUID_TOTAL = 39;
+    public static final int MODE_READ_RS_ENERGY_PCT = 40;
+    public static final int MODE_READ_RS_ENERGY_USAGE = 41;
+    public static final int MODE_READ_RS_CRAFTING_TASKS = 42;
+    public static final int MODE_ACTUATE_RS_CANCEL_CRAFTING = 43;
+    // 网络音乐机 (Net Music) 联动
+    public static final int MODE_READ_NETMUSIC_PLAYING = 44;
+    public static final int MODE_READ_NETMUSIC_REMAINING = 45;
+    public static final int MODE_READ_NETMUSIC_HAS_CD = 46;
+    public static final int MODE_ACTUATE_NETMUSIC_PLAY = 47;
+    public static final int MODE_ACTUATE_NETMUSIC_LOOP = 48;
+    private static final int MODE_COUNT = 49;
 
     private static final String[] PRESET_FREQS = {
             "link_1", "link_2", "link_3", "link_4",
@@ -234,6 +259,12 @@ public class NetworkConnectorBlockEntity extends BlockEntity
             this.mode = MODE_READ_CLUTCH_TRIPPED;
         } else if (CreateConnectedCompat.isKineticBattery(targetBe)) {
             this.mode = MODE_READ_BATTERY_PCT;
+        } else if (FibTurretCompat.isFibTurretTarget(level, targetPos, targetBe)) {
+            this.mode = MODE_READ_FIB_TURRET_ENGAGING;
+        } else if (RefinedStorageCompat.isRefinedStorageBlockEntity(targetBe)) {
+            this.mode = MODE_READ_RS_ITEMS_TOTAL;
+        } else if (NetMusicCompat.isMusicPlayer(targetBe)) {
+            this.mode = MODE_ACTUATE_NETMUSIC_PLAY;
         } else if (targetBe instanceof DisplayMonitorBlockEntity || targetBe instanceof FlapDisplayBlockEntity || targetBe instanceof NixieTubeBlockEntity || targetBe instanceof SignBlockEntity) {
             this.mode = MODE_ACTUATE_DISPLAY;
         } else if (targetBe instanceof SpeedControllerBlockEntity) {
@@ -286,6 +317,17 @@ public class NetworkConnectorBlockEntity extends BlockEntity
             case MODE_ACTUATE_SPEAKER -> targetBe instanceof SpeakerBlockEntity;
             case MODE_READ_CLUTCH_TRIPPED, MODE_ACTUATE_CLUTCH_RESET -> CreateConnectedCompat.isOverstressClutch(targetBe);
             case MODE_READ_BATTERY_PCT, MODE_ACTUATE_BATTERY_DISCHARGE -> CreateConnectedCompat.isKineticBattery(targetBe);
+            case MODE_READ_FIB_TURRET_COUNT, MODE_READ_FIB_TURRET_ENGAGING, MODE_READ_FIB_TURRET_AMMO,
+                    MODE_READ_FIB_TURRET_HEAT, MODE_READ_FIB_TURRET_ENERGY,
+                    MODE_ACTUATE_FIB_TURRET_FIRE, MODE_ACTUATE_FIB_TURRET_ROCKET ->
+                    FibTurretCompat.isFibTurretTarget(level, targetPos, targetBe);
+            case MODE_READ_RS_ITEMS_TOTAL, MODE_READ_RS_ITEMS_TYPES, MODE_READ_RS_FLUID_TOTAL,
+                    MODE_READ_RS_ENERGY_PCT, MODE_READ_RS_ENERGY_USAGE, MODE_READ_RS_CRAFTING_TASKS,
+                    MODE_ACTUATE_RS_CANCEL_CRAFTING ->
+                    RefinedStorageCompat.isRefinedStorageBlockEntity(targetBe);
+            case MODE_READ_NETMUSIC_PLAYING, MODE_READ_NETMUSIC_REMAINING, MODE_READ_NETMUSIC_HAS_CD,
+                    MODE_ACTUATE_NETMUSIC_PLAY, MODE_ACTUATE_NETMUSIC_LOOP ->
+                    NetMusicCompat.isMusicPlayer(targetBe);
             case MODE_READ_STOCK_TOTAL, MODE_READ_STOCK_TYPES -> targetBe instanceof StockCheckingBlockEntity
                     || targetBe instanceof PackagerLinkBlockEntity;
             case MODE_ACTUATE_LOGISTICS_REQ -> targetBe instanceof RedstoneRequesterBlockEntity;
@@ -359,7 +401,10 @@ public class NetworkConnectorBlockEntity extends BlockEntity
     public boolean isActuatorMode() {
         return mode == MODE_ACTUATE_REDSTONE || mode == MODE_ACTUATE_TOGGLE
                 || mode == MODE_ACTUATE_SPEED_RPM || mode == MODE_ACTUATE_DISPLAY || mode == MODE_ACTUATE_LOGISTICS_REQ
-                || mode == MODE_ACTUATE_SPEAKER || mode == MODE_ACTUATE_CLUTCH_RESET || mode == MODE_ACTUATE_BATTERY_DISCHARGE;
+                || mode == MODE_ACTUATE_SPEAKER || mode == MODE_ACTUATE_CLUTCH_RESET || mode == MODE_ACTUATE_BATTERY_DISCHARGE
+                || mode == MODE_ACTUATE_FIB_TURRET_FIRE || mode == MODE_ACTUATE_FIB_TURRET_ROCKET
+                || mode == MODE_ACTUATE_RS_CANCEL_CRAFTING
+                || mode == MODE_ACTUATE_NETMUSIC_PLAY || mode == MODE_ACTUATE_NETMUSIC_LOOP;
     }
 
     public void setFrequency(String freq, @Nullable Player player) {
@@ -528,6 +573,31 @@ public class NetworkConnectorBlockEntity extends BlockEntity
                         CreateConnectedCompat.setBatteryDischargeMode(level, targetPos, level.getBlockEntity(targetPos), active);
                         lastActuateBool = active;
                     }
+                } else if (mode == MODE_ACTUATE_FIB_TURRET_FIRE) {
+                    if (SimpleChannelBus.hasValue(level, frequency)) {
+                        FibTurretCompat.setAutoFireEnabled(level, targetPos, level.getBlockEntity(targetPos), active);
+                        lastActuateBool = active;
+                    }
+                } else if (mode == MODE_ACTUATE_FIB_TURRET_ROCKET) {
+                    if (SimpleChannelBus.hasValue(level, frequency)) {
+                        FibTurretCompat.setAllowRocketEnabled(level, targetPos, level.getBlockEntity(targetPos), active);
+                        lastActuateBool = active;
+                    }
+                } else if (mode == MODE_ACTUATE_RS_CANCEL_CRAFTING) {
+                    if (active && !lastActuateBool) {
+                        RefinedStorageCompat.cancelAllCraftingTasks(level.getBlockEntity(targetPos));
+                    }
+                    lastActuateBool = active;
+                } else if (mode == MODE_ACTUATE_NETMUSIC_PLAY) {
+                    if (SimpleChannelBus.hasValue(level, frequency) && active != lastActuateBool) {
+                        NetMusicCompat.setPlaying(level, level.getBlockEntity(targetPos), active);
+                        lastActuateBool = active;
+                    }
+                } else if (mode == MODE_ACTUATE_NETMUSIC_LOOP) {
+                    if (SimpleChannelBus.hasValue(level, frequency) && active != lastActuateBool) {
+                        NetMusicCompat.setLoopEnabled(level, targetPos, level.getBlockEntity(targetPos), active);
+                        lastActuateBool = active;
+                    }
                 }
             } else {
                 nextVal = readAttachedDeviceInfo(level, pos, targetPos, facing);
@@ -611,6 +681,20 @@ public class NetworkConnectorBlockEntity extends BlockEntity
             }
             case MODE_READ_CLUTCH_TRIPPED -> CreateConnectedCompat.readClutchTripped(level, targetPos, targetBe);
             case MODE_READ_BATTERY_PCT -> CreateConnectedCompat.readBatteryChargePct(targetBe);
+            case MODE_READ_FIB_TURRET_COUNT -> FibTurretCompat.readTurretCount(level, targetPos, targetBe);
+            case MODE_READ_FIB_TURRET_ENGAGING -> FibTurretCompat.readEngagingTurretCount(level, targetPos, targetBe);
+            case MODE_READ_FIB_TURRET_AMMO -> FibTurretCompat.readTotalAmmo(level, targetPos, targetBe);
+            case MODE_READ_FIB_TURRET_HEAT -> FibTurretCompat.readMaxHeatPercent(level, targetPos, targetBe);
+            case MODE_READ_FIB_TURRET_ENERGY -> FibTurretCompat.readPowerPercent(level, targetPos, targetBe);
+            case MODE_READ_RS_ITEMS_TOTAL -> RefinedStorageCompat.readTotalItemCount(targetBe);
+            case MODE_READ_RS_ITEMS_TYPES -> RefinedStorageCompat.readItemTypeCount(targetBe);
+            case MODE_READ_RS_FLUID_TOTAL -> RefinedStorageCompat.readTotalFluidAmount(targetBe);
+            case MODE_READ_RS_ENERGY_PCT -> RefinedStorageCompat.readNetworkEnergyPercent(targetBe);
+            case MODE_READ_RS_ENERGY_USAGE -> RefinedStorageCompat.readNetworkEnergyUsage(targetBe);
+            case MODE_READ_RS_CRAFTING_TASKS -> RefinedStorageCompat.readCraftingTaskCount(targetBe);
+            case MODE_READ_NETMUSIC_PLAYING -> NetMusicCompat.readIsPlaying(targetBe);
+            case MODE_READ_NETMUSIC_REMAINING -> NetMusicCompat.readRemainingSeconds(targetBe);
+            case MODE_READ_NETMUSIC_HAS_CD -> NetMusicCompat.readHasCd(targetBe);
             case MODE_READ_OVERSTRESSED -> readKineticOverStressed(targetBe).orElse(0.0);
             case MODE_READ_SPEED_RPM -> readKineticSpeedRpm(targetBe).orElse(0.0);
             case MODE_READ_STOCK_TOTAL -> readCreateStockTotal(targetBe);
@@ -648,6 +732,13 @@ public class NetworkConnectorBlockEntity extends BlockEntity
         }
         try {
             BlockEntity be = level.getBlockEntity(targetPos);
+            if (RefinedStorageCompat.isRefinedStorageBlockEntity(be)) {
+                java.util.Map<String, Double> rsCounts = RefinedStorageCompat.collectStockSnapshot(be);
+                if (rsCounts != null) {
+                    SimpleChannelBus.writeStockSnapshot(level, channelName, rsCounts);
+                }
+                return;
+            }
             InventorySummary sum = null;
             if (be instanceof StockCheckingBlockEntity sc) {
                 sum = sc.getRecentSummary();
@@ -1077,6 +1168,25 @@ public class NetworkConnectorBlockEntity extends BlockEntity
             case MODE_ACTUATE_SPEAKER -> "gui.create_electronic_revolution.connector.mode_actuate_speaker";
             case MODE_READ_DIR_CAP_PCT -> "gui.create_electronic_revolution.connector.mode_dir_cap_pct";
             case MODE_READ_DIR_TOTAL_STRESS -> "gui.create_electronic_revolution.connector.mode_dir_total_stress";
+            case MODE_READ_FIB_TURRET_COUNT -> "gui.create_electronic_revolution.connector.mode_fib_turret_count";
+            case MODE_READ_FIB_TURRET_ENGAGING -> "gui.create_electronic_revolution.connector.mode_fib_turret_engaging";
+            case MODE_READ_FIB_TURRET_AMMO -> "gui.create_electronic_revolution.connector.mode_fib_turret_ammo";
+            case MODE_READ_FIB_TURRET_HEAT -> "gui.create_electronic_revolution.connector.mode_fib_turret_heat";
+            case MODE_READ_FIB_TURRET_ENERGY -> "gui.create_electronic_revolution.connector.mode_fib_turret_energy";
+            case MODE_ACTUATE_FIB_TURRET_FIRE -> "gui.create_electronic_revolution.connector.mode_fib_turret_fire";
+            case MODE_ACTUATE_FIB_TURRET_ROCKET -> "gui.create_electronic_revolution.connector.mode_fib_turret_rocket";
+            case MODE_READ_RS_ITEMS_TOTAL -> "gui.create_electronic_revolution.connector.mode_rs_items_total";
+            case MODE_READ_RS_ITEMS_TYPES -> "gui.create_electronic_revolution.connector.mode_rs_items_types";
+            case MODE_READ_RS_FLUID_TOTAL -> "gui.create_electronic_revolution.connector.mode_rs_fluid_total";
+            case MODE_READ_RS_ENERGY_PCT -> "gui.create_electronic_revolution.connector.mode_rs_energy_pct";
+            case MODE_READ_RS_ENERGY_USAGE -> "gui.create_electronic_revolution.connector.mode_rs_energy_usage";
+            case MODE_READ_RS_CRAFTING_TASKS -> "gui.create_electronic_revolution.connector.mode_rs_crafting_tasks";
+            case MODE_ACTUATE_RS_CANCEL_CRAFTING -> "gui.create_electronic_revolution.connector.mode_rs_cancel_crafting";
+            case MODE_READ_NETMUSIC_PLAYING -> "gui.create_electronic_revolution.connector.mode_netmusic_playing";
+            case MODE_READ_NETMUSIC_REMAINING -> "gui.create_electronic_revolution.connector.mode_netmusic_remaining";
+            case MODE_READ_NETMUSIC_HAS_CD -> "gui.create_electronic_revolution.connector.mode_netmusic_has_cd";
+            case MODE_ACTUATE_NETMUSIC_PLAY -> "gui.create_electronic_revolution.connector.mode_netmusic_play";
+            case MODE_ACTUATE_NETMUSIC_LOOP -> "gui.create_electronic_revolution.connector.mode_netmusic_loop";
             default -> "gui.create_electronic_revolution.connector.mode_auto_read";
         };
     }

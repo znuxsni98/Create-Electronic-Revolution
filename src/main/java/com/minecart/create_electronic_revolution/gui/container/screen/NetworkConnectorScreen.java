@@ -97,6 +97,40 @@ public class NetworkConnectorScreen extends Screen {
             ), true));
         }
 
+        if (be.isModeRecommendedForAttached(NetworkConnectorBlockEntity.MODE_READ_FIB_TURRET_COUNT)) {
+            groups.add(new SourceGroup("FIB 炮塔防御系统", List.of(
+                    new MetricOption(NetworkConnectorBlockEntity.MODE_READ_FIB_TURRET_ENGAGING, "接敌 / 开火炮塔数"),
+                    new MetricOption(NetworkConnectorBlockEntity.MODE_READ_FIB_TURRET_COUNT, "范围内炮塔总数"),
+                    new MetricOption(NetworkConnectorBlockEntity.MODE_READ_FIB_TURRET_AMMO, "炮塔总剩余弹药"),
+                    new MetricOption(NetworkConnectorBlockEntity.MODE_READ_FIB_TURRET_HEAT, "最高炮管热量 (%)"),
+                    new MetricOption(NetworkConnectorBlockEntity.MODE_READ_FIB_TURRET_ENERGY, "供电器 / 炮塔电量 (%)"),
+                    new MetricOption(NetworkConnectorBlockEntity.MODE_ACTUATE_FIB_TURRET_FIRE, "总控：自动开火开关 (0/1)"),
+                    new MetricOption(NetworkConnectorBlockEntity.MODE_ACTUATE_FIB_TURRET_ROCKET, "总控：允许发射导弹 (0/1)")
+            ), true));
+        }
+
+        if (be.isModeRecommendedForAttached(NetworkConnectorBlockEntity.MODE_READ_RS_ITEMS_TOTAL)) {
+            groups.add(new SourceGroup("精致存储网络 (RS)", List.of(
+                    new MetricOption(NetworkConnectorBlockEntity.MODE_READ_RS_ITEMS_TOTAL, "RS 全网物品总数"),
+                    new MetricOption(NetworkConnectorBlockEntity.MODE_READ_RS_ITEMS_TYPES, "RS 全网物品种类数"),
+                    new MetricOption(NetworkConnectorBlockEntity.MODE_READ_RS_FLUID_TOTAL, "RS 全网流体总量 (mB)"),
+                    new MetricOption(NetworkConnectorBlockEntity.MODE_READ_RS_ENERGY_PCT, "RS 网络电量占比 (%)"),
+                    new MetricOption(NetworkConnectorBlockEntity.MODE_READ_RS_ENERGY_USAGE, "RS 网络实时功耗 (FE/t)"),
+                    new MetricOption(NetworkConnectorBlockEntity.MODE_READ_RS_CRAFTING_TASKS, "RS 进行中合成任务数"),
+                    new MetricOption(NetworkConnectorBlockEntity.MODE_ACTUATE_RS_CANCEL_CRAFTING, "取消全部 RS 合成 (上升沿)")
+            ), true));
+        }
+
+        if (be.isModeRecommendedForAttached(NetworkConnectorBlockEntity.MODE_ACTUATE_NETMUSIC_PLAY)) {
+            groups.add(new SourceGroup("网络音乐机 (Net Music)", List.of(
+                    new MetricOption(NetworkConnectorBlockEntity.MODE_ACTUATE_NETMUSIC_PLAY, "远程播放 / 停止 (0/1)"),
+                    new MetricOption(NetworkConnectorBlockEntity.MODE_ACTUATE_NETMUSIC_LOOP, "远程单曲循环开关 (0/1)"),
+                    new MetricOption(NetworkConnectorBlockEntity.MODE_READ_NETMUSIC_PLAYING, "读取播放状态 (0/1)"),
+                    new MetricOption(NetworkConnectorBlockEntity.MODE_READ_NETMUSIC_REMAINING, "当前歌曲剩余秒数 (s)"),
+                    new MetricOption(NetworkConnectorBlockEntity.MODE_READ_NETMUSIC_HAS_CD, "是否装有唱片 (0/1)")
+            ), true));
+        }
+
 
         if (be.isModeRecommendedForAttached(NetworkConnectorBlockEntity.MODE_ACTUATE_SPEED_RPM)) {
             groups.add(new SourceGroup("转速控制器", List.of(
