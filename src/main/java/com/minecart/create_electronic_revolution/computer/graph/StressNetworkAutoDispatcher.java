@@ -20,6 +20,7 @@ final class StressNetworkAutoDispatcher {
     private static final long ADJUST_INTERVAL_TICKS = 10L;
     private static final long SHED_HOLD_TICKS = 60L;
     private static final long HEARTBEAT_LOG_TICKS = 100L;
+    private static final boolean DEBUG_LOG = false;
 
     private StressNetworkAutoDispatcher() {}
 
@@ -496,7 +497,8 @@ final class StressNetworkAutoDispatcher {
             eval.variables.put("_sub_active_" + c.index, c.activeAfterShed ? 1.0 : 0.0);
         }
 
-        // 6. 诊断日志：状态切换（启停/过载/切负荷/转速大幅变化）立即输出，正常运行每 100 tick 输出一次心跳
+        // 6. 诊断日志（默认关闭；排查时可将 DEBUG_LOG 设为 true）
+        if (!DEBUG_LOG) return;
         boolean stateChanged = (anyShed != prevAnyShed)
                 || ((eval.variables.getOrDefault("_main_prev_over", 0.0) >= 0.5) != mainOver);
         eval.variables.put("_main_prev_over", mainOver ? 1.0 : 0.0);
