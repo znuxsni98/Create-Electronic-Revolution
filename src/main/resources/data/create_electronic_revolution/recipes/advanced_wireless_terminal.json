@@ -1,0 +1,28 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "SAS",
+    "GWG",
+    "SMS"
+  ],
+  "key": {
+    "S": {
+      "item": "create:sturdy_sheet"
+    },
+    "A": {
+      "item": "create_electronic_revolution:amethyst_transistor"
+    },
+    "G": {
+      "item": "create:golden_sheet"
+    },
+    "W": {
+      "item": "create_electronic_revolution:wireless_terminal"
+    },
+    "M": {
+      "item": "create:precision_mechanism"
+    }
+  },
+  "result": {
+    "item": "create_electronic_revolution:advanced_wireless_terminal"
+  }
+}

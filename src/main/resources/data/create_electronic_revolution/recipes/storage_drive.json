@@ -1,0 +1,28 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "GAG",
+    "BMB",
+    "GRG"
+  ],
+  "key": {
+    "G": {
+      "item": "create:golden_sheet"
+    },
+    "A": {
+      "item": "create_electronic_revolution:amethyst_transistor"
+    },
+    "B": {
+      "item": "create:brass_sheet"
+    },
+    "M": {
+      "item": "create:precision_mechanism"
+    },
+    "R": {
+      "item": "minecraft:redstone_block"
+    }
+  },
+  "result": {
+    "item": "create_electronic_revolution:storage_drive"
+  }
+}

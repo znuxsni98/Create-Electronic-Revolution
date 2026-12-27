@@ -1,0 +1,25 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    " D ",
+    "ASA",
+    " N "
+  ],
+  "key": {
+    "D": {
+      "item": "create_electronic_revolution:thin_display_monitor"
+    },
+    "A": {
+      "item": "create:andesite_alloy"
+    },
+    "S": {
+      "item": "create:shaft"
+    },
+    "N": {
+      "item": "minecraft:iron_nugget"
+    }
+  },
+  "result": {
+    "item": "create_electronic_revolution:articulated_display"
+  }
+}

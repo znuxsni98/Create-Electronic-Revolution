@@ -1,0 +1,11 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "ingredients": [
+    {
+      "item": "create_electronic_revolution:control_console"
+    }
+  ],
+  "result": {
+    "item": "create_electronic_revolution:vertical_control_console"
+  }
+}

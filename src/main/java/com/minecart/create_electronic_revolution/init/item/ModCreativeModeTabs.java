@@ -57,6 +57,7 @@ public class ModCreativeModeTabs {
                         output.accept(ModBlocks.WIRELESS_TERMINAL.get());
                         output.accept(ModBlocks.ADVANCED_WIRELESS_TERMINAL.get());
                         // 电子元件与预设硬盘
+                        output.accept(ModItems.POLISHED_AMETHYST.get());
                         output.accept(ModItems.AMETHYST_TRANSISTOR.get());
                         output.accept(ModItems.STORAGE_DRIVE.get());
                         output.accept(ModItems.PROGRAM_DISK.get());

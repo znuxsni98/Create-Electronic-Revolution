@@ -22,6 +22,10 @@ public class ModItems {
     public static final DeferredRegister<Item> ITEMS =
             DeferredRegister.create(ForgeRegistries.ITEMS, CreateElectronicRevolution.MOD_ID);
 
+    public static final RegistryObject<Item> POLISHED_AMETHYST = ITEMS.register(
+            "polished_amethyst",
+            () -> new Item(new Item.Properties()));
+
     public static final RegistryObject<Item> AMETHYST_TRANSISTOR = ITEMS.register(
             "amethyst_transistor",
             () -> new AmethystTransistorItem(new Item.Properties()));

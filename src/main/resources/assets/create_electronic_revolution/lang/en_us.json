@@ -405,5 +405,6 @@
   "gui.create_electronic_revolution.connector.mode_netmusic_remaining": "Mode: [Net Music] Remaining Seconds (s)",
   "gui.create_electronic_revolution.connector.mode_netmusic_has_cd": "Mode: [Net Music] Has Music CD (0/1)",
   "gui.create_electronic_revolution.connector.mode_netmusic_play": "Mode: [Net Music] Remote Play / Stop (0/1)",
-  "gui.create_electronic_revolution.connector.mode_netmusic_loop": "Mode: [Net Music] Toggle Single Loop (0/1)"
+  "gui.create_electronic_revolution.connector.mode_netmusic_loop": "Mode: [Net Music] Toggle Single Loop (0/1)",
+  "item.create_electronic_revolution.polished_amethyst": "Polished Amethyst"
 }

@@ -1,0 +1,26 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "SES",
+    "IRI",
+    "   "
+  ],
+  "key": {
+    "S": {
+      "item": "create_electronic_revolution:solid_cable"
+    },
+    "E": {
+      "item": "create:electron_tube"
+    },
+    "I": {
+      "item": "create:iron_sheet"
+    },
+    "R": {
+      "item": "minecraft:redstone"
+    }
+  },
+  "result": {
+    "item": "create_electronic_revolution:connection_panel",
+    "count": 2
+  }
+}

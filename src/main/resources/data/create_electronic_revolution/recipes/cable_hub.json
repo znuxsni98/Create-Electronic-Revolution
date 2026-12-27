@@ -1,0 +1,25 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "SES",
+    "ICI",
+    "SSS"
+  ],
+  "key": {
+    "S": {
+      "item": "create_electronic_revolution:solid_cable"
+    },
+    "E": {
+      "item": "create:electron_tube"
+    },
+    "I": {
+      "item": "create:iron_sheet"
+    },
+    "C": {
+      "item": "create:andesite_casing"
+    }
+  },
+  "result": {
+    "item": "create_electronic_revolution:cable_hub"
+  }
+}

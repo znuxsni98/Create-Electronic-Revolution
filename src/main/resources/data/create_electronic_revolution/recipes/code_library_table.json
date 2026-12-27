@@ -1,0 +1,28 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "BPB",
+    "LDL",
+    "SSS"
+  ],
+  "key": {
+    "B": {
+      "item": "create:brass_sheet"
+    },
+    "P": {
+      "item": "create:crafting_blueprint"
+    },
+    "L": {
+      "item": "minecraft:bookshelf"
+    },
+    "D": {
+      "item": "create_electronic_revolution:disk_writer"
+    },
+    "S": {
+      "item": "create_electronic_revolution:program_disk"
+    }
+  },
+  "result": {
+    "item": "create_electronic_revolution:code_library_table"
+  }
+}

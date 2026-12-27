@@ -1,0 +1,31 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "BPB",
+    "QCQ",
+    "RSR"
+  ],
+  "key": {
+    "B": {
+      "item": "create:brass_sheet"
+    },
+    "P": {
+      "item": "create:propeller"
+    },
+    "Q": {
+      "item": "minecraft:note_block"
+    },
+    "C": {
+      "item": "create:copper_casing"
+    },
+    "R": {
+      "item": "minecraft:redstone"
+    },
+    "S": {
+      "item": "create:shaft"
+    }
+  },
+  "result": {
+    "item": "create_electronic_revolution:air_raid_siren"
+  }
+}

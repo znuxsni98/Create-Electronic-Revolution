@@ -1,0 +1,28 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "IBI",
+    "QCE",
+    "III"
+  ],
+  "key": {
+    "I": {
+      "item": "create:iron_sheet"
+    },
+    "B": {
+      "item": "minecraft:iron_bars"
+    },
+    "Q": {
+      "item": "minecraft:note_block"
+    },
+    "C": {
+      "item": "create:andesite_casing"
+    },
+    "E": {
+      "item": "create:electron_tube"
+    }
+  },
+  "result": {
+    "item": "create_electronic_revolution:speaker"
+  }
+}

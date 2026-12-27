@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "P",
+    "I"
+  ],
+  "key": {
+    "P": {
+      "item": "create_electronic_revolution:polished_amethyst"
+    },
+    "I": {
+      "item": "create:iron_sheet"
+    }
+  },
+  "result": {
+    "item": "create_electronic_revolution:amethyst_transistor"
+  }
+}

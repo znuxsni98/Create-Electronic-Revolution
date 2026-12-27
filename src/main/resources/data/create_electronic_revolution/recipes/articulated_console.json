@@ -1,0 +1,25 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    " V ",
+    "ASA",
+    " N "
+  ],
+  "key": {
+    "V": {
+      "item": "create_electronic_revolution:vertical_control_console"
+    },
+    "A": {
+      "item": "create:andesite_alloy"
+    },
+    "S": {
+      "item": "create:shaft"
+    },
+    "N": {
+      "item": "minecraft:iron_nugget"
+    }
+  },
+  "result": {
+    "item": "create_electronic_revolution:articulated_console"
+  }
+}

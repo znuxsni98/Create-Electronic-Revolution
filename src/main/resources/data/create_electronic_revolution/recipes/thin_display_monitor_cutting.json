@@ -1,0 +1,15 @@
+{
+  "type": "create:cutting",
+  "ingredients": [
+    {
+      "item": "create_electronic_revolution:display_monitor"
+    }
+  ],
+  "results": [
+    {
+      "item": "create_electronic_revolution:thin_display_monitor",
+      "count": 2
+    }
+  ],
+  "processingTime": 50
+}
