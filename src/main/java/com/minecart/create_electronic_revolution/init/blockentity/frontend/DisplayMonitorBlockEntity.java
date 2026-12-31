@@ -850,7 +850,8 @@ public class DisplayMonitorBlockEntity extends BlockEntity implements IHaveGoggl
         this.gfxCmds.clear();
         if (tag.contains("GfxCmds", Tag.TAG_LIST)) {
             ListTag gl = tag.getList("GfxCmds", Tag.TAG_COMPOUND);
-            for (int i = 0; i < gl.size(); i++) this.gfxCmds.add(SimpleChannelBus.GfxDrawCmd.fromNbt(gl.getCompound(i)));
+            int gfxLimit = Math.min(256, gl.size());
+            for (int i = 0; i < gfxLimit; i++) this.gfxCmds.add(SimpleChannelBus.GfxDrawCmd.fromNbt(gl.getCompound(i)));
         }
         if (tag.contains("Rows", Tag.TAG_LIST)) {
             this.rows.clear();

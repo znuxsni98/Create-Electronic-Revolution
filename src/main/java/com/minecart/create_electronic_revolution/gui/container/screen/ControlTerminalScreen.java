@@ -1809,6 +1809,7 @@ public class ControlTerminalScreen extends AbstractContainerScreen<ControlTermin
 
     @Override
     public void removed() {
+        commitTextEditIfOpen();
         saveCurrentViewport();
         super.removed();
     }

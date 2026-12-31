@@ -267,7 +267,7 @@ public class SpeakerScreen extends Screen {
                 + (lowPwr ? " [缺电]" : "");
         g.drawString(this.font, pwrStr, rx, ry + 132, lowPwr ? 0xFFFF6B6B : 0xFF8BE9FD, false);
 
-        g.drawString(this.font, "将 .wav 放入音频目录后点刷新即可", rx, ry + 169, 0xFF7D8B99, false);
+        g.drawString(this.font, Component.translatable("gui.create_electronic_revolution.speaker.audio_hint"), rx, ry + 169, 0xFF7D8B99, false);
 
         super.render(g, mouseX, mouseY, partialTick);
     }

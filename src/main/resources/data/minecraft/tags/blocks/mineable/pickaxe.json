@@ -14,6 +14,8 @@
     "create_electronic_revolution:speaker",
     "create_electronic_revolution:air_raid_siren",
     "create_electronic_revolution:warning_beacon",
+    "create_electronic_revolution:control_console",
+    "create_electronic_revolution:display_monitor",
     "create_electronic_revolution:vertical_control_console",
     "create_electronic_revolution:microphone",
     "create_electronic_revolution:code_library_table",

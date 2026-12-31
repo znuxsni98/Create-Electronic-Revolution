@@ -801,11 +801,12 @@ public final class CassieVoiceEngine {
                 pb.environment().put("CER_TTS_TEXT", key);
                 pb.environment().put("CER_TTS_OUT", tmpWav.toAbsolutePath().toString());
             } else if (os.contains("mac")) {
-                pb = new ProcessBuilder("say", "-r", "145", "-o", tmpWav.toAbsolutePath().toString(), "--data-format=LEI16@22050", key);
+                pb = new ProcessBuilder("say", "-r", "145", "-o", tmpWav.toAbsolutePath().toString(), "--data-format=LEI16@22050", "--", key);
             } else {
-                pb = new ProcessBuilder("espeak-ng", "-v", "en+m3", "-p", "36", "-s", "135", "-w", tmpWav.toAbsolutePath().toString(), key);
+                pb = new ProcessBuilder("espeak-ng", "-v", "en+m3", "-p", "36", "-s", "135", "-w", tmpWav.toAbsolutePath().toString(), "--", key);
             }
             pb.redirectErrorStream(true);
+            pb.redirectOutput(ProcessBuilder.Redirect.DISCARD);
             Process proc = pb.start();
             boolean finished = proc.waitFor(4500L, java.util.concurrent.TimeUnit.MILLISECONDS);
             if (!finished) {

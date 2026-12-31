@@ -49,6 +49,9 @@ public class GraphEvaluator {
     double[] fileCallResults = new double[]{0.0, 0.0, 0.0};
     ProjectFileTree rootProjectTree = null;
     final Map<String, Integer> fileCallNbtHash = new HashMap<>();
+    private final Map<String, net.minecraft.nbt.CompoundTag> fileCallNbtRefCache = new HashMap<>();
+    private final Map<String, NodeGraph> fileCallGraphCache = new HashMap<>();
+    private final Map<String, Boolean> fileCallHasFileInputCache = new HashMap<>();
     int callDepth = 0;
     final Map<Integer, double[]> lastMultiOutputs = new HashMap<>();
     private final Map<Integer, Integer> lastRedstoneByNode = new HashMap<>();
@@ -296,6 +299,9 @@ public class GraphEvaluator {
     }
 
     public void resetRuntime() {
+        fileCallNbtRefCache.clear();
+        fileCallGraphCache.clear();
+        fileCallHasFileInputCache.clear();
         nodeInputs.clear();
         lastOutputs.clear();
         lastMultiOutputs.clear();
@@ -381,26 +387,35 @@ public class GraphEvaluator {
             if (e == null || e.folder || e.id.equals(activeId)) continue;
             if (e.graphNbt == null || e.graphNbt.isEmpty()) continue;
             if (e.parentId != null && managedFolderIds.contains(e.parentId)) continue;
-            NodeGraph other = NodeGraph.fromNbt(e.graphNbt);
-            if (other.isEmpty()) continue;
-            boolean isCallableSub = false;
-            for (GraphNode n : other.getNodes()) {
-                if (n.type == NodeType.FILE_INPUT) {
-                    isCallableSub = true;
-                    break;
-                }
-            }
-            if (isCallableSub) continue;
-
             String bgKey = "bg_file_" + e.id;
+            net.minecraft.nbt.CompoundTag prevRef = fileCallNbtRefCache.get(bgKey);
+            NodeGraph other = fileCallGraphCache.get(bgKey);
+            boolean nbtChanged = (other == null || prevRef != e.graphNbt);
+            if (nbtChanged) {
+                other = NodeGraph.fromNbt(e.graphNbt);
+                boolean hasFileInput = false;
+                for (GraphNode n : other.getNodes()) {
+                    if (n.type == NodeType.FILE_INPUT) {
+                        hasFileInput = true;
+                        break;
+                    }
+                }
+                fileCallNbtRefCache.put(bgKey, e.graphNbt);
+                fileCallGraphCache.put(bgKey, other);
+                fileCallHasFileInputCache.put(bgKey, hasFileInput);
+            }
+            if (other.isEmpty() || Boolean.TRUE.equals(fileCallHasFileInputCache.get(bgKey))) continue;
+
             GraphEvaluator bgEval = fileCallEvaluators.computeIfAbsent(bgKey, k -> new GraphEvaluator());
             bgEval.callDepth = 1;
             bgEval.rootProjectTree = tree;
-            int nbtHash = e.graphNbt.hashCode();
-            Integer prevHash = fileCallNbtHash.get(bgKey);
-            if (prevHash == null || prevHash != nbtHash || !bgEval.initialized) {
-                bgEval.recompile(other);
-                fileCallNbtHash.put(bgKey, nbtHash);
+            if (nbtChanged || !bgEval.initialized) {
+                int nbtHash = e.graphNbt.hashCode();
+                Integer prevHash = fileCallNbtHash.get(bgKey);
+                if (prevHash == null || prevHash != nbtHash || !bgEval.initialized) {
+                    bgEval.recompile(other);
+                    fileCallNbtHash.put(bgKey, nbtHash);
+                }
             }
             for (Map.Entry<String, Double> ve : other.getDeclaredVariables().entrySet()) {
                 bgEval.variables.putIfAbsent(ve.getKey(), ve.getValue());
@@ -578,11 +593,17 @@ public class GraphEvaluator {
                 }
                 multiOut = new double[]{0.0};
             } else if (node.type == NodeType.SUBGRAPH && node.subGraph != null) {
+                if (this.callDepth >= 8) {
+                    int outCount = Math.max(1, node.subOutputBindings.size());
+                    multiOut = new double[outCount];
+                } else {
                 GraphEvaluator child = subEvaluators.computeIfAbsent(node.id, k -> {
                     GraphEvaluator ev = new GraphEvaluator();
                     ev.recompile(node.subGraph);
                     return ev;
                 });
+                child.callDepth = this.callDepth + 1;
+                child.rootProjectTree = this.rootProjectTree;
                 // 共享变量表引用视图：先同步父图变量，执行后再写回
                 child.variables.putAll(this.variables);
 
@@ -605,6 +626,7 @@ public class GraphEvaluator {
                             ? innerVals[bind[1]]
                             : child.lastOutputs.getOrDefault(bind[0], 0.0);
                     multiOut[i] = Double.isFinite(v) ? v : 0.0;
+                }
                 }
             } else if (node.type == NodeType.OUTPUT_DISPLAY) {
                 double val = (in.length > 0 && Double.isFinite(in[0])) ? in[0] : 0.0;
@@ -1500,16 +1522,25 @@ public class GraphEvaluator {
         if (target == null || target.graphNbt == null || target.graphNbt.isEmpty()) {
             return new double[]{0.0, 0.0, 0.0};
         }
-        NodeGraph sub = NodeGraph.fromNbt(target.graphNbt);
         String callKey = target.id + "#" + node.id;
+        net.minecraft.nbt.CompoundTag prevRef = fileCallNbtRefCache.get(callKey);
+        NodeGraph sub = fileCallGraphCache.get(callKey);
+        boolean nbtChanged = (sub == null || prevRef != target.graphNbt);
+        if (nbtChanged) {
+            sub = NodeGraph.fromNbt(target.graphNbt);
+            fileCallNbtRefCache.put(callKey, target.graphNbt);
+            fileCallGraphCache.put(callKey, sub);
+        }
         GraphEvaluator subEval = fileCallEvaluators.computeIfAbsent(callKey, k -> new GraphEvaluator());
         subEval.callDepth = this.callDepth + 1;
         subEval.rootProjectTree = tree;
-        int nbtHash = target.graphNbt.hashCode();
-        Integer prevHash = fileCallNbtHash.get(callKey);
-        if (prevHash == null || prevHash != nbtHash || !subEval.initialized) {
-            subEval.recompile(sub);
-            fileCallNbtHash.put(callKey, nbtHash);
+        if (nbtChanged || !subEval.initialized) {
+            int nbtHash = target.graphNbt.hashCode();
+            Integer prevHash = fileCallNbtHash.get(callKey);
+            if (prevHash == null || prevHash != nbtHash || !subEval.initialized) {
+                subEval.recompile(sub);
+                fileCallNbtHash.put(callKey, nbtHash);
+            }
         }
         subEval.variables.putAll(this.variables);
         subEval.internalBus.putAll(this.internalBus);

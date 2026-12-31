@@ -733,7 +733,8 @@ public class NodeGraph {
         }
         int maxId = 0;
         ListTag nodeList = tag.getList("Nodes", Tag.TAG_COMPOUND);
-        for (int i = 0; i < nodeList.size(); i++) {
+        int nodeLimit = Math.min(4096, nodeList.size());
+        for (int i = 0; i < nodeLimit; i++) {
             GraphNode node = GraphNode.fromNbt(nodeList.getCompound(i));
             graph.nodes.add(node);
             if (node.id > maxId) {
@@ -744,12 +745,14 @@ public class NodeGraph {
         graph.nextModuleId = Math.max(1, tag.getInt("NextModuleId"));
 
         ListTag wireList = tag.getList("Wires", Tag.TAG_COMPOUND);
-        for (int i = 0; i < wireList.size(); i++) {
+        int wireLimit = Math.min(16384, wireList.size());
+        for (int i = 0; i < wireLimit; i++) {
             graph.wires.add(GraphWire.fromNbt(wireList.getCompound(i)));
         }
         int maxBoxId = 0;
         ListTag boxList = tag.getList("LabelBoxes", Tag.TAG_COMPOUND);
-        for (int i = 0; i < boxList.size(); i++) {
+        int boxLimit = Math.min(1024, boxList.size());
+        for (int i = 0; i < boxLimit; i++) {
             LabelBox box = LabelBox.fromNbt(boxList.getCompound(i));
             graph.labelBoxes.add(box);
             if (box.id > maxBoxId) maxBoxId = box.id;
@@ -758,7 +761,8 @@ public class NodeGraph {
 
         int maxNoteId = 0;
         ListTag noteList = tag.getList("StickyNotes", Tag.TAG_COMPOUND);
-        for (int i = 0; i < noteList.size(); i++) {
+        int noteLimit = Math.min(1024, noteList.size());
+        for (int i = 0; i < noteLimit; i++) {
             StickyNote note = StickyNote.fromNbt(noteList.getCompound(i));
             graph.stickyNotes.add(note);
             if (note.id > maxNoteId) maxNoteId = note.id;
@@ -766,7 +770,8 @@ public class NodeGraph {
         graph.nextStickyNoteId = Math.max(tag.getInt("NextStickyNoteId"), maxNoteId + 1);
 
         ListTag libList = tag.getList("ModuleLibrary", Tag.TAG_COMPOUND);
-        for (int i = 0; i < libList.size(); i++) {
+        int libLimit = Math.min(512, libList.size());
+        for (int i = 0; i < libLimit; i++) {
             GraphNode mod = GraphNode.fromNbt(libList.getCompound(i));
             mod.id = 0;
             graph.moduleLibrary.add(mod);

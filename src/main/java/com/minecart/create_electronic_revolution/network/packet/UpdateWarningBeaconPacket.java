@@ -71,6 +71,7 @@ public class UpdateWarningBeaconPacket {
         ctx.enqueueWork(() -> {
             ServerPlayer player = ctx.getSender();
             if (player == null) return;
+            if (!player.level().isLoaded(pos)) return;
             if (player.distanceToSqr(pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5) > 100.0) return;
             BlockEntity be = player.level().getBlockEntity(pos);
             if (be instanceof WarningBeaconBlockEntity beacon) {

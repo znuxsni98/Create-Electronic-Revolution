@@ -406,5 +406,21 @@
   "gui.create_electronic_revolution.connector.mode_netmusic_has_cd": "Mode: [Net Music] Has Music CD (0/1)",
   "gui.create_electronic_revolution.connector.mode_netmusic_play": "Mode: [Net Music] Remote Play / Stop (0/1)",
   "gui.create_electronic_revolution.connector.mode_netmusic_loop": "Mode: [Net Music] Toggle Single Loop (0/1)",
-  "item.create_electronic_revolution.polished_amethyst": "Polished Amethyst"
+  "item.create_electronic_revolution.polished_amethyst": "Polished Amethyst",
+  "gui.create_electronic_revolution.button.cancel_pack": "Cancel",
+  "gui.create_electronic_revolution.button.edit_short": "Edit",
+  "gui.create_electronic_revolution.button.finish_pack": "Done",
+  "gui.create_electronic_revolution.button.mode_edit": "Edit",
+  "gui.create_electronic_revolution.button.mode_route": "Route",
+  "gui.create_electronic_revolution.button.new_module": "+ New Module",
+  "gui.create_electronic_revolution.node.sub_input": "Module Input",
+  "gui.create_electronic_revolution.node.sub_output": "Module Output",
+  "gui.create_electronic_revolution.node.var_get": "Get Variable",
+  "gui.create_electronic_revolution.node.var_set": "Set Variable",
+  "gui.create_electronic_revolution.node_cat.module": "Modules",
+  "gui.create_electronic_revolution.toast.const_fused": "Constant fused into operation node",
+  "gui.create_electronic_revolution.toast.editing_module": "Editing module internals (click Done to save)",
+  "gui.create_electronic_revolution.toast.module_saved": "Module saved to left [Modules] palette",
+  "gui.create_electronic_revolution.toast.route_hint": "Route mode: click wire to add bend, drag to adjust, right-click to remove",
+  "gui.create_electronic_revolution.speaker.audio_hint": "Drop .wav files into the audio folder and click Refresh"
 }

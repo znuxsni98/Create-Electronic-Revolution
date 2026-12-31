@@ -32,7 +32,7 @@ public class UpdateDisplayMonitorPacket {
         this.pos = buf.readBlockPos();
         this.title = buf.readUtf(64);
         this.themeIndex = buf.readVarInt();
-        int count = Math.min(DisplayMonitorBlockEntity.MAX_ROWS, buf.readVarInt());
+        int count = Math.max(0, Math.min(DisplayMonitorBlockEntity.MAX_ROWS, buf.readVarInt()));
         List<DisplayMonitorBlockEntity.MonitorRow> list = new ArrayList<>(count);
         for (int i = 0; i < count; i++) {
             String label = buf.readUtf(32);

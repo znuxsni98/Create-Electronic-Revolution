@@ -421,5 +421,6 @@
   "gui.create_electronic_revolution.connector.mode_netmusic_has_cd": "模式：[网络音乐机] 是否装有唱片 (0/1)",
   "gui.create_electronic_revolution.connector.mode_netmusic_play": "模式：[网络音乐机] 远程播放 / 停止 (0/1)",
   "gui.create_electronic_revolution.connector.mode_netmusic_loop": "模式：[网络音乐机] 远程单曲循环开关 (0/1)",
-  "item.create_electronic_revolution.polished_amethyst": "磨制紫水晶"
+  "item.create_electronic_revolution.polished_amethyst": "磨制紫水晶",
+  "gui.create_electronic_revolution.speaker.audio_hint": "将 .wav 放入音频目录后点刷新即可"
 }

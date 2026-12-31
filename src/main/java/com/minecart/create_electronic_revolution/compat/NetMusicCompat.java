@@ -12,6 +12,8 @@ import net.minecraftforge.items.IItemHandler;
 import org.jetbrains.annotations.Nullable;
 
 import java.lang.reflect.Method;
+import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * 《网络音乐机（Net Music）》1.20.1 可选软兼容桥接层：
@@ -126,11 +128,21 @@ public final class NetMusicCompat {
         return ItemStack.EMPTY;
     }
 
+    private static final ConcurrentHashMap<String, Optional<Method>> METHOD_CACHE = new ConcurrentHashMap<>();
+
     @Nullable
     private static Object invokeNoArg(Object target, String methodName) {
         try {
-            Method m = target.getClass().getMethod(methodName);
-            return m.invoke(target);
+            Class<?> cls = target.getClass();
+            String key = cls.getName() + "#" + methodName + "()";
+            Optional<Method> opt = METHOD_CACHE.computeIfAbsent(key, k -> {
+                try {
+                    return Optional.of(cls.getMethod(methodName));
+                } catch (Throwable ignored) {
+                    return Optional.empty();
+                }
+            });
+            return opt.isPresent() ? opt.get().invoke(target) : null;
         } catch (Throwable ignored) {
             return null;
         }

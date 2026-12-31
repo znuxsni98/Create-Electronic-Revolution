@@ -32,7 +32,7 @@ public class UpdateControlConsolePacket {
     public UpdateControlConsolePacket(FriendlyByteBuf buf) {
         this.pos = buf.readBlockPos();
         this.title = buf.readUtf(64);
-        int count = Math.min(128, buf.readVarInt());
+        int count = Math.max(0, Math.min(128, buf.readVarInt()));
         List<ControlConsoleBlockEntity.ConsoleWidget> list = new ArrayList<>(count);
         for (int i = 0; i < count; i++) {
             int id = buf.readVarInt();

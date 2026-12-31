@@ -3,6 +3,7 @@ package com.minecart.create_electronic_revolution.init.blockentity.frontend;
 import com.minecart.create_electronic_revolution.client.audio.CustomAudioManager;
 import com.minecart.create_electronic_revolution.computer.graph.SimpleChannelBus;
 import com.minecart.create_electronic_revolution.init.ModBlockEntities;
+import com.minecart.create_electronic_revolution.init.sound.AudioPresetConstants;
 import com.minecart.create_electronic_revolution.init.block.custom.frontend.WarningBeaconBlock;
 import com.simibubi.create.api.equipment.goggles.IHaveGoggleInformation;
 import net.minecraft.ChatFormatting;
@@ -125,14 +126,16 @@ public class WarningBeaconBlockEntity extends BlockEntity implements IHaveGoggle
     public void applyConfig(String channel, double threshold, int presetIndex, int colorIndex,
                             float spinSpeed, boolean strobe, boolean forceOn, int soundMode, float soundVolume) {
         this.channel = channel == null ? "" : channel.trim();
-        this.threshold = threshold;
+        this.threshold = Double.isFinite(threshold) ? threshold : 0.5;
         this.presetIndex = Math.max(0, Math.min(PRESET_NAMES.length - 1, presetIndex));
         this.colorIndex = Math.floorMod(colorIndex, COLOR_PALETTE.length);
-        this.spinSpeed = Math.max(4.0F, Math.min(32.0F, spinSpeed));
+        float safeSpin = Float.isFinite(spinSpeed) ? spinSpeed : 16.0F;
+        this.spinSpeed = Math.max(4.0F, Math.min(32.0F, safeSpin));
         this.strobe = strobe;
         this.forceOn = forceOn;
-        this.soundMode = Math.max(0, Math.min(CustomAudioManager.BEACON_SOUND_NAMES.length - 1, soundMode));
-        this.soundVolume = Math.max(0.05F, Math.min(1.5F, soundVolume));
+        this.soundMode = Math.max(0, Math.min(AudioPresetConstants.BEACON_SOUND_NAMES.length - 1, soundMode));
+        float safeVol = Float.isFinite(soundVolume) ? soundVolume : 0.85F;
+        this.soundVolume = Math.max(0.05F, Math.min(1.5F, safeVol));
         setChanged();
         syncToClient();
     }
@@ -187,11 +190,11 @@ public class WarningBeaconBlockEntity extends BlockEntity implements IHaveGoggle
         tooltip.add(Component.literal("    旋转警报灯（预制设施警报）").withStyle(ChatFormatting.GOLD));
         tooltip.add(Component.literal("    预制模式: " + PRESET_NAMES[Math.floorMod(presetIndex, PRESET_NAMES.length)])
                 .withStyle(ChatFormatting.YELLOW));
-        int smIdx = Math.max(0, Math.min(CustomAudioManager.BEACON_SOUND_NAMES.length - 1, soundMode));
+        int smIdx = Math.max(0, Math.min(AudioPresetConstants.BEACON_SOUND_NAMES.length - 1, soundMode));
         tooltip.add(Component.literal("    触发频道: " + (channel.isEmpty() ? "仅红石触发" : channel)
                         + " | 颜色: " + COLOR_NAMES[Math.floorMod(colorIndex, COLOR_NAMES.length)])
                 .withStyle(ChatFormatting.AQUA));
-        tooltip.add(Component.literal("    伴随警报声: " + CustomAudioManager.BEACON_SOUND_NAMES[smIdx])
+        tooltip.add(Component.literal("    伴随警报声: " + AudioPresetConstants.BEACON_SOUND_NAMES[smIdx])
                 .withStyle(ChatFormatting.GRAY));
         tooltip.add(Component.literal("    状态: " + (active ? "警报闪烁旋转中" : "待机"))
                 .withStyle(active ? ChatFormatting.RED : ChatFormatting.GRAY));
@@ -232,7 +235,7 @@ public class WarningBeaconBlockEntity extends BlockEntity implements IHaveGoggle
         strobe = tag.contains("Strobe") ? tag.getBoolean("Strobe") : true;
         forceOn = tag.getBoolean("ForceOn");
         if (tag.contains("SoundMode")) {
-            soundMode = Math.max(0, Math.min(CustomAudioManager.BEACON_SOUND_NAMES.length - 1, tag.getInt("SoundMode")));
+            soundMode = Math.max(0, Math.min(AudioPresetConstants.BEACON_SOUND_NAMES.length - 1, tag.getInt("SoundMode")));
         }
         if (tag.contains("SoundVolume")) {
             soundVolume = Math.max(0.05F, Math.min(1.5F, tag.getFloat("SoundVolume")));

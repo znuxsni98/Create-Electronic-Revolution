@@ -339,6 +339,25 @@ public final class WirelessNetworkManager {
             return false;
         }
         BlockPos anchor = resolveAnchor(level, terminalPos);
+        // 安全校验：目标设备必须已归属该主机，或处于该主机电波中枢/中继站的合法覆盖范围内，防止跨维度任意坐标劫持
+        Map<BlockPos, Map<BlockPos, NetworkDeviceInfo>> dimMap = DEVICES_BY_TERMINAL.get(level.dimension());
+        boolean alreadyBoundHere = dimMap != null && dimMap.get(anchor) != null && dimMap.get(anchor).containsKey(devicePos);
+        if (!alreadyBoundHere) {
+            boolean reachable = false;
+            Map<BlockPos, Set<BlockPos>> hubDim = HUBS_BY_TERMINAL.get(level.dimension());
+            Set<BlockPos> hubs = hubDim != null ? hubDim.get(anchor) : null;
+            if (hubs != null && !hubs.isEmpty()) {
+                int hubRange = Config.SPEC.isLoaded() ? Config.RADIO_HUB_RANGE.get() : 96;
+                reachable = checkReachableFromAnchors(level, anchor, hubs, devicePos, hubRange).inRange();
+            }
+            if (!reachable) {
+                int devRange = Config.SPEC.isLoaded() ? Config.WIRELESS_RELAY_RANGE.get() : 64;
+                reachable = checkLink(level, anchor, devicePos, devRange).inRange();
+            }
+            if (!reachable) {
+                return false;
+            }
+        }
         BlockEntity targetBe = level.getBlockEntity(devicePos);
         if (targetBe instanceof NetworkConnectorItem.IWirelessBindable bindable) {
             bindable.bindToTerminal(anchor);

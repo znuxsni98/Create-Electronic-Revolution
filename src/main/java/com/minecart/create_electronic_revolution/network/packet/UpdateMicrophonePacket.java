@@ -48,6 +48,7 @@ public class UpdateMicrophonePacket {
         ctx.enqueueWork(() -> {
             ServerPlayer player = ctx.getSender();
             if (player == null || player.level() == null) return;
+            if (!player.level().isLoaded(pos)) return;
             if (player.distanceToSqr(pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5) > 64.0) return;
             if (player.level().getBlockEntity(pos) instanceof MicrophoneBlockEntity mic) {
                 mic.applyConfig(channelName, senderChannel, range, includeUuid);

@@ -42,6 +42,7 @@ public class UpdateArticulatedMountPacket {
         ctx.enqueueWork(() -> {
             ServerPlayer player = ctx.getSender();
             if (player == null) return;
+            if (!player.level().isLoaded(msg.pos)) return;
             if (player.distanceToSqr(msg.pos.getX() + 0.5, msg.pos.getY() + 0.5, msg.pos.getZ() + 0.5) > 144.0) {
                 return;
             }

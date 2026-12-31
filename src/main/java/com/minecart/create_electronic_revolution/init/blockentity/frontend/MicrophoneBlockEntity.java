@@ -39,6 +39,10 @@ public class MicrophoneBlockEntity extends BlockEntity implements IHaveGoggleInf
 
     private static final Set<MicrophoneBlockEntity> ACTIVE_MICS = ConcurrentHashMap.newKeySet();
 
+    public static void clearAll() {
+        ACTIVE_MICS.clear();
+    }
+
     private String channelName = "chat_msg";
     private String senderChannel = "chat_sender";
     private int range = 32;

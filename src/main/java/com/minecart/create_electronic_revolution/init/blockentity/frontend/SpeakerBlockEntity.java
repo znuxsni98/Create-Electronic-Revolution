@@ -160,9 +160,10 @@ public class SpeakerBlockEntity extends BlockEntity implements IHaveGoggleInform
     public void applyConfig(String channel, String trackId, float volume, boolean loop, double threshold, int range) {
         this.channel = channel == null ? "" : channel.trim();
         this.trackId = (trackId == null || trackId.trim().isEmpty()) ? "builtin:chime" : trackId.trim();
-        this.volume = Math.max(0.05F, Math.min(1.5F, volume));
+        float safeVol = Float.isFinite(volume) ? volume : 0.85F;
+        this.volume = Math.max(0.05F, Math.min(1.5F, safeVol));
         this.loop = loop;
-        this.threshold = threshold;
+        this.threshold = Double.isFinite(threshold) ? threshold : 0.5;
         this.range = Math.max(MIN_RANGE, Math.min(MAX_RANGE, range));
         setChanged();
         syncToClient();

@@ -2,6 +2,7 @@ package com.minecart.create_electronic_revolution.init.blockentity.frontend;
 
 import com.minecart.create_electronic_revolution.client.audio.CustomAudioManager;
 import com.minecart.create_electronic_revolution.init.ModBlockEntities;
+import com.minecart.create_electronic_revolution.init.sound.AudioPresetConstants;
 import com.simibubi.create.content.kinetics.base.KineticBlockEntity;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
@@ -61,9 +62,10 @@ public class AirRaidSirenBlockEntity extends KineticBlockEntity {
     }
 
     public void applyConfig(int mode, float volume, boolean muted) {
-        int maxMode = CustomAudioManager.SIREN_MODE_NAMES.length - 1;
+        int maxMode = AudioPresetConstants.SIREN_MODE_NAMES.length - 1;
         this.sirenMode = Math.max(0, Math.min(maxMode, mode));
-        this.volume = Math.max(0.05F, Math.min(1.5F, volume));
+        float safeVol = Float.isFinite(volume) ? volume : 0.90F;
+        this.volume = Math.max(0.05F, Math.min(1.5F, safeVol));
         this.muted = muted;
         setChanged();
         sendData();
@@ -130,8 +132,8 @@ public class AirRaidSirenBlockEntity extends KineticBlockEntity {
     public boolean addToGoggleTooltip(List<Component> tooltip, boolean isPlayerSneaking) {
         super.addToGoggleTooltip(tooltip, isPlayerSneaking);
         tooltip.add(Component.literal("    旋转防空警报器").withStyle(ChatFormatting.GOLD));
-        int idx = Math.max(0, Math.min(CustomAudioManager.SIREN_MODE_NAMES.length - 1, sirenMode));
-        String modeName = CustomAudioManager.SIREN_MODE_NAMES[idx];
+        int idx = Math.max(0, Math.min(AudioPresetConstants.SIREN_MODE_NAMES.length - 1, sirenMode));
+        String modeName = AudioPresetConstants.SIREN_MODE_NAMES[idx];
         tooltip.add(Component.literal("    警报声: " + modeName + " | 音量 " + Math.round(volume * 100) + "%")
                 .withStyle(ChatFormatting.AQUA));
         String status;
@@ -165,7 +167,7 @@ public class AirRaidSirenBlockEntity extends KineticBlockEntity {
     protected void read(CompoundTag compound, boolean clientPacket) {
         super.read(compound, clientPacket);
         if (compound.contains("SirenMode")) {
-            sirenMode = Math.max(0, Math.min(CustomAudioManager.SIREN_MODE_NAMES.length - 1, compound.getInt("SirenMode")));
+            sirenMode = Math.max(0, Math.min(AudioPresetConstants.SIREN_MODE_NAMES.length - 1, compound.getInt("SirenMode")));
         }
         if (compound.contains("Volume")) volume = compound.getFloat("Volume");
         muted = compound.getBoolean("Muted");

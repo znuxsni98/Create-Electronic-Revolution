@@ -43,6 +43,7 @@ public class CodeLibraryActionPacket {
         ctx.enqueueWork(() -> {
             ServerPlayer sp = ctx.getSender();
             if (sp != null && sp.level().isLoaded(pos)
+                    && sp.distanceToSqr(pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5) <= 64.0
                     && sp.level().getBlockEntity(pos) instanceof CodeLibraryTableBlockEntity be) {
                 if (action == ACTION_UPLOAD) {
                     be.startUpload(fileName);

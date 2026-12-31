@@ -10,6 +10,8 @@ import org.jetbrains.annotations.Nullable;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * 整合包核心模组《FIB 炮塔防御》可选软兼容桥接层：
@@ -42,15 +44,19 @@ public final class FibTurretCompat {
         return !findLinkedTurrets(level, targetPos, targetBe).isEmpty();
     }
 
+    private static final ConcurrentHashMap<String, Optional<Method>> METHOD_CACHE = new ConcurrentHashMap<>();
+
     @Nullable
     private static Class<?> resolveTurretClass() {
         if (!turretClassLookedUp) {
-            turretClassLookedUp = true;
+            Class<?> found = null;
             try {
-                cachedTurretClass = Class.forName(TURRET_ENTITY_CLASS);
+                found = Class.forName(TURRET_ENTITY_CLASS);
             } catch (Throwable ignored) {
-                cachedTurretClass = null;
+                found = null;
             }
+            cachedTurretClass = found;
+            turretClassLookedUp = true;
         }
         return cachedTurretClass;
     }
@@ -186,8 +192,16 @@ public final class FibTurretCompat {
     @Nullable
     private static Object invokeNoArg(Object target, String methodName) {
         try {
-            Method m = target.getClass().getMethod(methodName);
-            return m.invoke(target);
+            Class<?> cls = target.getClass();
+            String key = cls.getName() + "#" + methodName + "()";
+            Optional<Method> opt = METHOD_CACHE.computeIfAbsent(key, k -> {
+                try {
+                    return Optional.of(cls.getMethod(methodName));
+                } catch (Throwable ignored) {
+                    return Optional.empty();
+                }
+            });
+            return opt.isPresent() ? opt.get().invoke(target) : null;
         } catch (Throwable ignored) {
             return null;
         }
@@ -195,8 +209,17 @@ public final class FibTurretCompat {
 
     private static boolean invokeBoolSetter(Object target, String methodName, boolean value) {
         try {
-            Method m = target.getClass().getMethod(methodName, boolean.class);
-            m.invoke(target, value);
+            Class<?> cls = target.getClass();
+            String key = cls.getName() + "#" + methodName + "(Z)";
+            Optional<Method> opt = METHOD_CACHE.computeIfAbsent(key, k -> {
+                try {
+                    return Optional.of(cls.getMethod(methodName, boolean.class));
+                } catch (Throwable ignored) {
+                    return Optional.empty();
+                }
+            });
+            if (opt.isEmpty()) return false;
+            opt.get().invoke(target, value);
             return true;
         } catch (Throwable ignored) {
             return false;

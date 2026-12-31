@@ -12,6 +12,8 @@ import java.lang.reflect.Method;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * 《精致存储（Refined Storage）》1.20.1 可选软兼容桥接层：
@@ -31,9 +33,18 @@ public final class RefinedStorageCompat {
         if (clsName.startsWith(RS_PKG_PREFIX)) {
             return true;
         }
-        // 兼容第三方 RS 附属方块（实现 INetworkNodeProxy 接口）
-        for (Class<?> iface : be.getClass().getInterfaces()) {
-            if (iface.getName().endsWith(".INetworkNodeProxy")) {
+        // 兼容第三方 RS 附属方块（含通过父类或父接口间接实现 INetworkNodeProxy）
+        for (Class<?> cur = be.getClass(); cur != null && cur != Object.class; cur = cur.getSuperclass()) {
+            if (implementsNetworkNodeProxy(cur)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean implementsNetworkNodeProxy(Class<?> cls) {
+        for (Class<?> iface : cls.getInterfaces()) {
+            if (iface.getName().endsWith(".INetworkNodeProxy") || implementsNetworkNodeProxy(iface)) {
                 return true;
             }
         }
@@ -188,11 +199,21 @@ public final class RefinedStorageCompat {
         return inner instanceof FluidStack fs ? fs : FluidStack.EMPTY;
     }
 
+    private static final ConcurrentHashMap<String, Optional<Method>> METHOD_CACHE = new ConcurrentHashMap<>();
+
     @Nullable
     private static Object invokeNoArg(Object target, String methodName) {
         try {
-            Method m = target.getClass().getMethod(methodName);
-            return m.invoke(target);
+            Class<?> cls = target.getClass();
+            String key = cls.getName() + "#" + methodName + "()";
+            Optional<Method> opt = METHOD_CACHE.computeIfAbsent(key, k -> {
+                try {
+                    return Optional.of(cls.getMethod(methodName));
+                } catch (Throwable ignored) {
+                    return Optional.empty();
+                }
+            });
+            return opt.isPresent() ? opt.get().invoke(target) : null;
         } catch (Throwable ignored) {
             return null;
         }

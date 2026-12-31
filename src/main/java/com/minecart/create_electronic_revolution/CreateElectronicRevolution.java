@@ -3,6 +3,7 @@ package com.minecart.create_electronic_revolution;
 import com.minecart.create_electronic_revolution.client.ct.ModSpriteShifts;
 import com.mojang.logging.LogUtils;
 import com.minecart.create_electronic_revolution.init.ModBlockEntities;
+import com.minecart.create_electronic_revolution.init.blockentity.frontend.MicrophoneBlockEntity;
 import com.minecart.create_electronic_revolution.init.ModMenuTypes;
 import com.minecart.create_electronic_revolution.init.block.ModBlocks;
 import com.minecart.create_electronic_revolution.init.effect.ModEffects;
@@ -85,6 +86,7 @@ public class CreateElectronicRevolution {
     public void onServerStopped(ServerStoppedEvent event) {
         SimpleChannelBus.clearAll();
         WirelessNetworkManager.clearAll();
+        MicrophoneBlockEntity.clearAll();
         LOGGER.info("[{}] 已清理通道总线与无线网络静态缓存 (Server Stopped).", MOD_ID);
     }
 }
